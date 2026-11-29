@@ -3,10 +3,10 @@ require "database/sql"
 module Journal
   CREATE_CONFLICTS_QUERY = "CREATE TABLE IF NOT EXISTS conflicts (path TEXT PRIMARY KEY, baseFileId TEXT, baseEtag TEXT, baseModtime INTEGER)"
 
-  SET_CONFLICT_QUERY = "INSERT INTO conflicts (path, baseFileId, baseEtag, baseModtime) VALUES (?, ?, ?, ?) " +
-    "ON CONFLICT(path) DO UPDATE SET baseFileId=excluded.baseFileId, baseEtag=excluded.baseEtag, baseModtime=excluded.baseModtime"
+  SET_CONFLICT_QUERY = "INSERT INTO conflicts (path, baseFileId, baseEtag, baseModtime, basePath) VALUES (?, ?, ?, ?, ?) " +
+    "ON CONFLICT(path) DO UPDATE SET baseFileId=excluded.baseFileId, baseEtag=excluded.baseEtag, baseModtime=excluded.baseModtime, basePath=excluded.basePath"
 
-  GET_CONFLICT_QUERY = "SELECT path, COALESCE(baseFileId,''), COALESCE(baseEtag,''), COALESCE(baseModtime,0) FROM conflicts WHERE path = ?"
+  GET_CONFLICT_QUERY = "SELECT path, COALESCE(baseFileId,''), COALESCE(baseEtag,''), COALESCE(baseModtime,0), COALESCE(basePath,'') FROM conflicts WHERE path = ?"
 
   DELETE_CONFLICT_QUERY = "DELETE FROM conflicts WHERE path = ?"
 
@@ -14,21 +14,36 @@ module Journal
     Path: string,
     BaseFileID: string,
     BaseEtag: string,
-    BaseModTime: int64
+    BaseModTime: int64,
+    BasePath: string
   )
 
   class ConflictsTable
     include Table
 
+    def Create # () -> error
+      if (err = self.Table.Create())
+        return err
+      end
+
+      Array[string].new(
+        "ALTER TABLE conflicts ADD COLUMN basePath TEXT"
+      ).each do |_, stmt|
+        _, _ = self.Exec(stmt)
+      end
+
+      return nil
+    end
+
     def Set(rec) # (ConflictRecord) -> error
-      _, err = self.Exec(SET_CONFLICT_QUERY, rec.Path, rec.BaseFileID, rec.BaseEtag, rec.BaseModTime)
+      _, err = self.Exec(SET_CONFLICT_QUERY, rec.Path, rec.BaseFileID, rec.BaseEtag, rec.BaseModTime, rec.BasePath)
       return err
     end
 
     def Get(path) # (string) -> (ConflictRecord, bool, error)
       row = self.QueryRow(GET_CONFLICT_QUERY, path)
       var :c, ConflictRecord
-      err = row.Scan(@c.Path, @c.BaseFileID, @c.BaseEtag, @c.BaseModTime)
+      err = row.Scan(@c.Path, @c.BaseFileID, @c.BaseEtag, @c.BaseModTime, @c.BasePath)
       if err == sql.ErrNoRows
         return ConflictRecord.new(), false, nil
       end

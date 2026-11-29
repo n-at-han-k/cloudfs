@@ -11,7 +11,7 @@ module Journal
     "COALESCE(content_checksum,''), COALESCE(content_checksum_type,''), COALESCE(state,0), COALESCE(pin_state,0), " +
     "COALESCE(dirty,0), COALESCE(sync_error,''), COALESCE(last_synced_etag,''), COALESCE(last_synced_fileid,''), " +
     "COALESCE(last_synced_size,0), COALESCE(last_synced_local_mtime,0), COALESCE(last_synced_local_size,0), " +
-    "COALESCE(remote_seen,0)"
+    "COALESCE(remote_seen,0), COALESCE(ignored_children_remote,0), COALESCE(has_dirty_placeholder,0)"
 
   HAS_REMOTE_IDENTITY = "(COALESCE(last_synced_etag,'') != '' OR COALESCE(last_synced_fileid,'') != '' " +
     "OR COALESCE(remote_etag,'') != '' OR COALESCE(remote_fileid,'') != '')"
@@ -35,13 +35,14 @@ module Journal
 
   SET_STATE_QUERY = "UPDATE files SET state = ?, pin_state = ? WHERE path = ?"
 
-  SET_SYNCED_QUERY = "INSERT INTO files (path, state, pin_state, dirty, sync_error, last_synced_etag, last_synced_fileid, last_synced_size, remote_perm, content_checksum, content_checksum_type, last_synced_local_mtime, last_synced_local_size) " +
-    "VALUES (?, ?, ?, 0, '', ?, ?, ?, ?, ?, ?, ?, ?) " +
+  SET_SYNCED_QUERY = "INSERT INTO files (path, state, pin_state, dirty, sync_error, last_synced_etag, last_synced_fileid, last_synced_size, remote_perm, content_checksum, content_checksum_type, last_synced_local_mtime, last_synced_local_size, ignored_children_remote, has_dirty_placeholder) " +
+    "VALUES (?, ?, ?, 0, '', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) " +
     "ON CONFLICT(path) DO UPDATE SET state = excluded.state, pin_state = excluded.pin_state, dirty = 0, sync_error = '', " +
     "last_synced_etag = excluded.last_synced_etag, last_synced_fileid = excluded.last_synced_fileid, " +
     "last_synced_size = excluded.last_synced_size, remote_perm = excluded.remote_perm, " +
     "content_checksum = excluded.content_checksum, content_checksum_type = excluded.content_checksum_type, " +
-    "last_synced_local_mtime = excluded.last_synced_local_mtime, last_synced_local_size = excluded.last_synced_local_size"
+    "last_synced_local_mtime = excluded.last_synced_local_mtime, last_synced_local_size = excluded.last_synced_local_size, " +
+    "ignored_children_remote = excluded.ignored_children_remote, has_dirty_placeholder = excluded.has_dirty_placeholder"
 
   SET_DIRTY_QUERY = "UPDATE files SET dirty = 1 WHERE path = ?"
   SET_ERROR_QUERY = "UPDATE files SET sync_error = ? WHERE path = ?"
@@ -74,7 +75,9 @@ module Journal
     LastSyncedSize: int64,
     LastSyncedLocalMTime: int64,
     LastSyncedLocalSize: int64,
-    RemoteSeen: int64
+    RemoteSeen: int64,
+    IgnoredChildrenRemote: int,
+    HasDirtyPlaceholder: bool
   ) do
     # HasRemote reports whether the entry has any remote identity, either
     # discovered in a scan or recorded at the last sync.
@@ -181,7 +184,9 @@ module Journal
         "ALTER TABLE files ADD COLUMN last_synced_size INTEGER NOT NULL DEFAULT 0",
         "ALTER TABLE files ADD COLUMN last_synced_local_mtime INTEGER NOT NULL DEFAULT 0",
         "ALTER TABLE files ADD COLUMN last_synced_local_size INTEGER NOT NULL DEFAULT 0",
-        "ALTER TABLE files ADD COLUMN remote_seen INTEGER NOT NULL DEFAULT 0"
+        "ALTER TABLE files ADD COLUMN remote_seen INTEGER NOT NULL DEFAULT 0",
+        "ALTER TABLE files ADD COLUMN ignored_children_remote INTEGER NOT NULL DEFAULT 0",
+        "ALTER TABLE files ADD COLUMN has_dirty_placeholder INTEGER NOT NULL DEFAULT 0"
       ).each do |_, stmt|
         _, _ = self.Exec(stmt)
       end
@@ -225,7 +230,12 @@ module Journal
     end
 
     def SetSynced(e) # (Entry) -> error
-      _, err = self.Exec(SET_SYNCED_QUERY, e.Path, e.State, e.PinState, e.LastSyncedEtag, e.LastSyncedFileID, e.LastSyncedSize, e.RemotePerm, e.ContentChecksum, e.ContentChecksumType, e.LastSyncedLocalMTime, e.LastSyncedLocalSize)
+      hdp = 0
+      if e.HasDirtyPlaceholder
+        hdp = 1
+      end
+
+      _, err = self.Exec(SET_SYNCED_QUERY, e.Path, e.State, e.PinState, e.LastSyncedEtag, e.LastSyncedFileID, e.LastSyncedSize, e.RemotePerm, e.ContentChecksum, e.ContentChecksumType, e.LastSyncedLocalMTime, e.LastSyncedLocalSize, e.IgnoredChildrenRemote, hdp)
       return err
     end
 
@@ -243,7 +253,8 @@ module Journal
       var :e, Entry
       var :isDir, int
       var :dirty, int
-      err = s.Scan(@e.Path, @isDir, @e.Inode, @e.LocalMTime, @e.LocalSize, @e.RemoteEtag, @e.RemoteFileID, @e.RemoteSize, @e.RemotePerm, @e.ContentChecksum, @e.ContentChecksumType, @e.State, @e.PinState, @dirty, @e.SyncError, @e.LastSyncedEtag, @e.LastSyncedFileID, @e.LastSyncedSize, @e.LastSyncedLocalMTime, @e.LastSyncedLocalSize, @e.RemoteSeen)
+      var :hasDirtyPlaceholder, int
+      err = s.Scan(@e.Path, @isDir, @e.Inode, @e.LocalMTime, @e.LocalSize, @e.RemoteEtag, @e.RemoteFileID, @e.RemoteSize, @e.RemotePerm, @e.ContentChecksum, @e.ContentChecksumType, @e.State, @e.PinState, @dirty, @e.SyncError, @e.LastSyncedEtag, @e.LastSyncedFileID, @e.LastSyncedSize, @e.LastSyncedLocalMTime, @e.LastSyncedLocalSize, @e.RemoteSeen, @e.IgnoredChildrenRemote, @hasDirtyPlaceholder)
       if err == sql.ErrNoRows
         return Entry.new(), false, nil
       end
@@ -253,6 +264,7 @@ module Journal
 
       e.IsDir = isDir != 0
       e.Dirty = dirty != 0
+      e.HasDirtyPlaceholder = hasDirtyPlaceholder != 0
       return e, true, nil
     end
 

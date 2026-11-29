@@ -1,0 +1,47 @@
+require "database/sql"
+
+module Journal
+  CREATE_VERSION_QUERY = "CREATE TABLE IF NOT EXISTS version (major INTEGER(8), minor INTEGER(8), patch INTEGER(8), custom VARCHAR(256))"
+
+  INSERT_VERSION_QUERY = "INSERT INTO version (major, minor, patch, custom) VALUES (?, ?, ?, ?)"
+  GET_VERSION_QUERY = "SELECT COALESCE(major,0), COALESCE(minor,0), COALESCE(patch,0), COALESCE(custom,'') FROM version LIMIT 1"
+  DELETE_VERSION_QUERY = "DELETE FROM version"
+
+  var VersionRecord = Struct.new(
+    Major: int64,
+    Minor: int64,
+    Patch: int64,
+    Custom: string
+  )
+
+  class VersionTable
+    include Table
+
+    def Set(v) # (VersionRecord) -> error
+      _, err = self.Exec(DELETE_VERSION_QUERY)
+      if err
+        return err
+      end
+
+      _, err = self.Exec(INSERT_VERSION_QUERY, v.Major, v.Minor, v.Patch, v.Custom)
+      return err
+    end
+
+    def Get # () -> (VersionRecord, bool, error)
+      row = self.QueryRow(GET_VERSION_QUERY)
+      var :v, VersionRecord
+      err = row.Scan(@v.Major, @v.Minor, @v.Patch, @v.Custom)
+      if err == sql.ErrNoRows
+        return VersionRecord.new(), false, nil
+      end
+      if err
+        return VersionRecord.new(), false, err
+      end
+      return v, true, nil
+    end
+  end
+
+  def NewVersionTable(db) # (*sql.DB) -> *VersionTable
+    return @VersionTable.new(Table: Table.new(db: db, name: "version", createSQL: CREATE_VERSION_QUERY))
+  end
+end

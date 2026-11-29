@@ -16,9 +16,12 @@ module Journal
     attr_accessor :DownloadInfo, @@DownloadInfoTable
     attr_accessor :Conflicts, @@ConflictsTable
     attr_accessor :Blacklist, @@BlacklistTable
+    attr_accessor :SelectiveSync, @@SelectiveSyncTable
+    attr_accessor :ChecksumType, @@ChecksumTypeTable
+    attr_accessor :Version, @@VersionTable
 
     def tables # () -> []TableCreator
-      return Array[TableCreator].new(self.Files, self.Meta, self.UploadInfo, self.DownloadInfo, self.Conflicts, self.Blacklist)
+      return Array[TableCreator].new(self.Files, self.Meta, self.UploadInfo, self.DownloadInfo, self.Conflicts, self.Blacklist, self.SelectiveSync, self.ChecksumType, self.Version)
     end
 
     def createTables # () -> error
@@ -95,7 +98,10 @@ module Journal
       UploadInfo: NewUploadInfoTable(db),
       DownloadInfo: NewDownloadInfoTable(db),
       Conflicts: NewConflictsTable(db),
-      Blacklist: NewBlacklistTable(db)
+      Blacklist: NewBlacklistTable(db),
+      SelectiveSync: NewSelectiveSyncTable(db),
+      ChecksumType: NewChecksumTypeTable(db),
+      Version: NewVersionTable(db)
     )
 
     if (err = j.createTables())
