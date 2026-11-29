@@ -1,0 +1,66 @@
+require "bufio"
+require "encoding/json"
+require "fmt"
+require "net"
+require "time"
+
+require "example.com/project/src/mounts"
+
+module Socket
+  def ControlCall(name, cmd, args) # (string, string, map[string]any) -> (map[string]any, error)
+    if name == ""
+      return nil, fmt.Errorf("--mount is required")
+    end
+
+    path = mounts.MountSocketPath(name)
+    c, err = net.Dial("unix", path)
+    if err
+      return nil, err
+    end
+    defer c.Close()
+
+    _ = c.SetDeadline(time.Now().Add(10 * time.Second))
+
+    req = Hash[string, any].new(
+      "id" => 1,
+      "cmd" => cmd,
+      "args" => args
+    )
+
+    b, err = json.Marshal(req)
+    if err
+      return nil, err
+    end
+
+    _, err = c.Write(append(b, '\n'))
+    if err
+      return nil, err
+    end
+
+    scanner = bufio.NewScanner(c)
+    loop do
+      unless scanner.Scan()
+        if (err = scanner.Err())
+          return nil, err
+        end
+
+        return nil, fmt.Errorf("socket closed before response")
+      end
+
+      line = scanner.Text()
+      if len(line) == 0 || line[0] != '{'
+        next
+      end
+
+      var :res, Hash[string, any]
+      if (err = json.Unmarshal(Array[byte].(line), @res))
+        next
+      end
+
+      _, hasOK = res["ok"]
+      if hasOK
+        return res, nil
+      end
+    end
+  end
+end

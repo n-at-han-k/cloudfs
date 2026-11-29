@@ -1,12 +1,13 @@
-require "fmt"
+require "strconv"
 
+require "example.com/project/src/socket"
 require "github.com/spf13/cobra"
 
 module Cmd
   def Downloads # () -> *cobra.Command
     cmd = @cobra.Command.new(
       Use: "downloads",
-      Short: "Manage downloads for a mount",
+      Short: "Manage downloads for a mount"
     )
 
     cmd.PersistentFlags().String("mount", "", "mount name or id")
@@ -28,8 +29,13 @@ module Cmd
         if mount == ""
           mount, _ = c.Parent().PersistentFlags().GetString("mount")
         end
-        fmt.Printf("TODO downloads ls mount=%s\n", mount)
-        return nil
+
+        res, err = socket.ControlCall(mount, "downloads.ls", make(Hash[string, any]))
+        if err
+          return err
+        end
+
+        return printControlResponse(res)
       }
     )
 
@@ -43,8 +49,17 @@ module Cmd
       Args: cobra.ExactArgs(1),
       RunE: lambda { |c, args| # (*cobra.Command, []string) -> error
         mount, _ = c.Parent().PersistentFlags().GetString("mount")
-        fmt.Printf("TODO downloads pause mount=%s id=%s\n", mount, args[0])
-        return nil
+        id, err = strconv.ParseInt(args[0], 10, 64)
+        if err
+          return err
+        end
+
+        res, err = socket.ControlCall(mount, "downloads.pause", Hash[string, any].new("id" => id))
+        if err
+          return err
+        end
+
+        return printControlResponse(res)
       }
     )
 
@@ -58,8 +73,17 @@ module Cmd
       Args: cobra.ExactArgs(1),
       RunE: lambda { |c, args| # (*cobra.Command, []string) -> error
         mount, _ = c.Parent().PersistentFlags().GetString("mount")
-        fmt.Printf("TODO downloads resume mount=%s id=%s\n", mount, args[0])
-        return nil
+        id, err = strconv.ParseInt(args[0], 10, 64)
+        if err
+          return err
+        end
+
+        res, err = socket.ControlCall(mount, "downloads.resume", Hash[string, any].new("id" => id))
+        if err
+          return err
+        end
+
+        return printControlResponse(res)
       }
     )
 
@@ -73,8 +97,17 @@ module Cmd
       Args: cobra.ExactArgs(1),
       RunE: lambda { |c, args| # (*cobra.Command, []string) -> error
         mount, _ = c.Parent().PersistentFlags().GetString("mount")
-        fmt.Printf("TODO downloads cancel mount=%s id=%s\n", mount, args[0])
-        return nil
+        id, err = strconv.ParseInt(args[0], 10, 64)
+        if err
+          return err
+        end
+
+        res, err = socket.ControlCall(mount, "downloads.cancel", Hash[string, any].new("id" => id))
+        if err
+          return err
+        end
+
+        return printControlResponse(res)
       }
     )
 
