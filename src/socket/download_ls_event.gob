@@ -1,0 +1,28 @@
+require "example.com/project/src/remote"
+
+module Socket
+  const :DownloadLsType, "downloads.ls"
+
+  class DownloadLsEvent
+    include Event
+  end
+
+  def HandleDownloadLs(event, downloader) # (Event, *remote.Downloader) -> (any, error)
+    _ = DownloadLsEvent.new(Event: event)
+    entries = downloader.List()
+    out = Array[Hash[string, any]].new
+    entries.each do |_, e|
+      out = append(out, Hash[string, any].new(
+        "id" => e.ID,
+        "rel" => e.Rel,
+        "state" => e.State.String(),
+        "bytes_sent" => e.Offset,
+        "bytes_total" => e.BytesTotal,
+        "error" => e.Error,
+        "updated_at" => e.UpdatedAt
+      ))
+    end
+
+    return out, nil
+  end
+end

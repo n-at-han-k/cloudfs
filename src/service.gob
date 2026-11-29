@@ -154,6 +154,18 @@ module Main
         when socket.UploadCancelType
           data, err = socket.HandleUploadCancel(event, uploader)
           event.Reply(data, err)
+        when socket.DownloadLsType
+          data, err = socket.HandleDownloadLs(event, downloader)
+          event.Reply(data, err)
+        when socket.DownloadPauseType
+          data, err = socket.HandleDownloadPause(event, downloader)
+          event.Reply(data, err)
+        when socket.DownloadResumeType
+          data, err = socket.HandleDownloadResume(event, downloader)
+          event.Reply(data, err)
+        when socket.DownloadCancelType
+          data, err = socket.HandleDownloadCancel(event, downloader)
+          event.Reply(data, err)
         else
           if event.Reply != nil
             event.Reply(nil, fmt.Errorf("unknown event: %s", event.Type))
