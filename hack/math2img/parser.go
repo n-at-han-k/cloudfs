@@ -292,6 +292,8 @@ var symbols = map[string]rune{
 	"infty": '∞', "partial": '∂', "nabla": '∇', "forall": '∀',
 	"exists": '∃', "nexists": '∄', "emptyset": '∅', "varnothing": '∅',
 	"neg": '¬', "lnot": '¬', "angle": '∠', "triangle": '△',
+	"bot": '⊥', "top": '⊤', "vdash": '⊢', "models": '⊨',
+	"setminus": '∖', "sqsubseteq": '⊑', "sqsupseteq": '⊒',
 	"prime": '′', "hbar": 'ℏ', "ell": 'ℓ', "aleph": 'ℵ',
 	"Re": 'ℜ', "Im": 'ℑ',
 
@@ -303,6 +305,14 @@ var symbols = map[string]rune{
 	"lfloor": '⌊', "rfloor": '⌋', "lbrace": '{', "rbrace": '}',
 	"{": '{', "}": '}', "lvert": '|', "rvert": '|',
 	"lVert": '‖', "rVert": '‖', "|": '‖',
+}
+
+// negated maps a relation to its struck-through form, for \not.
+var negated = map[rune]rune{
+	'=': '≠', '<': '≮', '>': '≯', '∈': '∉', '∋': '∌',
+	'≈': '≉', '≡': '≢', '∼': '≁', '≃': '≄', '≅': '≇',
+	'≤': '≰', '≥': '≱', '⊂': '⊄', '⊃': '⊅', '⊆': '⊈', '⊇': '⊉',
+	'∃': '∄', '∥': '∦', '⊑': '⋢', '⊒': '⋣',
 }
 
 // spaces maps the spacing commands to widths in em.
@@ -376,8 +386,27 @@ func (p *parser) dispatchCmd(cmd string) (Node, bool) {
 	case `\`:
 		return nil, false
 
+	case "hline":
+		// A rule at the start of a row reaches the atom parser rather than
+		// parseTabular's handler; this renderer draws no rules either way.
+		return Space{}, true
+
+	case "cline":
+		p.eat('{')
+		p.readUntil('}')
+		p.eat('}')
+		return Space{}, true
+
 	case "not":
-		return p.parseSingleAtom()
+		// \not takes the next atom; use the precomposed negated glyph when
+		// one exists, since a combining slash renders poorly here.
+		n, ok := p.parseSingleAtom()
+		if sym, isSym := n.(Symbol); ok && isSym {
+			if neg, found := negated[sym.Ch]; found {
+				return Symbol{neg}, true
+			}
+		}
+		return n, ok
 	}
 
 	if ch, ok := accents[cmd]; ok {

@@ -224,10 +224,10 @@ func (r *Renderer) measure(n Node, size float64) Dims {
 		return Dims{Width: c.Width, Ascent: c.Ascent + size*0.15, Descent: c.Descent}
 
 	case Matrix:
-		return r.measureGrid(v.Rows, v.Left != 0, v.Right != 0, size)
+		return r.measureGrid(v.Rows, v.Left, v.Right, size)
 
 	case Cases:
-		return r.measureGrid(v.Rows, true, false, size)
+		return r.measureGrid(v.Rows, '{', 0, size)
 
 	case Delimited:
 		c := r.measure(v.Content, size)
@@ -273,7 +273,24 @@ func (r *Renderer) gridMetrics(rows [][]Node, size float64) (colW []float64, row
 	return colW, rowM, total
 }
 
-func (r *Renderer) measureGrid(rows [][]Node, hasLeft, hasRight bool, size float64) Dims {
+// delimSize is the height a grid delimiter is scaled to, and delimWidth is
+// how much horizontal room it then needs.
+func (r *Renderer) delimSize(total, size float64) float64 {
+	return math.Min(total, size*3)
+}
+
+func (r *Renderer) delimWidth(ch rune, total, size float64) float64 {
+	if ch == 0 {
+		return 0
+	}
+	ds := r.delimSize(total, size)
+	if w := r.advance(r.faceAt(ds), ch); w > 0 {
+		return w
+	}
+	return size * 0.3
+}
+
+func (r *Renderer) measureGrid(rows [][]Node, left, right rune, size float64) Dims {
 	if len(rows) == 0 {
 		return Dims{}
 	}
@@ -286,12 +303,7 @@ func (r *Renderer) measureGrid(rows [][]Node, hasLeft, hasRight bool, size float
 	if len(colW) > 1 {
 		width += size * 0.6 * float64(len(colW)-1)
 	}
-	if hasLeft {
-		width += size * 0.3
-	}
-	if hasRight {
-		width += size * 0.3
-	}
+	width += r.delimWidth(left, total, size) + r.delimWidth(right, total, size)
 
 	return Dims{Width: width, Ascent: total/2 + size*0.15, Descent: total/2 - size*0.15}
 }
@@ -449,14 +461,14 @@ func (r *Renderer) layoutGrid(rows [][]Node, left, right rune, size, x, by float
 		return
 	}
 	colW, rowM, total := r.gridMetrics(rows, size)
-	gapX, gapY, dw := size*0.6, size*0.3, size*0.3
+	gapX, gapY := size*0.6, size*0.3
 
 	cx := x
 	if left != 0 {
 		*out = append(*out, drawCmd{
-			kind: cmdGlyph, x: cx, y: by, ch: left, size: math.Min(total, size*3),
+			kind: cmdGlyph, x: cx, y: by, ch: left, size: r.delimSize(total, size),
 		})
-		cx += dw
+		cx += r.delimWidth(left, total, size)
 	}
 	cx += size * 0.1
 
@@ -482,7 +494,7 @@ func (r *Renderer) layoutGrid(rows [][]Node, left, right rune, size, x, by float
 		}
 		*out = append(*out, drawCmd{
 			kind: cmdGlyph, x: cx + contentW + size*0.1, y: by, ch: right,
-			size: math.Min(total, size*3),
+			size: r.delimSize(total, size),
 		})
 	}
 }

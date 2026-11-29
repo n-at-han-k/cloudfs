@@ -5,8 +5,5 @@ build/
 /tmp/*
 !/tmp/.keep
 
-# docs-only gems provisioned by `rake docs:algebra`
-vendor/docs-gems/
-
-# built by hack/math2img
+# built by hack/file-sync-algebra-pdf.rb
 hack/math2img/math2img
