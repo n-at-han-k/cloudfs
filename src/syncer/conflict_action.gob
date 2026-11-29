@@ -28,7 +28,7 @@ module Syncer
         return err
       end
 
-      _ = j.Conflicts.Set(journal.ConflictRecord.new(Path: self.Path, BaseFileID: self.Entry.LastSyncedFileID, BaseEtag: self.Entry.LastSyncedEtag, BaseModTime: self.Entry.LastSyncedLocalMTime))
+      _ = j.Conflicts.Set(journal.ConflictRecord.new(Path: self.Path, BaseFileID: self.Entry.LastSyncedFileID, BaseEtag: self.Entry.LastSyncedEtag, BaseModTime: self.Entry.LastSyncedLocalMTime, BasePath: self.Path))
       _ = j.Forget(self.Path)
 
       st, stErr = cp.Stat()

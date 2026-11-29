@@ -75,6 +75,8 @@ module Main
         return
       end
 
+      self.refreshDirtyPlaceholdersPhase()
+
       log.Debug().Int("actions", len(actions)).Msg("sync: done")
     end
 
@@ -91,6 +93,9 @@ module Main
         p = strings.TrimLeft(path, "/")
         p = filepath.ToSlash(p)
         if p == "." || p == ""
+          return
+        end
+        if self.journal.SelectiveSync.IsBlacklisted(p)
           return
         end
 
@@ -204,6 +209,9 @@ module Main
         if e.Path == ""
           next
         end
+        if self.journal.SelectiveSync.IsBlacklisted(e.Path)
+          next
+        end
 
         localExists = self.tree.Join(e.Path).Exists()
         remoteSeen = e.RemoteSeen == scanGen
@@ -263,8 +271,10 @@ module Main
                 actions = append(actions, syncer.Action.new(Op: syncer.OpDownloadPlaceholder, Path: e.Path, Entry: e))
               end
             else
-              # local deleted + remote unchanged => REMOVE up
-              actions = append(actions, syncer.Action.new(Op: syncer.OpDeleteRemote, Path: e.Path, Entry: e))
+              # local deleted + remote unchanged => REMOVE up, unless server has ignored children
+              if e.IgnoredChildrenRemote == 0
+                actions = append(actions, syncer.Action.new(Op: syncer.OpDeleteRemote, Path: e.Path, Entry: e))
+              end
             end
             next
           end
@@ -362,19 +372,24 @@ module Main
 
         bl, blOK, blErr = self.journal.Blacklist.Get(a.Path)
         if blErr == nil && blOK && bl.RetryCount > 0
-          backoff = int64(30)
-          i = 1
-          loop do
-            if i >= bl.RetryCount || i >= 6
-              break
+          ignore = bl.IgnoreDuration
+          lastTry = bl.LastTryTime
+          if ignore <= 0
+            ignore = int64(30)
+            i = 1
+            loop do
+              if i >= bl.RetryCount || i >= 6
+                break
+              end
+              ignore = ignore * 2
+              i = i + 1
             end
-            backoff = backoff * 2
-            i = i + 1
+            if ignore > 1800
+              ignore = 1800
+            end
+            lastTry = bl.LastTryModtime
           end
-          if backoff > 1800
-            backoff = 1800
-          end
-          if time.Now().Unix() < bl.LastTryModtime + backoff
+          if lastTry > 0 && time.Now().Unix() < lastTry + ignore
             next
           end
         end
@@ -417,6 +432,23 @@ module Main
             bl.RetryCount = bl.RetryCount + 1
             bl.LastTryEtag = a.Entry.RemoteEtag
             bl.LastTryModtime = time.Now().Unix()
+            bl.LastTryTime = bl.LastTryModtime
+            ignore = int64(30)
+            i = 1
+            loop do
+              if i >= bl.RetryCount || i >= 6
+                break
+              end
+              ignore = ignore * 2
+              i = i + 1
+            end
+            if ignore > 1800
+              ignore = 1800
+            end
+            bl.IgnoreDuration = ignore
+            bl.RenameTarget = a.From
+            bl.ErrorCategory = 0
+            bl.RequestID = ""
             bl.ErrorString = err.Error()
             _ = self.journal.Blacklist.Set(bl)
           end
@@ -430,6 +462,27 @@ module Main
       return nil
     end
 
+    def refreshDirtyPlaceholdersPhase # ()
+      entries, err = self.journal.Files.DirtyPlaceholders()
+      if err
+        log.Warn().Err(err).Msg("sync: dirty placeholders")
+        return
+      end
+
+      entries.each do |_, e|
+        p = string(self.tree.Join(e.Path))
+        attr, ok = vfs.RemoteFileInfoFromAttributes(p)
+        if ok && attr.IsOK() && attr.State == vfs.StatePlaceholder
+          err = vfs.WriteDedownloaddPlaceholder(p, e.RemoteEtag, e.RemoteFileID, e.RemoteSize)
+          if err
+            log.Warn().Err(err).Str("path", e.Path).Msg("sync: refresh dirty placeholder")
+            next
+          end
+        end
+
+        _ = self.journal.Files.SetHasDirtyPlaceholder(e.Path, false)
+      end
+    end
 
   end
 

@@ -1,6 +1,10 @@
 require "database/sql"
+require "strings"
 
 module Journal
+  const :SelectiveSyncBlackList, int64(1)
+  const :SelectiveSyncWhiteList, int64(2)
+
   CREATE_SELECTIVESYNC_QUERY = "CREATE TABLE IF NOT EXISTS selectivesync (path VARCHAR(4096), type INTEGER)"
 
   SET_SELECTIVESYNC_QUERY = "INSERT INTO selectivesync (path, type) VALUES (?, ?)"
@@ -71,6 +75,34 @@ module Journal
       end
 
       return recs, nil
+    end
+
+    def IsBlacklisted(path) # (string) -> bool
+      p = strings.Trim(path, "/")
+      loop do
+        _, ok, err = self.Get(p, SelectiveSyncBlackList)
+        if err == nil && ok
+          return true
+        end
+
+        _, ok, err = self.Get(p + "/", SelectiveSyncBlackList)
+        if err == nil && ok
+          return true
+        end
+
+        i = strings.LastIndex(p, "/")
+        if i < 0
+          break
+        end
+        p = p[0...i]
+      end
+
+      _, ok, err = self.Get("", SelectiveSyncBlackList)
+      if err == nil && ok
+        return true
+      end
+
+      return false
     end
   end
 

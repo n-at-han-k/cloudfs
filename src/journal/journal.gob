@@ -31,6 +31,16 @@ module Journal
         end
       end
 
+      _, ok, err = self.Version.Get()
+      if err
+        return err
+      end
+      if !ok
+        if (err = self.Version.Set(VersionRecord.new(Major: 1, Minor: 0, Patch: 0, Custom: "")))
+          return err
+        end
+      end
+
       return nil
     end
 

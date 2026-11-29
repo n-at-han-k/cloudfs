@@ -46,6 +46,8 @@ module Journal
 
   SET_DIRTY_QUERY = "UPDATE files SET dirty = 1 WHERE path = ?"
   SET_ERROR_QUERY = "UPDATE files SET sync_error = ? WHERE path = ?"
+  SET_HAS_DIRTY_PLACEHOLDER_QUERY = "UPDATE files SET has_dirty_placeholder = ? WHERE path = ?"
+  DIRTY_PLACEHOLDERS_QUERY = "SELECT " + FILE_COLUMNS + " FROM files WHERE COALESCE(has_dirty_placeholder,0) != 0"
 
   GET_FILE_QUERY = "SELECT " + FILE_COLUMNS + " FROM files WHERE path = ?"
   ALL_FILES_QUERY = "SELECT " + FILE_COLUMNS + " FROM files ORDER BY path"
@@ -220,6 +222,10 @@ module Journal
         dir = 1
       end
 
+      if e.ContentChecksumType != ""
+        _, _ = self.Exec(INSERT_CHECKSUMTYPE_QUERY, e.ContentChecksumType)
+      end
+
       _, err = self.Exec(RECORD_REMOTE_QUERY, e.Path, dir, e.RemoteEtag, e.RemoteFileID, e.RemoteSize, e.RemotePerm, e.ContentChecksum, e.ContentChecksumType, e.RemoteSeen)
       return err
     end
@@ -235,6 +241,10 @@ module Journal
         hdp = 1
       end
 
+      if e.ContentChecksumType != ""
+        _, _ = self.Exec(INSERT_CHECKSUMTYPE_QUERY, e.ContentChecksumType)
+      end
+
       _, err = self.Exec(SET_SYNCED_QUERY, e.Path, e.State, e.PinState, e.LastSyncedEtag, e.LastSyncedFileID, e.LastSyncedSize, e.RemotePerm, e.ContentChecksum, e.ContentChecksumType, e.LastSyncedLocalMTime, e.LastSyncedLocalSize, e.IgnoredChildrenRemote, hdp)
       return err
     end
@@ -247,6 +257,25 @@ module Journal
     def SetError(path, msg) # (string, string) -> error
       _, err = self.Exec(SET_ERROR_QUERY, msg, path)
       return err
+    end
+
+    def SetHasDirtyPlaceholder(path, dirty) # (string, bool) -> error
+      v = 0
+      if dirty
+        v = 1
+      end
+
+      _, err = self.Exec(SET_HAS_DIRTY_PLACEHOLDER_QUERY, v, path)
+      return err
+    end
+
+    def DirtyPlaceholders # () -> ([]Entry, error)
+      rows, err = self.Query(DIRTY_PLACEHOLDERS_QUERY)
+      if err
+        return nil, err
+      end
+
+      return self.scanEntries(rows)
     end
 
     def scanEntry(s) # (RowScanner) -> (Entry, bool, error)
