@@ -1,5 +1,8 @@
 require "fmt"
+require "os"
+require "text/tabwriter"
 
+require "example.com/project/src/mounts"
 require "github.com/spf13/cobra"
 
 module Cmd
@@ -8,7 +11,37 @@ module Cmd
       Use: "status",
       Short: "Show overall OpenVFS status",
       RunE: lambda { |c, args| # (*cobra.Command, []string) -> error
-        fmt.Println("TODO status")
+        configs, err = mounts.ListConfigs()
+        if err
+          return err
+        end
+
+        if len(configs) == 0
+          fmt.Println("No mounts configured")
+          return nil
+        end
+
+        running = 0
+        w = tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', 0)
+        fmt.Fprintln(w, "NAME\tSTATUS\tPID\tMOUNTPOINT\tREMOTE")
+        configs.each do |_, cfg|
+          st = mounts.GetStatus(cfg.Name)
+          status = "stopped"
+          if st.Running
+            status = "running"
+            running = running + 1
+          end
+
+          pid = "-"
+          if st.PID > 0
+            pid = fmt.Sprintf("%d", st.PID)
+          end
+
+          fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\n", cfg.Name, status, pid, cfg.Mountpoint, cfg.Remote)
+        end
+        w.Flush()
+
+        fmt.Printf("\n%d/%d mounts running\n", running, len(configs))
         return nil
       }
     )
