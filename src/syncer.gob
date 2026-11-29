@@ -54,23 +54,23 @@ module Main
         return
       end
 
-      if (err = self.discoverLocal(ctx))
+      if (err = self.discoverLocalPhase(ctx))
         log.Warn().Err(err).Msg("sync: discover local")
         return
       end
 
-      if (err = self.discoverRemote(ctx, scanGen))
+      if (err = self.discoverRemotePhase(ctx, scanGen))
         log.Warn().Err(err).Msg("sync: discover remote")
         return
       end
 
-      actions, err = self.reconcile(ctx, scanGen)
+      actions, err = self.reconcilePhase(ctx, scanGen)
       if err
         log.Warn().Err(err).Msg("sync: reconcile")
         return
       end
 
-      if (err = self.propagate(ctx, actions))
+      if (err = self.propagatePhase(ctx, actions))
         log.Warn().Err(err).Msg("sync: propagate")
         return
       end
@@ -78,11 +78,11 @@ module Main
       log.Debug().Int("actions", len(actions)).Msg("sync: done")
     end
 
-    def discoverLocal(ctx) # (context.Context) -> error
+    def discoverLocalPhase(ctx) # (context.Context) -> error
       return nil
     end
 
-    def discoverRemote(ctx, scanGen) # (context.Context, int64) -> error
+    def discoverRemotePhase(ctx, scanGen) # (context.Context, int64) -> error
       if self.remote == nil
         return nil
       end
@@ -108,7 +108,7 @@ module Main
       })
     end
 
-    def reconcile(ctx, scanGen) # (context.Context, int64) -> ([]syncer.Action, error)
+    def reconcilePhase(ctx, scanGen) # (context.Context, int64) -> ([]syncer.Action, error)
       entries, err = self.journal.Files.Entries()
       if err
         return nil, err
@@ -352,7 +352,7 @@ module Main
       return actions, nil
     end
 
-    def propagate(ctx, actions) # (context.Context, []syncer.Action) -> error
+    def propagatePhase(ctx, actions) # (context.Context, []syncer.Action) -> error
       actions.each do |_, a|
         if ctx.Err() != nil
           return ctx.Err()
