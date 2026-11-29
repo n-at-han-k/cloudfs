@@ -11,7 +11,6 @@ module Mounts
     attr_accessor :Mountpoint,     string # `json:"mountpoint"`
     attr_accessor :Remote,         string # `json:"remote"`
     attr_accessor :RemoteUser,     string # `json:"remote_user"`
-    attr_accessor :RemotePass,     string # `json:"remote_pass"`
     attr_accessor :RemoteInsecure, bool   # `json:"remote_insecure"`
     attr_accessor :Owner,          string # `json:"owner"`
   end

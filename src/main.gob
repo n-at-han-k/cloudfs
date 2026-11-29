@@ -8,6 +8,8 @@ require "syscall"
 require "time"
 
 require "example.com/project/src/cmd"
+require "example.com/project/src/mounts"
+require "example.com/project/src/service"
 require "github.com/rs/zerolog"
 require "github.com/rs/zerolog/log"
 require "github.com/spf13/cobra"
@@ -33,11 +35,6 @@ module Main
             verbose, _ = cmd2.Root().PersistentFlags().GetBool("verbose")
           end
 
-          zerolog.SetGlobalLevel(zerolog.InfoLevel)
-          if verbose
-            zerolog.SetGlobalLevel(zerolog.DebugLevel)
-          end
-
           root, err = filepath.Abs(args[0])
           if err
             return err
@@ -58,14 +55,26 @@ module Main
             return err
           end
 
+          name, _ = cmd2.Flags().GetString("name")
           owner, _ = cmd2.Flags().GetString("owner")
           socketPath, _ = cmd2.Flags().GetString("socket")
           remoteURL, _ = cmd2.Flags().GetString("remote")
-          remoteUser, _ = cmd2.Flags().GetString("remote-user")
-          remotePass, _ = cmd2.Flags().GetString("remote-pass")
           remoteInsecure, _ = cmd2.Flags().GetBool("remote-insecure")
+          logFile, _ = cmd2.Flags().GetString("log-file")
+          if logFile == "" && name != ""
+            logFile = mounts.MountLogPath(name)
+          end
 
-          service = @Service.new(
+          logCloser, err = service.Setup(logFile, verbose)
+          if err
+            return err
+          end
+          if logCloser != nil
+            defer logCloser.Close()
+          end
+
+          app = @Service.new(
+            Name:       name,
             Root:       root,
             Mountpoint: mountpoint,
             DBPath:     dbPath,
@@ -73,8 +82,6 @@ module Main
             SocketPath: socketPath,
 
             RemoteURL:      remoteURL,
-            RemoteUser:     remoteUser,
-            RemotePass:     remotePass,
             RemoteInsecure: remoteInsecure,
 
             PollInterval:     30 * time.Second,
@@ -84,12 +91,14 @@ module Main
           ctx, cancel = signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
           defer cancel()
 
-          return service.Run(ctx)
+          return app.Run(ctx)
         }
       end
     end
 
     appCmd.AddCommand(mountCommand)
+    appCmd.AddCommand(cmd.Auth())
+    appCmd.AddCommand(cmd.Logs())
     appCmd.AddCommand(cmd.Uploads())
     appCmd.AddCommand(cmd.Downloads())
     appCmd.AddCommand(cmd.Status())

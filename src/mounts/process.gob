@@ -16,6 +16,10 @@ module Mounts
     SocketAlive: bool,
     Mountpoint: string,
     Remote: string,
+    ConfigPath: string,
+    DBPath: string,
+    LogPath: string,
+    PIDPath: string,
     Error: string
   )
 
@@ -72,19 +76,34 @@ module Mounts
   end
 
   def GetStatus(name) # (string) -> Status
+    cfgPath = MountConfigPath(name)
+    dbPath = MountDBPath(name)
+    logPath = MountLogPath(name)
+    pidPath = MountPIDPath(name)
+    sock = MountSocketPath(name)
+
     cfg, err = LoadConfig(name)
     if err
-      return Status.new(Name: name, Running: false, Error: err.Error())
+      return Status.new(
+        Name: name,
+        Running: false,
+        Socket: sock,
+        SocketAlive: SocketAlive(sock),
+        ConfigPath: cfgPath,
+        DBPath: dbPath,
+        LogPath: logPath,
+        PIDPath: pidPath,
+        Error: err.Error()
+      )
     end
 
     pid, _ = ReadPID(name)
     running = ProcessAlive(pid)
-    sock = MountSocketPath(name)
     sockAlive = SocketAlive(sock)
 
     if !running
       if pid > 0
-        _ = os.Remove(MountPIDPath(name))
+        _ = os.Remove(pidPath)
       end
       pid = 0
     end
@@ -96,7 +115,11 @@ module Mounts
       Socket: sock,
       SocketAlive: sockAlive,
       Mountpoint: cfg.Mountpoint,
-      Remote: cfg.Remote
+      Remote: cfg.Remote,
+      ConfigPath: cfgPath,
+      DBPath: dbPath,
+      LogPath: logPath,
+      PIDPath: pidPath
     )
   end
 
@@ -126,11 +149,10 @@ module Mounts
       "run",
       cfg.Root,
       cfg.Mountpoint,
+      "--name", cfg.Name,
       "--db", MountDBPath(name),
       "--socket", MountSocketPath(name),
-      "--remote", cfg.Remote,
-      "--remote-user", cfg.RemoteUser,
-      "--remote-pass", cfg.RemotePass
+      "--remote", cfg.Remote
     )
 
     if cfg.RemoteInsecure

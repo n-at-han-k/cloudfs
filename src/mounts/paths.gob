@@ -70,7 +70,7 @@ module Mounts
   end
 
   def MountLogPath(name) # (string) -> string
-    return filepath.Join(MountStateDir(name), "openvfs.log")
+    return filepath.Join(MountDataDir(name), "openvfs.log")
   end
 
   def MountDBPath(name) # (string) -> string

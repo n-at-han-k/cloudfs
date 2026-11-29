@@ -1,0 +1,111 @@
+require "bufio"
+require "fmt"
+require "io"
+require "os"
+require "time"
+
+require "example.com/project/src/mounts"
+require "github.com/spf13/cobra"
+
+module Cmd
+  def Logs # () -> *cobra.Command
+    cmd = @cobra.Command.new(
+      Use: "logs <mount>",
+      Short: "Show mount logs",
+      Args: cobra.ExactArgs(1),
+      RunE: lambda { |c, args| # (*cobra.Command, []string) -> error
+        stream, _ = c.Flags().GetBool("stream")
+        lines, _ = c.Flags().GetInt("lines")
+        return runLogs(args[0], lines, stream)
+      }
+    )
+
+    cmd.Flags().BoolP("stream", "f", false, "stream log output as it is written")
+    cmd.Flags().IntP("lines", "n", 200, "number of trailing lines to show (0 for all)")
+
+    return cmd
+  end
+
+  def runLogs(name, lines, stream) # (string, int, bool) -> error
+    path = mounts.MountLogPath(name)
+    f, err = os.Open(path)
+    if err
+      return err
+    end
+
+    if (err = printTail(f, lines))
+      f.Close()
+      return err
+    end
+
+    unless stream
+      f.Close()
+      return nil
+    end
+
+    return followFile(f, path)
+  end
+
+  def printTail(f, lines) # (*os.File, int) -> error
+    if lines == 0
+      _, err = io.Copy(os.Stdout, f)
+      return err
+    end
+
+    scanner = bufio.NewScanner(f)
+    buf = Array[string].new
+    loop do
+      unless scanner.Scan()
+        break
+      end
+
+      buf = append(buf, scanner.Text())
+      if len(buf) > lines
+        buf = buf[1...]
+      end
+    end
+
+    if (err = scanner.Err())
+      return err
+    end
+
+    buf.each do |_, line|
+      fmt.Println(line)
+    end
+
+    return nil
+  end
+
+  def followFile(f, path) # (*os.File, string) -> error
+    reader = bufio.NewReader(f)
+    loop do
+      line, err = reader.ReadString('\n')
+      if len(line) > 0
+        fmt.Print(line)
+      end
+
+      if err == io.EOF
+        st, serr = os.Stat(path)
+        cur, perr = f.Seek(0, io.SeekCurrent)
+        if serr == nil && perr == nil && cur > st.Size()
+          f.Close()
+          nf, oerr = os.Open(path)
+          if oerr != nil
+            return oerr
+          end
+
+          f = nf
+          reader = bufio.NewReader(f)
+        end
+
+        time.Sleep(250 * time.Millisecond)
+        next
+      end
+
+      if err
+        f.Close()
+        return err
+      end
+    end
+  end
+end

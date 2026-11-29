@@ -1,5 +1,6 @@
 require "context"
 require "errors"
+require "fmt"
 require "os"
 require "os/exec"
 require "path/filepath"
@@ -9,6 +10,7 @@ require "time"
 
 require "golang.org/x/sys/unix"
 
+require "example.com/project/src/auth"
 require "example.com/project/src/directory"
 require "example.com/project/src/journal"
 require "example.com/project/src/remote"
@@ -17,6 +19,7 @@ require "github.com/rs/zerolog/log"
 
 module Main
   class Service
+    attr_accessor :Name,       string
     attr_accessor :Root,       string
     attr_accessor :Mountpoint, string
     attr_accessor :DBPath,     string
@@ -24,8 +27,6 @@ module Main
     attr_accessor :SocketPath, string
 
     attr_accessor :RemoteURL,      string
-    attr_accessor :RemoteUser,     string
-    attr_accessor :RemotePass,     string
     attr_accessor :RemoteInsecure, bool
 
     attr_accessor :PollInterval,     time.Duration
@@ -111,7 +112,16 @@ module Main
         return errors.New("--remote is required")
       end
 
-      rc, err = remote.NewClient(self.RemoteURL, self.RemoteUser, self.RemotePass, self.RemoteInsecure)
+      if self.Name == ""
+        return errors.New("--name is required for credential lookup")
+      end
+
+      cred, err = auth.Get(self.Name)
+      if err
+        return fmt.Errorf("load credentials for %s: %w", self.Name, err)
+      end
+
+      rc, err = remote.NewClient(self.RemoteURL, cred.Username, cred.Password, self.RemoteInsecure)
       if err
         return err
       end

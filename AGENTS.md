@@ -42,6 +42,17 @@ done
 
 Then grep that one file for the constructs below.
 
+`rake build` stops at the first error, and a syntax error hides every type error behind
+it — so a green transpile is not progress, it just uncovers the next layer. One mistake
+below is greppable; check it before you build, not one `rake build` at a time:
+
+```sh
+grep -rnE '^[[:space:]]*(if|unless) [A-Za-z_][A-Za-z0-9_]*[eE]rr[[:space:]]*$' src --include='*.gob' \
+  | grep -vE '(if|unless) err[[:space:]]*$'
+```
+
+Every hit needs `!= nil` written out. It is clean on the current tree.
+
 ## Recurring mistakes
 
 These keep coming back. They all look like reasonable Go or Ruby, and none of them are gob.
@@ -64,6 +75,9 @@ if (_, ok = handled[e.Path])        # -> if _, ok := handled[e.Path]; ok {
 
 The binding is scoped to the `if`, so it shadows an outer `ok`. Give each one its own
 name (`okOld`, `okNew`) rather than reusing one.
+
+Every error variable you are forced to invent this way (`statErr`, `serr`, `perr`) loses
+`if err` expansion — see two sections below.
 
 **The parenthesized form keys off the variable's name.** A second value named `err*`
 becomes `err != nil`; anything else is used as the condition verbatim:
@@ -113,6 +127,16 @@ actions = append(actions, x)  # correct
 
 `docs/SPEC.md` lists `len`, `cap`, `append`, `copy`, `delete` and `clear` as Go builtins —
 all of them are called, never dotted.
+
+### Slice bounds use `...`, never `:`
+
+```ruby
+buf = buf[1:]      # syntax error, unexpected ':', expecting ']'
+buf = buf[1...]    # correct
+```
+
+`x[]` -> `x[:]`, `x[...n]` -> `x[:n]`, `x[n...]` -> `x[n:]`, `x[n...m]` -> `x[n:m]`.
+`x[n, m]` is worse than an error: it parses and emits a truncated statement.
 
 ### Struct tags are comments
 

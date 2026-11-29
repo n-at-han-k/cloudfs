@@ -1,0 +1,51 @@
+require "io"
+require "os"
+require "path/filepath"
+require "time"
+
+require "github.com/rs/zerolog"
+require "github.com/rs/zerolog/journald"
+require "github.com/rs/zerolog/log"
+
+module Service
+  def Setup(logFile, verbose) # (string, bool) -> (io.Closer, error)
+    zerolog.SetGlobalLevel(zerolog.InfoLevel)
+    if verbose
+      zerolog.SetGlobalLevel(zerolog.DebugLevel)
+    end
+
+    console = zerolog.ConsoleWriter.new(Out: os.Stderr, TimeFormat: time.RFC3339)
+
+    writers = Array[io.Writer].new(console)
+
+    var :closer, io.Closer
+    if logFile != ""
+      if (err = os.MkdirAll(filepath.Dir(logFile), 0755))
+        return nil, err
+      end
+
+      f, err = os.OpenFile(logFile, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0644)
+      if err
+        return nil, err
+      end
+
+      closer = f
+
+      fi, _ = os.Stderr.Stat()
+      stderrIsTTY = fi != nil && (fi.Mode() & os.ModeCharDevice) != 0
+      if stderrIsTTY
+        writers = append(writers, f)
+      end
+    end
+
+    writers = append(writers, journald.NewJournalDWriter())
+
+    if len(writers) == 1
+      log.Logger = log.Output(writers[0])
+    else
+      log.Logger = log.Output(zerolog.MultiLevelWriter(*writers))
+    end
+
+    return closer, nil
+  end
+end

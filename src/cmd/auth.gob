@@ -1,0 +1,103 @@
+require "fmt"
+require "io"
+require "os"
+require "strings"
+
+require "example.com/project/src/auth"
+require "example.com/project/src/mounts"
+require "github.com/spf13/cobra"
+
+module Cmd
+  def Auth # () -> *cobra.Command
+    cmd = @cobra.Command.new(
+      Use: "auth",
+      Short: "Manage mount credentials"
+    )
+
+    cmd.AddCommand(authSet())
+    cmd.AddCommand(authRm())
+    cmd.AddCommand(authStatus())
+
+    return cmd
+  end
+
+  def authSet # () -> *cobra.Command
+    cmd = @cobra.Command.new(
+      Use: "set <mount>",
+      Short: "Set credentials for a mount (password read from stdin)",
+      Args: cobra.ExactArgs(1),
+      RunE: lambda { |c, args| # (*cobra.Command, []string) -> error
+        username, _ = c.Flags().GetString("username")
+        username = strings.TrimSpace(username)
+        if username == ""
+          return fmt.Errorf("--username is required")
+        end
+
+        if (err = mounts.ValidateName(args[0]))
+          return err
+        end
+
+        b, err = io.ReadAll(os.Stdin)
+        if err
+          return err
+        end
+
+        password = strings.TrimRight(string(b), "\r\n")
+        if password == ""
+          return fmt.Errorf("password from stdin is empty")
+        end
+
+        if (err = auth.Set(args[0], username, password))
+          return err
+        end
+
+        fmt.Printf("credentials set for %s\n", args[0])
+        return nil
+      }
+    )
+
+    cmd.Flags().String("username", "", "remote username")
+
+    return cmd
+  end
+
+  def authRm # () -> *cobra.Command
+    cmd = @cobra.Command.new(
+      Use: "rm <mount>",
+      Aliases: Array[string].new("remove"),
+      Short: "Remove credentials for a mount",
+      Args: cobra.ExactArgs(1),
+      RunE: lambda { |c, args| # (*cobra.Command, []string) -> error
+        if (err = auth.Delete(args[0]))
+          return err
+        end
+
+        fmt.Printf("credentials removed for %s\n", args[0])
+        return nil
+      }
+    )
+
+    return cmd
+  end
+
+  def authStatus # () -> *cobra.Command
+    cmd = @cobra.Command.new(
+      Use: "status <mount>",
+      Short: "Show credential status for a mount (redacted)",
+      Args: cobra.ExactArgs(1),
+      RunE: lambda { |c, args| # (*cobra.Command, []string) -> error
+        cred, err = auth.Get(args[0])
+        if err
+          return err
+        end
+
+        fmt.Printf("mount: %s\n", args[0])
+        fmt.Printf("username: %s\n", cred.Username)
+        fmt.Printf("password: (set)\n")
+        return nil
+      }
+    )
+
+    return cmd
+  end
+end

@@ -1,0 +1,99 @@
+require "encoding/json"
+require "errors"
+require "fmt"
+require "strings"
+
+require "github.com/zalando/go-keyring"
+
+module Auth
+  class Credential
+    attr_accessor :Username, string # `json:"username"`
+    attr_accessor :Password, string # `json:"password"`
+  end
+
+  def serviceName # () -> string
+    return "openvfs"
+  end
+
+  def normalizeMount(mount) # (string) -> (string, error)
+    name = strings.TrimSpace(mount)
+    if name == ""
+      return "", errors.New("mount name is required")
+    end
+
+    return name, nil
+  end
+
+  def Set(mount, username, password) # (string, string, string) -> error
+    name, err = normalizeMount(mount)
+    if err
+      return err
+    end
+
+    username = strings.TrimSpace(username)
+    if username == ""
+      return errors.New("username is required")
+    end
+
+    if password == ""
+      return errors.New("password is required")
+    end
+
+    cred = Credential.new(Username: username, Password: password)
+    b, err = json.Marshal(cred)
+    if err
+      return err
+    end
+
+    if (err = keyring.Set(serviceName(), name, string(b)))
+      return fmt.Errorf("set credentials for %s: %w", name, err)
+    end
+
+    return nil
+  end
+
+  def Get(mount) # (string) -> (Credential, error)
+    name, err = normalizeMount(mount)
+    if err
+      return Credential.new(), err
+    end
+
+    raw, err = keyring.Get(serviceName(), name)
+    if err
+      if errors.Is(err, keyring.ErrNotFound)
+        return Credential.new(), fmt.Errorf("no credentials found for mount %s", name)
+      end
+
+      return Credential.new(), fmt.Errorf("get credentials for %s: %w", name, err)
+    end
+
+    var :cred, Credential
+    if (err = json.Unmarshal(Array[byte].(raw), @cred))
+      return Credential.new(), fmt.Errorf("decode credentials for %s: %w", name, err)
+    end
+
+    if cred.Username == "" || cred.Password == ""
+      return Credential.new(), fmt.Errorf("credentials for %s are incomplete", name)
+    end
+
+    return cred, nil
+  end
+
+  def Delete(mount) # (string) -> error
+    name, err = normalizeMount(mount)
+    if err
+      return err
+    end
+
+    err = keyring.Delete(serviceName(), name)
+    if err
+      if errors.Is(err, keyring.ErrNotFound)
+        return nil
+      end
+
+      return fmt.Errorf("delete credentials for %s: %w", name, err)
+    end
+
+    return nil
+  end
+end

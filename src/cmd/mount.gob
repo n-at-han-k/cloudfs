@@ -1,8 +1,11 @@
 require "fmt"
+require "io"
 require "os"
 require "path/filepath"
+require "strings"
 require "text/tabwriter"
 
+require "example.com/project/src/auth"
 require "example.com/project/src/mounts"
 require "github.com/spf13/cobra"
 
@@ -32,13 +35,13 @@ module Cmd
       Hidden: true,
     )
 
+    cmd.Flags().String("name", "", "mount name (used for credential lookup)")
     cmd.Flags().String("db", "", "journal database path (required, outside the synced root)")
     cmd.Flags().String("owner", "", "registered OpenVFS owner to verify")
     cmd.Flags().StringP("socket", "s", "", "desktop/client control socket path")
     cmd.Flags().String("remote", "", "remote WebDAV base URL")
-    cmd.Flags().String("remote-user", "admin", "remote WebDAV username")
-    cmd.Flags().String("remote-pass", "admin", "remote WebDAV password")
     cmd.Flags().Bool("remote-insecure", false, "skip TLS verification for remote WebDAV")
+    cmd.Flags().String("log-file", "", "log file path (defaults to mount log path when --name is set)")
 
     return cmd
   end
@@ -47,13 +50,12 @@ module Cmd
     cmd = @cobra.Command.new(
       Use: "add <name> <root> <mountpoint>",
       Short: "Register a mount configuration",
-      Long: "Register a mount configuration in the local XDG mount registry.\n\nArguments:\n  name        Unique mount name\n  root        Local sync/root directory\n  mountpoint  FUSE mountpoint path",
-      Example: "  openvfs mount add work ~/OpenCloud ~/mnt/work --remote https://cloud.example.com/remote.php/dav/files/admin/\n  openvfs mount add work ~/OpenCloud ~/mnt/work --remote https://cloud.example.com/dav/ --remote-user admin --remote-pass secret --remote-insecure",
+      Long: "Register a mount configuration in the local XDG mount registry.\n\nArguments:\n  name        Unique mount name\n  root        Local sync/root directory\n  mountpoint  FUSE mountpoint path\n\nThe remote password is read from stdin and stored in the system keyring.",
+      Example: "  echo 'secret' | openvfs mount add work ~/OpenCloud ~/mnt/work --remote https://cloud.example.com/remote.php/dav/files/admin/ --remote-user admin\n  openvfs auth set work --username admin < password.txt",
       Args: cobra.ExactArgs(3),
       RunE: lambda { |c, args| # (*cobra.Command, []string) -> error
         remote, _ = c.Flags().GetString("remote")
         remoteUser, _ = c.Flags().GetString("remote-user")
-        remotePass, _ = c.Flags().GetString("remote-pass")
         remoteInsecure, _ = c.Flags().GetBool("remote-insecure")
         owner, _ = c.Flags().GetString("owner")
         force, _ = c.Flags().GetBool("force")
@@ -62,11 +64,26 @@ module Cmd
           return fmt.Errorf("--remote is required")
         end
 
+        remoteUser = strings.TrimSpace(remoteUser)
+        if remoteUser == ""
+          return fmt.Errorf("--remote-user is required")
+        end
+
         if !force
           _, err = mounts.LoadConfig(args[0])
           if err == nil
             return fmt.Errorf("mount %s already exists (use --force to overwrite)", args[0])
           end
+        end
+
+        b, err = io.ReadAll(os.Stdin)
+        if err
+          return err
+        end
+
+        remotePass = strings.TrimRight(string(b), "\r\n")
+        if remotePass == ""
+          return fmt.Errorf("password from stdin is empty")
         end
 
         root, err = filepath.Abs(args[1])
@@ -85,12 +102,15 @@ module Cmd
           Mountpoint: mountpoint,
           Remote: remote,
           RemoteUser: remoteUser,
-          RemotePass: remotePass,
           RemoteInsecure: remoteInsecure,
           Owner: owner
         )
 
         if (err = mounts.SaveConfig(cfg))
+          return err
+        end
+
+        if (err = auth.Set(args[0], remoteUser, remotePass))
           return err
         end
 
@@ -100,8 +120,7 @@ module Cmd
     )
 
     cmd.Flags().String("remote", "", "remote WebDAV base URL")
-    cmd.Flags().String("remote-user", "admin", "remote WebDAV username")
-    cmd.Flags().String("remote-pass", "admin", "remote WebDAV password")
+    cmd.Flags().String("remote-user", "", "remote WebDAV username")
     cmd.Flags().Bool("remote-insecure", false, "skip TLS verification for remote WebDAV")
     cmd.Flags().String("owner", "", "registered OpenVFS owner to verify")
     cmd.Flags().Bool("force", false, "overwrite existing mount config")
@@ -225,10 +244,14 @@ module Cmd
         fmt.Printf("name: %s\n", st.Name)
         fmt.Printf("running: %t\n", st.Running)
         fmt.Printf("pid: %d\n", st.PID)
+        fmt.Printf("pid_file: %s\n", st.PIDPath)
         fmt.Printf("socket: %s\n", st.Socket)
         fmt.Printf("socket_alive: %t\n", st.SocketAlive)
         fmt.Printf("mountpoint: %s\n", st.Mountpoint)
         fmt.Printf("remote: %s\n", st.Remote)
+        fmt.Printf("config: %s\n", st.ConfigPath)
+        fmt.Printf("db: %s\n", st.DBPath)
+        fmt.Printf("log: %s\n", st.LogPath)
         if st.Error != ""
           fmt.Printf("error: %s\n", st.Error)
         end
