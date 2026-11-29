@@ -4,3 +4,9 @@ build/
 
 /tmp/*
 !/tmp/.keep
+
+# docs-only gems provisioned by `rake docs:algebra`
+vendor/docs-gems/
+
+# built by hack/math2img
+hack/math2img/math2img

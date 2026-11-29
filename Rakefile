@@ -72,3 +72,33 @@ namespace :test do
     sh "tmuxinator", "start", "-p", config
   end
 end
+
+# Prawn is a docs-only dependency, so it is kept out of the Gemfile (and out of
+# the nix gemset) and provisioned on first use instead.
+ALGEBRA_GEMS = { "prawn" => "2.5.0", "prawn-table" => "0.2.2" }.freeze
+ALGEBRA_GEM_DIR = "vendor/docs-gems"
+ALGEBRA_PDF = "docs/sync-algebra.pdf"
+
+desc "Render #{ALGEBRA_PDF} and open it"
+task :algebra do
+  ALGEBRA_GEMS.each do |name, version|
+    next if File.directory?("#{ALGEBRA_GEM_DIR}/gems/#{name}-#{version}")
+
+    sh "gem", "install", name, "--version", version,
+       "--install-dir", ALGEBRA_GEM_DIR, "--no-document"
+  end
+
+  libs = Dir["#{ALGEBRA_GEM_DIR}/gems/*/lib"].map { |d| File.expand_path(d) }
+  rubylib = (libs + [ENV["RUBYLIB"]].compact).join(File::PATH_SEPARATOR)
+  sh({ "RUBYLIB" => rubylib }, RbConfig.ruby, "docs/sync_algebra.rb")
+
+  # `command -v` is a shell builtin, so look the opener up on PATH directly.
+  opener = ENV.fetch("PATH", "").split(File::PATH_SEPARATOR)
+              .product(["xdg-open", "open"])
+              .map { |dir, exe| File.join(dir, exe) }
+              .find { |f| File.executable?(f) }
+  abort "no xdg-open on PATH; #{ALGEBRA_PDF} is rendered" unless opener
+
+  Process.detach(Process.spawn(opener, ALGEBRA_PDF, out: File::NULL, err: File::NULL))
+  puts "opened #{ALGEBRA_PDF}"
+end

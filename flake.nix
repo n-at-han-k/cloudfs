@@ -86,6 +86,11 @@
             bat
             sqlite
             tmux
+
+            # hack/file-sync-algebra-pdf.rb renders its markdown to PDF with
+            # pandoc; typst is pandoc's PDF engine here, so no TeX is needed.
+            pandoc
+            typst
           ];
 
           shellHook = ''
