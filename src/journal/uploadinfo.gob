@@ -1,0 +1,52 @@
+require "database/sql"
+
+module Journal
+  CREATE_UPLOADINFO_QUERY = "CREATE TABLE IF NOT EXISTS uploadinfo (path TEXT PRIMARY KEY, size INTEGER, modtime INTEGER, contentChecksum TEXT, url TEXT)"
+
+  SET_UPLOADINFO_QUERY = "INSERT INTO uploadinfo (path, size, modtime, contentChecksum, url) VALUES (?, ?, ?, ?, ?) " +
+    "ON CONFLICT(path) DO UPDATE SET size=excluded.size, modtime=excluded.modtime, " +
+    "contentChecksum=excluded.contentChecksum, url=excluded.url"
+
+  GET_UPLOADINFO_QUERY = "SELECT path, COALESCE(size,0), COALESCE(modtime,0), COALESCE(contentChecksum,''), COALESCE(url,'') FROM uploadinfo WHERE path = ?"
+
+  DELETE_UPLOADINFO_QUERY = "DELETE FROM uploadinfo WHERE path = ?"
+
+  var UploadInfo = Struct.new(
+    Path: string,
+    Size: int64,
+    ModTime: int64,
+    ContentChecksum: string,
+    URL: string
+  )
+
+  class UploadInfoTable
+    include Table
+
+    def Set(info) # (UploadInfo) -> error
+      _, err = self.Exec(SET_UPLOADINFO_QUERY, info.Path, info.Size, info.ModTime, info.ContentChecksum, info.URL)
+      return err
+    end
+
+    def Get(path) # (string) -> (UploadInfo, bool, error)
+      row = self.QueryRow(GET_UPLOADINFO_QUERY, path)
+      var :u, UploadInfo
+      err = row.Scan(@u.Path, @u.Size, @u.ModTime, @u.ContentChecksum, @u.URL)
+      if err == sql.ErrNoRows
+        return UploadInfo.new(), false, nil
+      end
+      if err
+        return UploadInfo.new(), false, err
+      end
+      return u, true, nil
+    end
+
+    def Delete(path) # (string) -> error
+      _, err = self.Exec(DELETE_UPLOADINFO_QUERY, path)
+      return err
+    end
+  end
+
+  def NewUploadInfoTable(db) # (*sql.DB) -> *UploadInfoTable
+    return @UploadInfoTable.new(Table: Table.new(db: db, name: "uploadinfo", createSQL: CREATE_UPLOADINFO_QUERY))
+  end
+end

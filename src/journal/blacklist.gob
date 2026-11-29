@@ -1,0 +1,52 @@
+require "database/sql"
+
+module Journal
+  CREATE_BLACKLIST_QUERY = "CREATE TABLE IF NOT EXISTS blacklist (path TEXT PRIMARY KEY, lastTryEtag TEXT, lastTryModtime INTEGER, retrycount INTEGER, errorstring TEXT)"
+
+  SET_BLACKLIST_QUERY = "INSERT INTO blacklist (path, lastTryEtag, lastTryModtime, retrycount, errorstring) VALUES (?, ?, ?, ?, ?) " +
+    "ON CONFLICT(path) DO UPDATE SET lastTryEtag=excluded.lastTryEtag, lastTryModtime=excluded.lastTryModtime, " +
+    "retrycount=excluded.retrycount, errorstring=excluded.errorstring"
+
+  GET_BLACKLIST_QUERY = "SELECT path, COALESCE(lastTryEtag,''), COALESCE(lastTryModtime,0), COALESCE(retrycount,0), COALESCE(errorstring,'') FROM blacklist WHERE path = ?"
+
+  DELETE_BLACKLIST_QUERY = "DELETE FROM blacklist WHERE path = ?"
+
+  var BlacklistRecord = Struct.new(
+    Path: string,
+    LastTryEtag: string,
+    LastTryModtime: int64,
+    RetryCount: int,
+    ErrorString: string
+  )
+
+  class BlacklistTable
+    include Table
+
+    def Set(rec) # (BlacklistRecord) -> error
+      _, err = self.Exec(SET_BLACKLIST_QUERY, rec.Path, rec.LastTryEtag, rec.LastTryModtime, rec.RetryCount, rec.ErrorString)
+      return err
+    end
+
+    def Get(path) # (string) -> (BlacklistRecord, bool, error)
+      row = self.QueryRow(GET_BLACKLIST_QUERY, path)
+      var :b, BlacklistRecord
+      err = row.Scan(@b.Path, @b.LastTryEtag, @b.LastTryModtime, @b.RetryCount, @b.ErrorString)
+      if err == sql.ErrNoRows
+        return BlacklistRecord.new(), false, nil
+      end
+      if err
+        return BlacklistRecord.new(), false, err
+      end
+      return b, true, nil
+    end
+
+    def Delete(path) # (string) -> error
+      _, err = self.Exec(DELETE_BLACKLIST_QUERY, path)
+      return err
+    end
+  end
+
+  def NewBlacklistTable(db) # (*sql.DB) -> *BlacklistTable
+    return @BlacklistTable.new(Table: Table.new(db: db, name: "blacklist", createSQL: CREATE_BLACKLIST_QUERY))
+  end
+end

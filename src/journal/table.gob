@@ -2,18 +2,31 @@ require "database/sql"
 
 module Journal
   #
-  # tables.gob
+  # table.gob
   # Copyright (C) 2026 nathan <nathan@elitedesk>
   #
   # Distributed under terms of the MIT license.
   #
+
+  module TableCreator
+    def Create # () -> error
+    end
+  end
+
+  module RowScanner
+    def Scan(dest) # (...any) -> error
+    end
+  end
 
   class Table
     attr_accessor :db, @@sql.DB
     attr_accessor :name, string
     attr_accessor :createSQL, string
 
-    # Create creates the table using createSQL if it is set.
+    def Name # () -> string
+      return self.name
+    end
+
     def Create # () -> error
       if self.createSQL == ""
         return nil
@@ -23,9 +36,8 @@ module Journal
       return err
     end
 
-    # Insert executes an insert query and returns the last insert id.
     def Insert(query, args) # (string, ...any) -> (int64, error)
-      res, err = self.db.Exec(query, *args)
+      res, err = self.Exec(query, *args)
       if err
         return 0, err
       end
@@ -33,17 +45,14 @@ module Journal
       return res.LastInsertId()
     end
 
-    # Exec executes a query that does not return rows.
     def Exec(query, args) # (string, ...any) -> (sql.Result, error)
       return self.db.Exec(query, *args)
     end
 
-    # Query executes a query that returns rows.
     def Query(query, args) # (string, ...any) -> (*sql.Rows, error)
       return self.db.Query(query, *args)
     end
 
-    # QueryRow executes a query that returns at most one row.
     def QueryRow(query, args) # (string, ...any) -> *sql.Row
       return self.db.QueryRow(query, *args)
     end

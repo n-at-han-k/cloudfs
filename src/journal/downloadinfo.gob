@@ -1,0 +1,50 @@
+require "database/sql"
+
+module Journal
+  CREATE_DOWNLOADINFO_QUERY = "CREATE TABLE IF NOT EXISTS downloadinfo (path TEXT PRIMARY KEY, tmpfile TEXT, etag TEXT, errorcount INTEGER)"
+
+  SET_DOWNLOADINFO_QUERY = "INSERT INTO downloadinfo (path, tmpfile, etag, errorcount) VALUES (?, ?, ?, ?) " +
+    "ON CONFLICT(path) DO UPDATE SET tmpfile=excluded.tmpfile, etag=excluded.etag, errorcount=excluded.errorcount"
+
+  GET_DOWNLOADINFO_QUERY = "SELECT path, COALESCE(tmpfile,''), COALESCE(etag,''), COALESCE(errorcount,0) FROM downloadinfo WHERE path = ?"
+
+  DELETE_DOWNLOADINFO_QUERY = "DELETE FROM downloadinfo WHERE path = ?"
+
+  var DownloadInfo = Struct.new(
+    Path: string,
+    TmpFile: string,
+    ETag: string,
+    ErrorCount: int
+  )
+
+  class DownloadInfoTable
+    include Table
+
+    def Set(info) # (DownloadInfo) -> error
+      _, err = self.Exec(SET_DOWNLOADINFO_QUERY, info.Path, info.TmpFile, info.ETag, info.ErrorCount)
+      return err
+    end
+
+    def Get(path) # (string) -> (DownloadInfo, bool, error)
+      row = self.QueryRow(GET_DOWNLOADINFO_QUERY, path)
+      var :d, DownloadInfo
+      err = row.Scan(@d.Path, @d.TmpFile, @d.ETag, @d.ErrorCount)
+      if err == sql.ErrNoRows
+        return DownloadInfo.new(), false, nil
+      end
+      if err
+        return DownloadInfo.new(), false, err
+      end
+      return d, true, nil
+    end
+
+    def Delete(path) # (string) -> error
+      _, err = self.Exec(DELETE_DOWNLOADINFO_QUERY, path)
+      return err
+    end
+  end
+
+  def NewDownloadInfoTable(db) # (*sql.DB) -> *DownloadInfoTable
+    return @DownloadInfoTable.new(Table: Table.new(db: db, name: "downloadinfo", createSQL: CREATE_DOWNLOADINFO_QUERY))
+  end
+end

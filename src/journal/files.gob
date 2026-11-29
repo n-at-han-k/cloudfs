@@ -1,0 +1,270 @@
+require "database/sql"
+
+module Journal
+  CREATE_FILES_QUERY = "CREATE TABLE IF NOT EXISTS files (\n  path TEXT PRIMARY KEY,\n  is_dir INTEGER NOT NULL DEFAULT 0,\n  inode INTEGER,\n  local_mtime INTEGER,\n  local_size INTEGER,\n  remote_etag TEXT,\n  remote_fileid TEXT,\n  remote_size INTEGER,\n  state INTEGER NOT NULL DEFAULT 0,\n  pin_state INTEGER NOT NULL DEFAULT 0\n)"
+
+  FILE_COLUMNS = "path, COALESCE(is_dir,0), COALESCE(inode,0), COALESCE(local_mtime,0), COALESCE(local_size,0), " +
+    "COALESCE(remote_etag,''), COALESCE(remote_fileid,''), COALESCE(remote_size,0), COALESCE(remote_perm,''), " +
+    "COALESCE(content_checksum,''), COALESCE(content_checksum_type,''), COALESCE(state,0), COALESCE(pin_state,0), " +
+    "COALESCE(dirty,0), COALESCE(sync_error,''), COALESCE(last_synced_etag,''), COALESCE(last_synced_fileid,''), " +
+    "COALESCE(last_synced_size,0), COALESCE(last_synced_local_mtime,0), COALESCE(last_synced_local_size,0), " +
+    "COALESCE(remote_seen,0)"
+
+  HAS_REMOTE_IDENTITY = "(COALESCE(last_synced_etag,'') != '' OR COALESCE(last_synced_fileid,'') != '' " +
+    "OR COALESCE(remote_etag,'') != '' OR COALESCE(remote_fileid,'') != '')"
+
+  RECORD_LOCAL_QUERY = "INSERT INTO files (path, is_dir, inode, local_mtime, local_size, dirty) VALUES (?, 0, ?, ?, ?, 1) " +
+    "ON CONFLICT(path) DO UPDATE SET inode = excluded.inode, " +
+    "local_mtime = excluded.local_mtime, local_size = excluded.local_size, " +
+    "dirty = CASE " +
+    "WHEN (COALESCE(files.last_synced_etag,'') = '' AND COALESCE(files.last_synced_fileid,'') = '' AND COALESCE(files.remote_etag,'') = '' AND COALESCE(files.remote_fileid,'') = '') THEN 1 " +
+    "WHEN (excluded.local_mtime != COALESCE(files.last_synced_local_mtime,0) OR excluded.local_size != COALESCE(files.last_synced_local_size,0)) THEN 1 " +
+    "ELSE 0 END"
+
+  RECORD_LOCAL_DIR_QUERY = "INSERT INTO files (path, is_dir, inode, local_mtime, local_size) VALUES (?, 1, ?, ?, ?) " +
+    "ON CONFLICT(path) DO UPDATE SET is_dir = 1, inode = excluded.inode, " +
+    "local_mtime = excluded.local_mtime, local_size = excluded.local_size"
+
+  RECORD_REMOTE_QUERY = "INSERT INTO files (path, is_dir, remote_etag, remote_fileid, remote_size, remote_perm, content_checksum, content_checksum_type, remote_seen) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) " +
+    "ON CONFLICT(path) DO UPDATE SET is_dir = excluded.is_dir, remote_etag = excluded.remote_etag, " +
+    "remote_fileid = excluded.remote_fileid, remote_size = excluded.remote_size, remote_perm = excluded.remote_perm, " +
+    "content_checksum = excluded.content_checksum, content_checksum_type = excluded.content_checksum_type, remote_seen = excluded.remote_seen"
+
+  SET_STATE_QUERY = "UPDATE files SET state = ?, pin_state = ? WHERE path = ?"
+
+  SET_SYNCED_QUERY = "INSERT INTO files (path, state, pin_state, dirty, sync_error, last_synced_etag, last_synced_fileid, last_synced_size, remote_perm, content_checksum, content_checksum_type, last_synced_local_mtime, last_synced_local_size) " +
+    "VALUES (?, ?, ?, 0, '', ?, ?, ?, ?, ?, ?, ?, ?) " +
+    "ON CONFLICT(path) DO UPDATE SET state = excluded.state, pin_state = excluded.pin_state, dirty = 0, sync_error = '', " +
+    "last_synced_etag = excluded.last_synced_etag, last_synced_fileid = excluded.last_synced_fileid, " +
+    "last_synced_size = excluded.last_synced_size, remote_perm = excluded.remote_perm, " +
+    "content_checksum = excluded.content_checksum, content_checksum_type = excluded.content_checksum_type, " +
+    "last_synced_local_mtime = excluded.last_synced_local_mtime, last_synced_local_size = excluded.last_synced_local_size"
+
+  SET_DIRTY_QUERY = "UPDATE files SET dirty = 1 WHERE path = ?"
+  SET_ERROR_QUERY = "UPDATE files SET sync_error = ? WHERE path = ?"
+
+  GET_FILE_QUERY = "SELECT " + FILE_COLUMNS + " FROM files WHERE path = ?"
+  ALL_FILES_QUERY = "SELECT " + FILE_COLUMNS + " FROM files ORDER BY path"
+  REMOTE_UNSEEN_QUERY = "SELECT " + FILE_COLUMNS + " FROM files WHERE " + HAS_REMOTE_IDENTITY + " AND COALESCE(remote_seen,0) != ?"
+  ALL_PATHS_QUERY = "SELECT path FROM files ORDER BY path"
+  PATH_BY_INODE_QUERY = "SELECT path FROM files WHERE inode = ?"
+  FORGET_FILE_QUERY = "DELETE FROM files WHERE path = ?"
+
+  var Entry = Struct.new(
+    Path: string,
+    IsDir: bool,
+    Inode: uint64,
+    LocalMTime: int64,
+    LocalSize: int64,
+    RemoteEtag: string,
+    RemoteFileID: string,
+    RemoteSize: int64,
+    RemotePerm: string,
+    ContentChecksum: string,
+    ContentChecksumType: string,
+    State: int,
+    PinState: int,
+    Dirty: bool,
+    SyncError: string,
+    LastSyncedEtag: string,
+    LastSyncedFileID: string,
+    LastSyncedSize: int64,
+    LastSyncedLocalMTime: int64,
+    LastSyncedLocalSize: int64,
+    RemoteSeen: int64
+  )
+
+  class FilesTable
+    include Table
+
+    def Create # () -> error
+      if (err = self.Table.Create())
+        return err
+      end
+
+      Array[string].new(
+        "ALTER TABLE files ADD COLUMN is_dir INTEGER NOT NULL DEFAULT 0",
+        "ALTER TABLE files ADD COLUMN remote_etag TEXT",
+        "ALTER TABLE files ADD COLUMN remote_fileid TEXT",
+        "ALTER TABLE files ADD COLUMN remote_size INTEGER",
+        "ALTER TABLE files ADD COLUMN remote_perm TEXT NOT NULL DEFAULT ''",
+        "ALTER TABLE files ADD COLUMN content_checksum TEXT NOT NULL DEFAULT ''",
+        "ALTER TABLE files ADD COLUMN content_checksum_type TEXT NOT NULL DEFAULT ''",
+        "ALTER TABLE files ADD COLUMN state INTEGER NOT NULL DEFAULT 0",
+        "ALTER TABLE files ADD COLUMN pin_state INTEGER NOT NULL DEFAULT 0",
+        "ALTER TABLE files ADD COLUMN dirty INTEGER NOT NULL DEFAULT 0",
+        "ALTER TABLE files ADD COLUMN sync_error TEXT NOT NULL DEFAULT ''",
+        "ALTER TABLE files ADD COLUMN last_synced_etag TEXT NOT NULL DEFAULT ''",
+        "ALTER TABLE files ADD COLUMN last_synced_fileid TEXT NOT NULL DEFAULT ''",
+        "ALTER TABLE files ADD COLUMN last_synced_size INTEGER NOT NULL DEFAULT 0",
+        "ALTER TABLE files ADD COLUMN last_synced_local_mtime INTEGER NOT NULL DEFAULT 0",
+        "ALTER TABLE files ADD COLUMN last_synced_local_size INTEGER NOT NULL DEFAULT 0",
+        "ALTER TABLE files ADD COLUMN remote_seen INTEGER NOT NULL DEFAULT 0"
+      ).each do |_, stmt|
+        _, _ = self.Exec(stmt)
+      end
+
+      Array[string].new(
+        "CREATE INDEX IF NOT EXISTS idx_files_inode ON files(inode)",
+        "CREATE INDEX IF NOT EXISTS idx_files_remote_seen ON files(remote_seen)"
+      ).each do |_, stmt|
+        _, err = self.Exec(stmt)
+        if err
+          return err
+        end
+      end
+
+      return nil
+    end
+
+    def Record(path, inode, mtime, size) # (string, uint64, int64, int64) -> error
+      _, err = self.Exec(RECORD_LOCAL_QUERY, path, inode, mtime, size)
+      return err
+    end
+
+    def RecordDir(path, inode, mtime) # (string, uint64, int64) -> error
+      _, err = self.Exec(RECORD_LOCAL_DIR_QUERY, path, inode, mtime, int64(0))
+      return err
+    end
+
+    def RecordRemote(e) # (Entry) -> error
+      dir = 0
+      if e.IsDir
+        dir = 1
+      end
+
+      _, err = self.Exec(RECORD_REMOTE_QUERY, e.Path, dir, e.RemoteEtag, e.RemoteFileID, e.RemoteSize, e.RemotePerm, e.ContentChecksum, e.ContentChecksumType, e.RemoteSeen)
+      return err
+    end
+
+    def SetState(path, state, pinState) # (string, int, int) -> error
+      _, err = self.Exec(SET_STATE_QUERY, state, pinState, path)
+      return err
+    end
+
+    def SetSynced(e) # (Entry) -> error
+      _, err = self.Exec(SET_SYNCED_QUERY, e.Path, e.State, e.PinState, e.LastSyncedEtag, e.LastSyncedFileID, e.LastSyncedSize, e.RemotePerm, e.ContentChecksum, e.ContentChecksumType, e.LastSyncedLocalMTime, e.LastSyncedLocalSize)
+      return err
+    end
+
+    def SetDirty(path) # (string) -> error
+      _, err = self.Exec(SET_DIRTY_QUERY, path)
+      return err
+    end
+
+    def SetError(path, msg) # (string, string) -> error
+      _, err = self.Exec(SET_ERROR_QUERY, msg, path)
+      return err
+    end
+
+    def scanEntry(s) # (RowScanner) -> (Entry, bool, error)
+      var :e, Entry
+      var :isDir, int
+      var :dirty, int
+      err = s.Scan(@e.Path, @isDir, @e.Inode, @e.LocalMTime, @e.LocalSize, @e.RemoteEtag, @e.RemoteFileID, @e.RemoteSize, @e.RemotePerm, @e.ContentChecksum, @e.ContentChecksumType, @e.State, @e.PinState, @dirty, @e.SyncError, @e.LastSyncedEtag, @e.LastSyncedFileID, @e.LastSyncedSize, @e.LastSyncedLocalMTime, @e.LastSyncedLocalSize, @e.RemoteSeen)
+      if err == sql.ErrNoRows
+        return Entry.new(), false, nil
+      end
+      if err
+        return Entry.new(), false, err
+      end
+
+      e.IsDir = isDir != 0
+      e.Dirty = dirty != 0
+      return e, true, nil
+    end
+
+    def scanEntries(rows) # (*sql.Rows) -> ([]Entry, error)
+      defer rows.Close()
+
+      entries = Array[Entry].new
+      loop do
+        unless rows.Next()
+          break
+        end
+
+        e, _, err = self.scanEntry(rows)
+        if err
+          return nil, err
+        end
+
+        entries = append(entries, e)
+      end
+
+      if (err = rows.Err())
+        return nil, err
+      end
+
+      return entries, nil
+    end
+
+    def Get(path) # (string) -> (Entry, bool, error)
+      return self.scanEntry(self.QueryRow(GET_FILE_QUERY, path))
+    end
+
+    def Entries # () -> ([]Entry, error)
+      rows, err = self.Query(ALL_FILES_QUERY)
+      if err
+        return nil, err
+      end
+
+      return self.scanEntries(rows)
+    end
+
+    def RemoteUnseen(scanGen) # (int64) -> ([]Entry, error)
+      rows, err = self.Query(REMOTE_UNSEEN_QUERY, scanGen)
+      if err
+        return nil, err
+      end
+
+      return self.scanEntries(rows)
+    end
+
+    def Paths # () -> ([]string, error)
+      rows, err = self.Query(ALL_PATHS_QUERY)
+      if err
+        return nil, err
+      end
+      defer rows.Close()
+
+      paths = Array[string].new
+      loop do
+        unless rows.Next()
+          break
+        end
+
+        var :p, string
+        if (err = rows.Scan(@p))
+          return nil, err
+        end
+
+        paths = append(paths, p)
+      end
+
+      if (err = rows.Err())
+        return nil, err
+      end
+
+      return paths, nil
+    end
+
+    def PathByInode(inode) # (uint64) -> (string, bool)
+      row = self.QueryRow(PATH_BY_INODE_QUERY, inode)
+      var :path, string
+      if (err = row.Scan(@path))
+        return "", false
+      end
+
+      return path, true
+    end
+
+    def Forget(path) # (string) -> error
+      _, err = self.Exec(FORGET_FILE_QUERY, path)
+      return err
+    end
+  end
+
+  def NewFilesTable(db) # (*sql.DB) -> *FilesTable
+    return @FilesTable.new(Table: Table.new(db: db, name: "files", createSQL: CREATE_FILES_QUERY))
+  end
+end

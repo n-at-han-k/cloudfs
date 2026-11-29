@@ -1,0 +1,59 @@
+require "database/sql"
+
+module Journal
+  CREATE_META_QUERY = "CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)"
+
+  GET_META_QUERY = "SELECT value FROM meta WHERE key = ?"
+
+  SET_META_QUERY = "INSERT INTO meta(key, value) VALUES(?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value"
+
+  INIT_SCAN_GEN_QUERY = "INSERT INTO meta(key, value) VALUES('remote_scan_gen', '0') ON CONFLICT(key) DO NOTHING"
+  BUMP_SCAN_GEN_QUERY = "UPDATE meta SET value = CAST(CAST(value AS INTEGER) + 1 AS TEXT) WHERE key = 'remote_scan_gen'"
+  GET_SCAN_GEN_QUERY = "SELECT CAST(value AS INTEGER) FROM meta WHERE key = 'remote_scan_gen'"
+
+  class MetaTable
+    include Table
+
+    def Get(key) # (string) -> (string, bool, error)
+      row = self.QueryRow(GET_META_QUERY, key)
+      var :v, string
+      err = row.Scan(@v)
+      if err == sql.ErrNoRows
+        return "", false, nil
+      end
+      if err
+        return "", false, err
+      end
+      return v, true, nil
+    end
+
+    def Set(key, value) # (string, string) -> error
+      _, err = self.Exec(SET_META_QUERY, key, value)
+      return err
+    end
+
+    def NextScanGen # () -> (int64, error)
+      _, err = self.Exec(INIT_SCAN_GEN_QUERY)
+      if err
+        return 0, err
+      end
+
+      _, err = self.Exec(BUMP_SCAN_GEN_QUERY)
+      if err
+        return 0, err
+      end
+
+      row = self.QueryRow(GET_SCAN_GEN_QUERY)
+      var :gen, int64
+      if (err = row.Scan(@gen))
+        return 0, err
+      end
+
+      return gen, nil
+    end
+  end
+
+  def NewMetaTable(db) # (*sql.DB) -> *MetaTable
+    return @MetaTable.new(Table: Table.new(db: db, name: "meta", createSQL: CREATE_META_QUERY))
+  end
+end

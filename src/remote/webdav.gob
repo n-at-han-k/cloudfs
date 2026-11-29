@@ -20,7 +20,10 @@ module Remote
     Size: int64,
     ETag: string,
     FileID: string,
-    ModTime: time.Time
+    ModTime: time.Time,
+    Perm: string,
+    Checksum: string,
+    ChecksumType: string
   )
 
   # Client wraps a WebDAV client for remote operations.
@@ -139,7 +142,7 @@ module Remote
       target = self.urlFor(dir)
       body = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>" +
         "<d:propfind xmlns:d=\"DAV:\" xmlns:oc=\"http://owncloud.org/ns\">" +
-        "<d:prop><d:resourcetype/><d:getetag/><d:getcontentlength/><d:getlastmodified/><oc:fileid/></d:prop>" +
+        "<d:prop><d:resourcetype/><d:getetag/><d:getcontentlength/><d:getlastmodified/><oc:fileid/><oc:permissions/><oc:checksums/></d:prop>" +
         "</d:propfind>"
 
       req, err = http.NewRequestWithContext(ctx, "PROPFIND", target, strings.NewReader(body))
@@ -220,7 +223,8 @@ module Remote
           Size: size,
           ETag: strings.Trim(prop.ETag, "\""),
           FileID: strings.TrimSpace(prop.FileID),
-          ModTime: mt
+          ModTime: mt,
+          Perm: strings.TrimSpace(prop.Permissions)
         ))
       end
 
@@ -256,6 +260,7 @@ module Remote
     attr_accessor :ContentLength, string # `xml:"DAV: getcontentlength"`
     attr_accessor :LastModified,  string # `xml:"DAV: getlastmodified"`
     attr_accessor :FileID,        string # `xml:"http://owncloud.org/ns fileid"`
+    attr_accessor :Permissions,   string # `xml:"http://owncloud.org/ns permissions"`
   end
 
   class Propstat

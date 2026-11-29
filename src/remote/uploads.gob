@@ -222,16 +222,40 @@ module Remote
         Transport: @UploadExpiresTransport.new(Base: self.client.hc)
       )
 
-      meta = make(Hash[string, string])
-      meta["filename"] = rel
-      meta["mtime"] = fmt.Sprintf("%d", st.ModTime().Unix())
-
-      log.Debug().Str("path", rel).Msg("upload: create")
-      up, err = cl.CreateUpload(st.Size(), false, meta)
-      if err
-        return fmt.Errorf("tus create: %w", err)
+      var :up, tusgo.Upload
+      resumed = false
+      if self.journal != nil
+        prev, ok, prevErr = self.journal.UploadInfo.Get(rel)
+        if prevErr == nil && ok && prev.URL != "" && prev.Size == st.Size() && prev.ModTime == st.ModTime().Unix()
+          got, getErr = cl.GetUpload(prev.URL)
+          if getErr == nil
+            up = got
+            resumed = true
+            log.Debug().Str("path", rel).Str("location", up.Location).Int64("offset", up.RemoteOffset).Msg("upload: resume")
+          else
+            _ = self.journal.UploadInfo.Delete(rel)
+            log.Debug().Err(getErr).Str("path", rel).Msg("upload: stale uploadinfo, recreating")
+          end
+        end
       end
-      log.Debug().Str("path", rel).Str("location", up.Location).Msg("upload: created")
+
+      if !resumed
+        meta = make(Hash[string, string])
+        meta["filename"] = rel
+        meta["mtime"] = fmt.Sprintf("%d", st.ModTime().Unix())
+
+        log.Debug().Str("path", rel).Msg("upload: create")
+        created, createErr = cl.CreateUpload(st.Size(), false, meta)
+        if createErr != nil
+          return fmt.Errorf("tus create: %w", createErr)
+        end
+        up = created
+        log.Debug().Str("path", rel).Str("location", up.Location).Msg("upload: created")
+      end
+
+      if self.journal != nil
+        _ = self.journal.UploadInfo.Set(journal.UploadInfo.new(Path: rel, Size: st.Size(), ModTime: st.ModTime().Unix(), ContentChecksum: "", URL: up.Location))
+      end
 
       stream, err = tusgo.NewStream(cl, up)
       if err
@@ -245,49 +269,79 @@ module Remote
       end
       log.Debug().Str("path", rel).Int64("offset", stream.Tell()).Msg("upload: synced")
 
-      if stream.Tell() > 0
-        _, err = f.Seek(stream.Tell(), io.SeekStart)
-        if err != nil
-          return err
+      if stream.Tell() >= st.Size()
+        log.Debug().Str("path", rel).Msg("upload: already complete on server")
+      else
+        if stream.Tell() > 0
+          _, err = f.Seek(stream.Tell(), io.SeekStart)
+          if err != nil
+            return err
+          end
         end
-      end
 
-      log.Debug().Str("path", rel).Msg("upload: copy")
-      writer = tusgo.NewChunkedWriter(stream, 2 * 1024 * 1024)
-      _, err = io.Copy(writer, f)
-      if err
-        return fmt.Errorf("tus upload: %w", err)
-      end
-      log.Debug().Str("path", rel).Msg("upload: flush")
+        log.Debug().Str("path", rel).Msg("upload: copy")
+        writer = tusgo.NewChunkedWriter(stream, 2 * 1024 * 1024)
+        _, err = io.Copy(writer, f)
+        if err
+          return fmt.Errorf("tus upload: %w", err)
+        end
+        log.Debug().Str("path", rel).Msg("upload: flush")
 
-      _, err = writer.Flush()
-      if err != nil
-        return fmt.Errorf("tus flush: %w", err)
+        _, err = writer.Flush()
+        if err != nil
+          return fmt.Errorf("tus flush: %w", err)
+        end
       end
 
       log.Debug().Str("path", rel).Msg("upload: record")
       self.recordRemoteSynced(ctx, rel, st)
+      if self.journal != nil
+        _ = self.journal.UploadInfo.Delete(rel)
+      end
       log.Debug().Str("path", rel).Msg("upload: done")
       return nil
     end
 
     def recordRemoteSynced(ctx, rel, st) # (context.Context, string, os.FileInfo)
+      e = journal.Entry.new(
+        Path: rel,
+        State: vfs.StateDownloaded,
+        PinState: vfs.PinInherited,
+        LastSyncedLocalMTime: st.ModTime().Unix(),
+        LastSyncedLocalSize: st.Size()
+      )
+
       entry, statErr = self.client.Stat(ctx, rel)
       if statErr == nil
-        _ = self.journal.RecordRemote(rel, entry.ETag, entry.FileID, entry.Size, false, int64(0))
-        _ = self.journal.SetSynced(rel, vfs.StateDownloaded, vfs.PinInherited, entry.ETag, entry.FileID, entry.Size, st.ModTime().Unix(), st.Size())
+        e.RemoteEtag = entry.ETag
+        e.RemoteFileID = entry.FileID
+        e.RemoteSize = entry.Size
+        e.RemotePerm = entry.Perm
+        e.ContentChecksum = entry.Checksum
+        e.ContentChecksumType = entry.ChecksumType
+        e.LastSyncedEtag = entry.ETag
+        e.LastSyncedFileID = entry.FileID
+        e.LastSyncedSize = entry.Size
+        _ = self.journal.Files.RecordRemote(e)
+        _ = self.journal.SetSynced(e)
         return
       end
 
       # Fallback to plain webdav stat if custom PROPFIND parsing fails.
       info, err = self.client.wc.Stat(ctx, rel)
       if err == nil
-        _ = self.journal.RecordRemote(rel, info.ETag, "", info.Size, info.IsDir, int64(0))
-        _ = self.journal.SetSynced(rel, vfs.StateDownloaded, vfs.PinInherited, info.ETag, "", info.Size, st.ModTime().Unix(), st.Size())
+        e.IsDir = info.IsDir
+        e.RemoteEtag = info.ETag
+        e.RemoteSize = info.Size
+        e.LastSyncedEtag = info.ETag
+        e.LastSyncedSize = info.Size
+        _ = self.journal.Files.RecordRemote(e)
+        _ = self.journal.SetSynced(e)
         return
       end
 
-      _ = self.journal.SetSynced(rel, vfs.StateDownloaded, vfs.PinInherited, "", "", st.Size(), st.ModTime().Unix(), st.Size())
+      e.LastSyncedSize = st.Size()
+      _ = self.journal.SetSynced(e)
     end
 
     def markSynced(rel, st) # (string, os.FileInfo) -> error
@@ -298,7 +352,14 @@ module Remote
         size = st.Size()
       end
 
-      _ = self.journal.SetSynced(rel, vfs.StateDownloaded, vfs.PinInherited, "", "", size, mtime, size)
+      _ = self.journal.SetSynced(journal.Entry.new(
+        Path: rel,
+        State: vfs.StateDownloaded,
+        PinState: vfs.PinInherited,
+        LastSyncedSize: size,
+        LastSyncedLocalMTime: mtime,
+        LastSyncedLocalSize: size
+      ))
       return nil
     end
 

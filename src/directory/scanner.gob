@@ -29,9 +29,9 @@ module Directory
       end
 
       if event.Kind == Remove || event.Kind == Rename
-        e, ok, _ = self.journal.Get(event.Path)
+        e, ok, _ = self.journal.Files.Get(event.Path)
         if ok && (e.RemoteEtag != "" || e.RemoteFileID != "" || e.LastSyncedEtag != "" || e.LastSyncedFileID != "")
-          _ = self.journal.SetDirty(event.Path)
+          _ = self.journal.Files.SetDirty(event.Path)
         else
           if (err = self.journal.Forget(event.Path))
             log.Warn().Err(err).Str("path", event.Path).Msg("forget")
@@ -53,7 +53,7 @@ module Directory
       inode = InodeOf(st)
 
       if event.Kind == Create
-        old, ok = self.journal.PathByInode(inode)
+        old, ok = self.journal.Files.PathByInode(inode)
         if ok
           if old != event.Path
             if (err = self.journal.Forget(old))
@@ -65,7 +65,7 @@ module Directory
         end
       end
 
-      if (err = self.journal.Record(event.Path, inode, st.ModTime().Unix(), st.Size()))
+      if (err = self.journal.Files.Record(event.Path, inode, st.ModTime().Unix(), st.Size()))
         log.Warn().Err(err).Str("path", event.Path).Msg("record")
       end
     end
@@ -114,7 +114,7 @@ module Directory
 
         inode = InodeOf(info)
 
-        if (err = self.journal.Record(rel, inode, info.ModTime().Unix(), info.Size()))
+        if (err = self.journal.Files.Record(rel, inode, info.ModTime().Unix(), info.Size()))
           log.Warn().Err(err).Str("path", rel).Msg("record")
         end
 
@@ -125,7 +125,7 @@ module Directory
         return err
       end
 
-      paths, err = self.journal.Paths()
+      paths, err = self.journal.Files.Paths()
       if err
         return err
       end
