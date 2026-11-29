@@ -2,6 +2,7 @@ require "rake"
 require "pathname"
 require "fileutils"
 require "open3"
+require "json"
 
 SOURCE_DIRS = ["src"].freeze
 BUILD_DIR = "build"
@@ -76,4 +77,67 @@ end
 desc "Build the file-sync algebra PDF and open it"
 task :algebra do
   sh RbConfig.ruby, "hack/file-sync-algebra-pdf.rb", "--open"
+end
+
+namespace :gob do
+  desc "Update gob-lang to latest version, refresh Gemfile.lock/gemset.nix, and write gob-lang.nix"
+  task :update do
+    latest = JSON.parse(`curl -fsSL https://rubygems.org/api/v1/gems/gob-lang.json`)["version"]
+    abort("Failed to determine latest gob-lang version") unless $?.success? && latest && !latest.empty?
+
+    major_minor = latest.split(".").first(2).join(".")
+    gemfile = File.read("Gemfile")
+    updated = gemfile.sub(/^gem "gob-lang",\s*"~> [^"]+"/, "gem \"gob-lang\", \"~> #{major_minor}\"")
+    if updated != gemfile
+      File.write("Gemfile", updated)
+      puts "Updated Gemfile gob-lang pin to ~> #{major_minor}"
+    else
+      puts "Gemfile gob-lang pin already allows latest (#{latest})"
+    end
+
+    env = {
+      "BUNDLE_GEMFILE" => File.expand_path("Gemfile"),
+      "BUNDLE_FROZEN" => "false"
+    }
+    cmd = "bundix -l --gemfile=Gemfile --lockfile=Gemfile.lock --gemset=gemset.nix"
+    if defined?(Bundler)
+      Bundler.with_unbundled_env { sh(env, cmd) }
+    else
+      sh(env, cmd)
+    end
+
+    lock = File.read("Gemfile.lock")
+    version = lock[/^    gob-lang \(([\d.]+)\)$/, 1]
+    abort("gob-lang version not found in Gemfile.lock") unless version
+
+    platforms = {
+      "x86_64-linux"   => "x86_64-linux",
+      "aarch64-linux"  => "aarch64-linux",
+      "aarch64-darwin" => "arm64-darwin",
+      "x86_64-darwin"  => "x86_64-darwin"
+    }
+
+    entries = platforms.map do |nix_system, gem_platform|
+      url = "https://rubygems.org/downloads/gob-lang-#{version}-#{gem_platform}.gem"
+      puts "Fetching #{url}"
+      hash = `nix-prefetch-url --type sha256 #{url}`.lines.last&.strip
+      abort("Failed to prefetch #{url}") unless $?.success? && hash && !hash.empty?
+
+      [nix_system, gem_platform, hash]
+    end
+
+    body = +"# Generated from Gemfile.lock by: rake gob:update\n"
+    body << "# gob-lang #{version}\n"
+    body << "{\n"
+    entries.each do |nix_system, gem_platform, hash|
+      body << "  #{nix_system} = {\n"
+      body << "    platform = \"#{gem_platform}\";\n"
+      body << "    sha256 = \"#{hash}\";\n"
+      body << "  };\n"
+    end
+    body << "}\n"
+
+    File.write("gob-lang.nix", body)
+    puts "Wrote gob-lang.nix for gob-lang #{version}"
+  end
 end

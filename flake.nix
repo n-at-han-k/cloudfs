@@ -32,24 +32,7 @@
           };
         }.${system};
 
-        gobPack = {
-          x86_64-linux = {
-            platform = "x86_64-linux";
-            sha256 = "08gin80bl2bfnwl6vd9ppd4z3jwznxyqxd3jx7pcxfz5iiy3g0zg";
-          };
-          aarch64-linux = {
-            platform = "aarch64-linux";
-            sha256 = "138jrzshnsxraailh6ijf7mb1a0s7qnmy9l527fhr2gprb4cn2ph";
-          };
-          aarch64-darwin = {
-            platform = "arm64-darwin";
-            sha256 = "1sw087cv2vf1k58fj5mw8vjzd83f5690df36drjv8ac8sk37a3sn";
-          };
-          x86_64-darwin = {
-            platform = "x86_64-darwin";
-            sha256 = "0pi9dydb73q4q2z1n5i5v6rvzfq0d6andl6p741zqmsdxbi59js6";
-          };
-        }.${system};
+        gobPack = (import ./gob-lang.nix).${system};
 
         gems = pkgs.bundlerEnv {
           name = "gob-gems";
