@@ -44,7 +44,8 @@ Then grep that one file for the constructs below.
 
 `rake build` stops at the first error, and a syntax error hides every type error behind
 it — so a green transpile is not progress, it just uncovers the next layer. One mistake
-below is greppable; check it before you build, not one `rake build` at a time:
+below is greppable; check it before you build, not one `rake build` at a time (three
+more greps are at the end of **Recurring mistakes** — run those too):
 
 ```sh
 grep -rnE '^[[:space:]]*(if|unless) [A-Za-z_][A-Za-z0-9_]*[eE]rr[[:space:]]*$' src --include='*.gob' \
@@ -162,6 +163,41 @@ target = self.urlFor(dir)
 Go rejects unused imports and gob does not prune them, so deleting the last caller of a
 package breaks the build. When you remove code, check whether `strings`, `time`, `io/fs`
 or a `src/...` package went with it.
+
+### `←` takes a bare identifier, not an expression
+
+With a selector on the left, the right side of `←` must be a single name. Anything else
+either fails to lex or, worse, is silently dropped. Parentheses do not help.
+
+```ruby
+job.pause.←.Struct[].new()    # illegal character U+2190 '←'
+job.pause ← Struct[].new()    # parses, emits nothing at all
+job.pause ← (Struct[].new())  # parses, emits nothing at all
+signal = Struct[].new()       # correct
+job.pause.←.signal
+```
+
+The spaced `ch ← value` form in `docs/SPEC.md` needs a bare name on the *left* too:
+`ch ← Struct[].new()` is fine, `job.pause ← Struct[].new()` vanishes. Receives
+(`when ←.ctx.Done()`) are unaffected.
+
+### Signature comments are Go, not gob
+
+A `# (...)` type comment is copied through verbatim, so a gob type form in one reaches the
+Go compiler untranslated. Only the comment is Go; the body still uses `Hash[...]`:
+
+```ruby
+def writeJSON(c, obj) # (net.Conn, Hash[string, any]) -> error   # undefined: Hash
+def writeJSON(c, obj) # (net.Conn, map[string]any) -> error      # correct
+```
+
+Both of these are greppable, and clean on the current tree:
+
+```sh
+grep -rnE '\.←\.[^ ]*[.([]' src --include='*.gob'          # expression after ←
+grep -rnE '[A-Za-z0-9_]\.[A-Za-z0-9_]+ +← ' src --include='*.gob'  # selector before spaced ←
+grep -rnE '#.*(Hash|Array|Chan|Proc|Struct)\[' src --include='*.gob' # gob type in a comment
+```
 
 ## Debugging the generated Go
 
