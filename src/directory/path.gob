@@ -1,0 +1,53 @@
+require "os"
+require "path/filepath"
+
+module Directory
+  var Path = Class.new(string) do
+    protected def String # () -> string
+      return string(self)
+    end
+
+    protected def Dir # () -> Path
+      return Path(filepath.Dir(string(self)))
+    end
+
+    protected def Stat # () -> (os.FileInfo, error)
+      return os.Stat(string(self))
+    end
+
+    protected def Exists # () -> bool
+      _, err = os.Stat(string(self))
+      return err == nil
+    end
+
+    protected def IsDir # () -> bool
+      st, err = os.Stat(string(self))
+      if err != nil
+        return false
+      end
+
+      return st.IsDir()
+    end
+
+    protected def Inode # () -> uint64
+      st, err = os.Stat(string(self))
+      if err != nil
+        return 0
+      end
+
+      return InodeOf(st)
+    end
+
+    protected def MkdirAll(perm) # (os.FileMode) -> error
+      return os.MkdirAll(string(self), perm)
+    end
+
+    protected def RemoveAll # () -> error
+      return os.RemoveAll(string(self))
+    end
+
+    protected def RenameTo(dst) # (Path) -> error
+      return os.Rename(string(self), string(dst))
+    end
+  end
+end

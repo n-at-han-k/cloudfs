@@ -1,0 +1,30 @@
+require "context"
+require "fmt"
+
+require "example.com/project/src/directory"
+require "example.com/project/src/journal"
+require "example.com/project/src/remote"
+
+module Syncer
+  class UploadAction
+    include Action
+
+    protected def Run(ctx, tree, j, uploader) # (context.Context, *directory.Tree, *journal.Journal, *remote.Uploader) -> error
+      if uploader == nil
+        return fmt.Errorf("no uploader")
+      end
+
+      st, stErr = tree.Join(self.Path).Stat()
+      if stErr == nil
+        _ = j.UploadInfo.Set(journal.UploadInfo.new(Path: self.Path, Size: st.Size(), ModTime: st.ModTime().Unix(), ContentChecksum: "", URL: ""))
+      end
+
+      if (err = uploader.UploadNow(ctx, self.Path))
+        return err
+      end
+
+      _ = j.UploadInfo.Delete(self.Path)
+      return nil
+    end
+  end
+end

@@ -1,4 +1,7 @@
 require "database/sql"
+require "os"
+
+require "example.com/project/src/vfs"
 
 module Journal
   CREATE_FILES_QUERY = "CREATE TABLE IF NOT EXISTS files (\n  path TEXT PRIMARY KEY,\n  is_dir INTEGER NOT NULL DEFAULT 0,\n  inode INTEGER,\n  local_mtime INTEGER,\n  local_size INTEGER,\n  remote_etag TEXT,\n  remote_fileid TEXT,\n  remote_size INTEGER,\n  state INTEGER NOT NULL DEFAULT 0,\n  pin_state INTEGER NOT NULL DEFAULT 0\n)"
@@ -72,7 +75,86 @@ module Journal
     LastSyncedLocalMTime: int64,
     LastSyncedLocalSize: int64,
     RemoteSeen: int64
-  )
+  ) do
+    # HasRemote reports whether the entry has any remote identity, either
+    # discovered in a scan or recorded at the last sync.
+    protected def HasRemote # () -> bool
+      return self.LastSyncedEtag != "" || self.LastSyncedFileID != "" || self.RemoteEtag != "" || self.RemoteFileID != ""
+    end
+
+    # RemoteChanged reports whether the discovered remote differs from the
+    # identity recorded at the last sync.
+    protected def RemoteChanged # () -> bool
+      if self.LastSyncedEtag == "" && self.LastSyncedFileID == ""
+        # Never synced but has a remote; the remote is authoritative once seen.
+        return false
+      end
+
+      if self.RemoteEtag != "" && self.LastSyncedEtag != "" && self.RemoteEtag != self.LastSyncedEtag
+        return true
+      end
+
+      if self.RemoteFileID != "" && self.LastSyncedFileID != "" && self.RemoteFileID != self.LastSyncedFileID
+        return true
+      end
+
+      if self.RemoteSize != self.LastSyncedSize && self.LastSyncedEtag != ""
+        return true
+      end
+
+      return false
+    end
+
+    protected def SyncedAt(path, state, pinState, mtime, size) # (string, int, int, int64, int64) -> Entry
+      self.Path = path
+      self.State = state
+      self.PinState = pinState
+      self.LastSyncedEtag = self.RemoteEtag
+      self.LastSyncedFileID = self.RemoteFileID
+      self.LastSyncedSize = self.RemoteSize
+      self.LastSyncedLocalMTime = mtime
+      self.LastSyncedLocalSize = size
+      return self
+    end
+
+    # LocalDirty reports whether the local file differs from the last synced
+    # baseline. A nil info means the file is absent.
+    protected def LocalDirty(info, abs) # (os.FileInfo, string) -> bool
+      if info == nil
+        return self.Dirty
+      end
+
+      # Never-synced local file is dirty/upload-needed.
+      if self.LastSyncedEtag == "" && self.LastSyncedFileID == "" && self.RemoteEtag == "" && self.RemoteFileID == ""
+        return true
+      end
+
+      # Dehydrated placeholders are not local dirty edits.
+      attr, ok = vfs.RemoteFileInfoFromAttributes(abs)
+      if ok && attr.IsOK() && attr.State == vfs.StatePlaceholder
+        return false
+      end
+
+      # Baseline comparison (cpp-style): mtime/size differ from last synced local baseline.
+      if self.LastSyncedLocalMTime != 0 || self.LastSyncedLocalSize != 0
+        if info.ModTime().Unix() != self.LastSyncedLocalMTime
+          return true
+        end
+        if info.Size() != self.LastSyncedLocalSize
+          return true
+        end
+        return false
+      end
+
+      # No local baseline recorded. If it's a downloaded file with remote identity, treat as clean;
+      # otherwise be conservative.
+      if ok && attr.IsOK() && attr.State == vfs.StateDownloaded
+        return false
+      end
+
+      return self.Dirty
+    end
+  end
 
   class FilesTable
     include Table

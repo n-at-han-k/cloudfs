@@ -1,0 +1,66 @@
+require "example.com/project/src/journal"
+
+module Syncer
+  var SyncOp = Class.new(uint8) do
+    protected def String # () -> string
+      case self
+      when OpNone
+        return "None"
+      when OpDownloadPlaceholder
+        return "DownloadPlaceholder"
+      when OpDownloadContent
+        return "DownloadContent"
+      when OpUpload
+        return "Upload"
+      when OpMkdirRemote
+        return "MkdirRemote"
+      when OpMkdirLocal
+        return "MkdirLocal"
+      when OpDeleteRemote
+        return "DeleteRemote"
+      when OpDeleteLocal
+        return "DeleteLocal"
+      when OpMoveRemote
+        return "MoveRemote"
+      when OpMoveLocal
+        return "MoveLocal"
+      when OpConflict
+        return "Conflict"
+      when OpUpdateMetadata
+        return "UpdateMetadata"
+      end
+
+      return "Unknown"
+    end
+  end
+
+  const :OpNone, 0
+  const :OpDownloadPlaceholder, 1
+  const :OpDownloadContent, 2
+  const :OpUpload, 3
+  const :OpMkdirRemote, 4
+  const :OpMkdirLocal, 5
+  const :OpDeleteRemote, 6
+  const :OpDeleteLocal, 7
+  const :OpMoveRemote, 8
+  const :OpMoveLocal, 9
+  const :OpConflict, 10
+  const :OpUpdateMetadata, 11
+
+  class Action
+    attr_accessor :Op, SyncOp
+    attr_accessor :Path, string
+    attr_accessor :From, string
+    attr_accessor :Entry, journal.Entry
+
+    # Before orders actions by operation, then by path, so that parents are
+    # applied before their children.
+    def Before(other) # (Action) -> bool
+      if self.Op != other.Op
+        return self.Op < other.Op
+      end
+
+      return self.Path < other.Path
+    end
+  end
+end

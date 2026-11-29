@@ -1,0 +1,62 @@
+require "context"
+require "fmt"
+
+require "example.com/project/src/directory"
+require "example.com/project/src/journal"
+require "example.com/project/src/remote"
+require "example.com/project/src/vfs"
+
+module Syncer
+  class MkdirRemoteAction
+    include Action
+
+    protected def Run(ctx, tree, client, j) # (context.Context, *directory.Tree, *remote.Client, *journal.Journal) -> error
+      if client == nil
+        return fmt.Errorf("no remote client")
+      end
+
+      if (err = client.Mkdir(ctx, self.Path))
+        # Mkdir may fail where the collection already exists; confirm by stat.
+        _, statErr = client.Stat(ctx, self.Path)
+        if statErr != nil
+          return err
+        end
+      end
+
+      mtime = int64(0)
+      size = int64(0)
+      st, stErr = tree.Join(self.Path).Stat()
+      if stErr == nil
+        mtime = st.ModTime().Unix()
+        size = st.Size()
+      end
+
+      e = journal.Entry.new(
+        Path: self.Path,
+        IsDir: true,
+        State: vfs.StateDownloaded,
+        PinState: vfs.PinInherited,
+        RemoteSeen: self.Entry.RemoteSeen,
+        LastSyncedLocalMTime: mtime,
+        LastSyncedLocalSize: size
+      )
+
+      entry, statErr = client.Stat(ctx, self.Path)
+      if statErr == nil
+        e.RemoteEtag = entry.ETag
+        e.RemoteFileID = entry.FileID
+        e.RemoteSize = entry.Size
+        e.RemotePerm = entry.Perm
+        e.ContentChecksum = entry.Checksum
+        e.ContentChecksumType = entry.ChecksumType
+        _ = j.Files.RecordRemote(e)
+        e.LastSyncedEtag = entry.ETag
+        e.LastSyncedFileID = entry.FileID
+        e.LastSyncedSize = entry.Size
+      end
+
+      _ = j.SetSynced(e)
+      return nil
+    end
+  end
+end

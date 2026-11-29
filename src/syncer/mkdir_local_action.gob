@@ -1,0 +1,24 @@
+require "example.com/project/src/directory"
+require "example.com/project/src/journal"
+require "example.com/project/src/vfs"
+
+module Syncer
+  class MkdirLocalAction
+    include Action
+
+    protected def Run(tree, j) # (*directory.Tree, *journal.Journal) -> error
+      p = tree.Join(self.Path)
+      if (err = p.MkdirAll(0755))
+        return err
+      end
+
+      st, err = p.Stat()
+      if err == nil
+        _ = j.Files.RecordDir(self.Path, directory.InodeOf(st), st.ModTime().Unix())
+      end
+
+      _ = j.SetSynced(self.Entry.SyncedAt(self.Path, vfs.StateDownloaded, vfs.PinInherited, int64(0), int64(0)))
+      return nil
+    end
+  end
+end

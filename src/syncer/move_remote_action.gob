@@ -1,0 +1,65 @@
+require "context"
+require "fmt"
+
+require "example.com/project/src/directory"
+require "example.com/project/src/journal"
+require "example.com/project/src/remote"
+require "example.com/project/src/vfs"
+
+module Syncer
+  class MoveRemoteAction
+    include Action
+
+    protected def Run(ctx, tree, client, j) # (context.Context, *directory.Tree, *remote.Client, *journal.Journal) -> error
+      if client == nil
+        return fmt.Errorf("no remote client")
+      end
+
+      if (err = client.Move(ctx, self.From, self.Path, true))
+        return err
+      end
+
+      entry, err = client.Stat(ctx, self.Path)
+      if err == nil
+        mtime = int64(0)
+        size = int64(0)
+        st, stErr = tree.Join(self.Path).Stat()
+        if stErr == nil
+          mtime = st.ModTime().Unix()
+          size = st.Size()
+        end
+
+        e = journal.Entry.new(
+          Path: self.Path,
+          IsDir: entry.IsDir,
+          State: self.Entry.State,
+          PinState: self.Entry.PinState,
+          RemoteEtag: entry.ETag,
+          RemoteFileID: entry.FileID,
+          RemoteSize: entry.Size,
+          RemotePerm: entry.Perm,
+          ContentChecksum: entry.Checksum,
+          ContentChecksumType: entry.ChecksumType,
+          RemoteSeen: self.Entry.RemoteSeen
+        )
+
+        if entry.IsDir
+          e.State = vfs.StateDownloaded
+          e.PinState = vfs.PinInherited
+        end
+
+        _ = j.Forget(self.From)
+        _ = j.Files.RecordRemote(e)
+
+        e.LastSyncedEtag = entry.ETag
+        e.LastSyncedFileID = entry.FileID
+        e.LastSyncedSize = entry.Size
+        e.LastSyncedLocalMTime = mtime
+        e.LastSyncedLocalSize = size
+        _ = j.SetSynced(e)
+      end
+
+      return nil
+    end
+  end
+end

@@ -1,0 +1,23 @@
+require "path/filepath"
+
+module Directory
+  class Tree
+    attr_accessor :root, string
+
+    def Root # () -> string
+      return self.root
+    end
+
+    def Join(rel) # (string) -> Path
+      return Path(filepath.Join(self.root, rel))
+    end
+
+    def Rel(abs) # (string) -> (string, error)
+      return filepath.Rel(self.root, abs)
+    end
+  end
+
+  def NewTree(root) # (string) -> *Tree
+    return @Tree.new(root: root)
+  end
+end

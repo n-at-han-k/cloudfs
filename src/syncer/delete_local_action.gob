@@ -1,0 +1,20 @@
+require "os"
+
+require "example.com/project/src/directory"
+require "example.com/project/src/journal"
+
+module Syncer
+  class DeleteLocalAction
+    include Action
+
+    protected def Run(tree, j) # (*directory.Tree, *journal.Journal) -> error
+      err = tree.Join(self.Path).RemoveAll()
+      if err != nil && !os.IsNotExist(err)
+        return err
+      end
+
+      _ = j.Forget(self.Path)
+      return nil
+    end
+  end
+end

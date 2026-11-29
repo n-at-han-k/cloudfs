@@ -1,0 +1,44 @@
+require "fmt"
+require "os"
+require "path/filepath"
+require "strings"
+require "time"
+
+require "example.com/project/src/directory"
+require "example.com/project/src/journal"
+
+module Syncer
+  class ConflictAction
+    include Action
+
+    protected def Run(tree, j) # (*directory.Tree, *journal.Journal) -> error
+      p = tree.Join(self.Path)
+      _, serr = p.Stat()
+      if os.IsNotExist(serr)
+        _ = j.Files.SetError(self.Path, "conflict: local missing")
+        return nil
+      end
+
+      ext = filepath.Ext(self.Path)
+      base = strings.TrimSuffix(self.Path, ext)
+      conflict = fmt.Sprintf("%s (conflict %s)%s", base, time.Now().UTC().Format("20060102-150405"), ext)
+      cp = tree.Join(conflict)
+
+      if (err = p.RenameTo(cp))
+        return err
+      end
+
+      _ = j.Conflicts.Set(journal.ConflictRecord.new(Path: self.Path, BaseFileID: self.Entry.LastSyncedFileID, BaseEtag: self.Entry.LastSyncedEtag, BaseModTime: self.Entry.LastSyncedLocalMTime))
+      _ = j.Forget(self.Path)
+
+      st, stErr = cp.Stat()
+      if stErr == nil
+        _ = j.Files.Record(conflict, directory.InodeOf(st), st.ModTime().Unix(), st.Size())
+        _ = j.Files.SetDirty(conflict)
+      end
+
+      # Remote version is recreated as placeholder or content on the next reconcile.
+      return nil
+    end
+  end
+end

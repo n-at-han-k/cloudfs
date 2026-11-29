@@ -1,0 +1,54 @@
+require "example.com/project/src/directory"
+require "example.com/project/src/journal"
+require "example.com/project/src/vfs"
+
+module Syncer
+  class MoveLocalAction
+    include Action
+
+    protected def Run(tree, j) # (*directory.Tree, *journal.Journal) -> error
+      src = tree.Join(self.From)
+      dst = tree.Join(self.Path)
+      if (err = dst.Dir().MkdirAll(0755))
+        return err
+      end
+
+      _, statErr = src.Stat()
+      if statErr == nil
+        if (err = src.RenameTo(dst))
+          return err
+        end
+      else
+        # Source missing locally; recreate from remote.
+        if self.Entry.IsDir
+          if (err = dst.MkdirAll(0755))
+            return err
+          end
+        else
+          if (err = vfs.WriteDedownloaddPlaceholder(string(dst), self.Entry.RemoteEtag, self.Entry.RemoteFileID, self.Entry.RemoteSize))
+            return err
+          end
+        end
+      end
+
+      _ = j.Forget(self.From)
+      st, err = dst.Stat()
+      if err == nil
+        if self.Entry.IsDir
+          _ = j.Files.RecordDir(self.Path, directory.InodeOf(st), st.ModTime().Unix())
+          _ = j.SetSynced(self.Entry.SyncedAt(self.Path, vfs.StateDownloaded, vfs.PinInherited, int64(0), int64(0)))
+        else
+          _ = j.Files.Record(self.Path, directory.InodeOf(st), st.ModTime().Unix(), st.Size())
+          state = vfs.StatePlaceholder
+          attr, ok = vfs.RemoteFileInfoFromAttributes(string(dst))
+          if ok && attr.IsOK() && attr.State == vfs.StateDownloaded
+            state = vfs.StateDownloaded
+          end
+          _ = j.SetSynced(self.Entry.SyncedAt(self.Path, state, vfs.PinInherited, st.ModTime().Unix(), st.Size()))
+        end
+      end
+
+      return nil
+    end
+  end
+end

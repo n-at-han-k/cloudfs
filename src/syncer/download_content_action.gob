@@ -1,0 +1,50 @@
+require "context"
+require "fmt"
+
+require "example.com/project/src/directory"
+require "example.com/project/src/journal"
+require "example.com/project/src/remote"
+require "example.com/project/src/vfs"
+
+module Syncer
+  class DownloadContentAction
+    include Action
+
+    protected def Run(ctx, tree, j, downloader) # (context.Context, *directory.Tree, *journal.Journal, *remote.Downloader) -> error
+      p = tree.Join(self.Path)
+      _ = j.DownloadInfo.Set(journal.DownloadInfo.new(Path: self.Path, TmpFile: "", ETag: self.Entry.RemoteEtag, ErrorCount: 0))
+
+      event = vfs.MountEvent.new(
+        Kind: vfs.Download,
+        Path: string(p),
+        FileID: self.Entry.RemoteFileID,
+        Caller: nil,
+        Reply: make(Chan[bool], 1)
+      )
+
+      if downloader == nil
+        return fmt.Errorf("no downloader")
+      end
+
+      downloader.Enqueue(ctx, event)
+      case
+      when ok = ←.event.Reply
+        if !ok
+          _ = j.DownloadInfo.Delete(self.Path)
+          return fmt.Errorf("download failed")
+        end
+      when ←.ctx.Done()
+        _ = j.DownloadInfo.Delete(self.Path)
+        return ctx.Err()
+      end
+
+      st, err = p.Stat()
+      if err == nil
+        _ = j.SetSynced(self.Entry.SyncedAt(self.Path, vfs.StateDownloaded, vfs.PinInherited, st.ModTime().Unix(), st.Size()))
+      end
+
+      _ = j.DownloadInfo.Delete(self.Path)
+      return nil
+    end
+  end
+end

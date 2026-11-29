@@ -1,0 +1,24 @@
+require "context"
+require "fmt"
+
+require "example.com/project/src/journal"
+require "example.com/project/src/remote"
+
+module Syncer
+  class DeleteRemoteAction
+    include Action
+
+    protected def Run(ctx, client, j) # (context.Context, *remote.Client, *journal.Journal) -> error
+      if client == nil
+        return fmt.Errorf("no remote client")
+      end
+
+      if (err = client.RemoveAll(ctx, self.Path))
+        return err
+      end
+
+      _ = j.Forget(self.Path)
+      return nil
+    end
+  end
+end
