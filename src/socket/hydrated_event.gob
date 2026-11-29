@@ -1,7 +1,0 @@
-module Socket
-  const :HydratedType, "hydrated"
-
-  def HandleHydrated(event, sock) # (any, any) -> (any, error)
-    return nil, nil
-  end
-end

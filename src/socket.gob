@@ -213,25 +213,6 @@ module Main
         end
 
         return socket.SocketEvent.new(Type: "version", PID: pid), true
-      when "V2/HYDRATE_FILE_RESULT"
-        var :m, Hash[string, any]
-        if (err = json.Unmarshal(Array[byte].(payload), @m))
-          log.Warn().Err(err).Str("payload", payload).Msg("socket api")
-          return socket.SocketEvent.new(), false
-        end
-
-        idText, _ = m["id"].(string)
-        id, err = strconv.Atoi(idText)
-        if err != nil
-          log.Warn().Str("payload", payload).Msg("socket api: no transfer id")
-          return socket.SocketEvent.new(), false
-        end
-
-        args, _ = m["arguments"].(Hash[string, any])
-        status, _ = args["status"].(string)
-        failure, _ = args["error"].(string)
-
-        return socket.SocketEvent.new(Type: "hydrated", ID: id, OK: status == "OK", Error: failure), true
       end
 
       return socket.SocketEvent.new(), false

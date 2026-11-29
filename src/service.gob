@@ -142,11 +142,6 @@ module Main
         when socket.VersionType
           log.Info().Int64("pid", event.PID).Msg("desktop client")
           sockServer.SetClientPID(event.PID)
-        when socket.HydratedType
-          unless event.OK
-            log.Warn().Int("id", event.ID).Str("error", event.Error).Msg("hydrate failed")
-          end
-          sockServer.Finish(event.ID, event.OK)
         when socket.UploadLsType
           data, err = socket.HandleUploadLs(event, uploader)
           event.Reply(data, err)
