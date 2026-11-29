@@ -1,0 +1,55 @@
+module Socket
+  class SocketEvent
+    attr_accessor :Type, string
+    attr_accessor :ID, int
+    attr_accessor :OK, bool
+    attr_accessor :Error, string
+    attr_accessor :PID, int64
+    attr_accessor :Args, Hash[string, any]
+    attr_accessor :Reply, Proc[any, error, []]
+
+    protected def GetType # () -> string
+      return self.Type
+    end
+
+    protected def GetArgs # () -> map[string]any
+      return self.Args
+    end
+
+    protected def GetID # () -> int
+      return self.ID
+    end
+
+    protected def GetOK # () -> bool
+      return self.OK
+    end
+
+    protected def GetError # () -> string
+      return self.Error
+    end
+
+    protected def GetPID # () -> int64
+      return self.PID
+    end
+  end
+
+  module Event
+    def GetType # () -> string
+    end
+
+    def GetArgs # () -> map[string]any
+    end
+
+    def GetID # () -> int
+    end
+
+    def GetOK # () -> bool
+    end
+
+    def GetError # () -> string
+    end
+
+    def GetPID # () -> int64
+    end
+  end
+end

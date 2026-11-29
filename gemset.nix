@@ -56,10 +56,10 @@
     platforms = [];
     source = {
       remotes = ["https://rubygems.org"];
-      sha256 = "1ibfgmnfzwp2pplfmmnz76hl8cd0abx55rhl4inkkfsybdz8b283";
+      sha256 = "10i1p5xzwvkhpn9rpp2ds4xi5wj1363qq6pc2c1wfi6r16giz8y7";
       type = "gem";
     };
-    version = "1.5.8";
+    version = "1.5.9";
   };
   json = {
     groups = ["default"];

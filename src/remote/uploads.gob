@@ -43,13 +43,17 @@ module Remote
   const :UploadCanceled, 6
 
   class UploadJob
-    attr_accessor :ID,     int
-    attr_accessor :Path,   string
-    attr_accessor :Rel,    string
-    attr_accessor :State,  UploadState
-    attr_accessor :pause,  Chan[Struct[]]
-    attr_accessor :resume, Chan[Struct[]]
-    attr_accessor :cancel, Chan[Struct[]]
+    attr_accessor :ID,         int
+    attr_accessor :Path,       string
+    attr_accessor :Rel,        string
+    attr_accessor :State,      UploadState
+    attr_accessor :BytesSent,  int64
+    attr_accessor :BytesTotal, int64
+    attr_accessor :Error,      string
+    attr_accessor :UpdatedAt,  int64
+    attr_accessor :pause,      Chan[Struct[]]
+    attr_accessor :resume,     Chan[Struct[]]
+    attr_accessor :cancel,     Chan[Struct[]]
   end
 
   class Uploader
@@ -271,9 +275,82 @@ module Remote
       self.jobs.each do |_, job|
         if job.Rel == rel
           job.State = state
+          job.UpdatedAt = time.Now().Unix()
         end
       end
       self.mu.Unlock()
+    end
+
+    def List # () -> []*UploadJob
+      self.mu.Lock()
+      defer self.mu.Unlock()
+
+      out = Array[@@UploadJob].new
+      self.jobs.each do |_, job|
+        out = append(out, job)
+      end
+
+      return out
+    end
+
+    def Pause(id) # (int64) -> bool
+      self.mu.Lock()
+      job, ok = self.jobs[int(id)]
+      if !ok
+        self.mu.Unlock()
+        return false
+      end
+
+      if job.State != UploadRunning && job.State != UploadQueued
+        self.mu.Unlock()
+        return false
+      end
+
+      job.State = UploadPaused
+      job.UpdatedAt = time.Now().Unix()
+      self.mu.Unlock()
+      return true
+    end
+
+    def Resume(ctx, id) # (context.Context, int64) -> bool
+      self.mu.Lock()
+      job, ok = self.jobs[int(id)]
+      if !ok
+        self.mu.Unlock()
+        return false
+      end
+
+      if job.State != UploadPaused && job.State != UploadFailed && job.State != UploadCanceled
+        self.mu.Unlock()
+        return false
+      end
+
+      job.State = UploadQueued
+      job.Error = ""
+      job.UpdatedAt = time.Now().Unix()
+      self.mu.Unlock()
+
+      go self.run(ctx, job)
+      return true
+    end
+
+    def Cancel(id) # (int64) -> bool
+      self.mu.Lock()
+      job, ok = self.jobs[int(id)]
+      if !ok
+        self.mu.Unlock()
+        return false
+      end
+
+      if job.State == UploadDone || job.State == UploadCanceled
+        self.mu.Unlock()
+        return false
+      end
+
+      job.State = UploadCanceled
+      job.UpdatedAt = time.Now().Unix()
+      self.mu.Unlock()
+      return true
     end
   end
 

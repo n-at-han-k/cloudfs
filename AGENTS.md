@@ -197,6 +197,7 @@ Both of these are greppable, and clean on the current tree:
 grep -rnE '\.←\.[^ ]*[.([]' src --include='*.gob'          # expression after ←
 grep -rnE '[A-Za-z0-9_]\.[A-Za-z0-9_]+ +← ' src --include='*.gob'  # selector before spaced ←
 grep -rnE '#.*(Hash|Array|Chan|Proc|Struct)\[' src --include='*.gob' # gob type in a comment
+grep -rnE '(Array|Hash|Chan|Proc|Struct)\[[^]]*\*' src --include='*.gob' # *T in a gob type bracket; use @@T
 ```
 
 ## Debugging the generated Go

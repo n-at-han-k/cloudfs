@@ -35,19 +35,19 @@
         gobPack = {
           x86_64-linux = {
             platform = "x86_64-linux";
-            sha256 = "1jpnh086zdi05v6x60jw0s00qxmpvym26vcgg5x3gjkmn4fby7g8";
+            sha256 = "0xnv48mdgg8y5354gz52ps6mqfa3b60klkz59l9skgxkhn2r9vrn";
           };
           aarch64-linux = {
             platform = "aarch64-linux";
-            sha256 = "1wramigwc6jkhjk6blq3mrnz535pfmn2108f1vwg8r4g1fi4r3k7";
+            sha256 = "1d2s4aafkldkyw4m18hknpr7ysizhw4x593yjna708f6s3qjsx20";
           };
           aarch64-darwin = {
             platform = "arm64-darwin";
-            sha256 = "1snw4c6ny41nj6aqlblw6s8qsab8bsm3v55spkky3k5r8ynkkiyj";
+            sha256 = "197c40wnkm951g83bc3q23bggwicp6gd3kpw8j9y6k1k4i2zhjl0";
           };
           x86_64-darwin = {
             platform = "x86_64-darwin";
-            sha256 = "1v2ihf0f0hw5dzzqiziiy2s3r0q2l2xbndjmaaair69ar2slxrwy";
+            sha256 = "0k7q6av6i9gavzxqii1mspwdxaijncs2r3anqp1psb0cjjs4ngg3";
           };
         }.${system};
 

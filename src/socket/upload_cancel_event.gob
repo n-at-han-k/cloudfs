@@ -1,9 +1,24 @@
+require "fmt"
 require "example.com/project/src/remote"
 
 module Socket
   const :UploadCancelType, "uploads.cancel"
 
-  def HandleUploadCancel(event, uploader) # (any, *remote.Uploader) -> (any, error)
-    return nil, nil
+  class UploadCancelEvent
+    include Event
+
+    attr_accessor :ID, int64
+  end
+
+  def HandleUploadCancel(event, uploader) # (Event, *remote.Uploader) -> (any, error)
+    args = event.GetArgs()
+    idf, _ = args["id"].(float64)
+    ev = UploadCancelEvent.new(Event: event, ID: int64(idf))
+    if ev.ID <= 0
+      return nil, fmt.Errorf("invalid upload id")
+    end
+
+    ok = uploader.Cancel(ev.ID)
+    return Hash[string, any].new("ok" => ok), nil
   end
 end

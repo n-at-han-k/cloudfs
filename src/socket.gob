@@ -8,21 +8,12 @@ require "strconv"
 require "strings"
 
 require "example.com/project/src/vfs"
+require "example.com/project/src/socket"
 require "github.com/rs/zerolog/log"
 
 # Socket is the desktop-client update/notification channel.
 # Hydration/downloads are handled by Remote::Downloader, not by this socket.
 module Main
-  var SocketEvent = Struct.new(
-    Type: string,
-    ID: int,
-    OK: bool,
-    Error: string,
-    PID: int64,
-    Args: Hash[string, any],
-    Reply: Proc[any, error, []]
-  )
-
   class Socket
     attr_accessor :path,     string
     attr_accessor :listener, net.Listener
@@ -43,7 +34,7 @@ module Main
       end
     end
 
-    def RunListener(ctx, onEvent) # (context.Context, func(SocketEvent))
+    def RunListener(ctx, onEvent) # (context.Context, func(socket.SocketEvent))
       if self.listener == nil
         return
       end
@@ -68,7 +59,7 @@ module Main
       end
     end
 
-    def serve(ctx, c, onEvent) # (context.Context, net.Conn, func(SocketEvent))
+    def serve(ctx, c, onEvent) # (context.Context, net.Conn, func(socket.SocketEvent))
       defer c.Close()
 
       self.conn = c
@@ -170,12 +161,12 @@ module Main
       return err
     end
 
-    def parseEvent(line, c) # (string, net.Conn) -> (SocketEvent, bool)
+    def parseEvent(line, c) # (string, net.Conn) -> (socket.SocketEvent, bool)
       if strings.HasPrefix(line, "{")
         var :req, Hash[string, any]
         if (err = json.Unmarshal(Array[byte].(line), @req))
           self.writeJSON(c, Hash[string, any].new("ok" => false, "error" => err.Error()))
-          return SocketEvent.new(), false
+          return socket.SocketEvent.new(), false
         end
 
         id, _ = req["id"]
@@ -200,50 +191,50 @@ module Main
           self.writeJSON(c, res)
         }
 
-        return SocketEvent.new(Type: cmd, Args: args, Reply: reply), true
+        return socket.SocketEvent.new(Type: cmd, Args: args, Reply: reply), true
       end
 
       msgType, payload, found = strings.Cut(line, ":")
       unless found
         log.Warn().Str("line", line).Msg("socket api")
-        return SocketEvent.new(), false
+        return socket.SocketEvent.new(), false
       end
 
       case msgType
       when "VERSION"
         fields = strings.Split(payload, ":")
         if len(fields) != 3
-          return SocketEvent.new(), false
+          return socket.SocketEvent.new(), false
         end
 
         pid, err = strconv.ParseInt(fields[2], 10, 64)
         if err != nil
-          return SocketEvent.new(), false
+          return socket.SocketEvent.new(), false
         end
 
-        return SocketEvent.new(Type: "version", PID: pid), true
+        return socket.SocketEvent.new(Type: "version", PID: pid), true
       when "V2/HYDRATE_FILE_RESULT"
         var :m, Hash[string, any]
         if (err = json.Unmarshal(Array[byte].(payload), @m))
           log.Warn().Err(err).Str("payload", payload).Msg("socket api")
-          return SocketEvent.new(), false
+          return socket.SocketEvent.new(), false
         end
 
         idText, _ = m["id"].(string)
         id, err = strconv.Atoi(idText)
         if err != nil
           log.Warn().Str("payload", payload).Msg("socket api: no transfer id")
-          return SocketEvent.new(), false
+          return socket.SocketEvent.new(), false
         end
 
         args, _ = m["arguments"].(Hash[string, any])
         status, _ = args["status"].(string)
         failure, _ = args["error"].(string)
 
-        return SocketEvent.new(Type: "hydrated", ID: id, OK: status == "OK", Error: failure), true
+        return socket.SocketEvent.new(Type: "hydrated", ID: id, OK: status == "OK", Error: failure), true
       end
 
-      return SocketEvent.new(), false
+      return socket.SocketEvent.new(), false
     end
 
     def send(msg, id, file, fileID, requester) # (string, int, string, string, string) -> error

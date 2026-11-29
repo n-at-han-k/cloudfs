@@ -3,7 +3,26 @@ require "example.com/project/src/remote"
 module Socket
   const :UploadLsType, "uploads.ls"
 
-  def HandleUploadLs(event, uploader) # (any, *remote.Uploader) -> (any, error)
-    return nil, nil
+  class UploadLsEvent
+    include Event
+  end
+
+  def HandleUploadLs(event, uploader) # (Event, *remote.Uploader) -> (any, error)
+    _ = UploadLsEvent.new(Event: event)
+    entries = uploader.List()
+    out = Array[Hash[string, any]].new
+    entries.each do |_, e|
+      out = append(out, Hash[string, any].new(
+        "id" => e.ID,
+        "rel" => e.Rel,
+        "state" => e.State.String(),
+        "bytes_sent" => e.BytesSent,
+        "bytes_total" => e.BytesTotal,
+        "error" => e.Error,
+        "updated_at" => e.UpdatedAt
+      ))
+    end
+
+    return out, nil
   end
 end

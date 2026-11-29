@@ -1,10 +1,25 @@
 require "context"
+require "fmt"
 require "example.com/project/src/remote"
 
 module Socket
   const :UploadResumeType, "uploads.resume"
 
-  def HandleUploadResume(event, uploader, ctx) # (any, *remote.Uploader, context.Context) -> (any, error)
-    return nil, nil
+  class UploadResumeEvent
+    include Event
+
+    attr_accessor :ID, int64
+  end
+
+  def HandleUploadResume(event, uploader, ctx) # (Event, *remote.Uploader, context.Context) -> (any, error)
+    args = event.GetArgs()
+    idf, _ = args["id"].(float64)
+    ev = UploadResumeEvent.new(Event: event, ID: int64(idf))
+    if ev.ID <= 0
+      return nil, fmt.Errorf("invalid upload id")
+    end
+
+    ok = uploader.Resume(ctx, ev.ID)
+    return Hash[string, any].new("ok" => ok), nil
   end
 end

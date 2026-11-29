@@ -137,7 +137,7 @@ module Main
 
       # Per-mount control/interface socket.
       sockServer = NewSocket(self.SocketPath)
-      go sockServer.RunListener(ctx, lambda { |event| # (SocketEvent)
+      go sockServer.RunListener(ctx, lambda { |event| # (socket.SocketEvent)
         case event.Type
         when socket.VersionType
           log.Info().Int64("pid", event.PID).Msg("desktop client")
