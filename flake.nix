@@ -84,6 +84,8 @@
             libxml2
             bat
             sqlite
+            tmux
+            tmuxinator
           ];
 
           shellHook = ''

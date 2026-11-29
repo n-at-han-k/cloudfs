@@ -1,0 +1,11 @@
+name: openvfs
+root: .
+
+windows:
+  - dev:
+      layout: tiled
+      panes:
+        - tail -F "${XDG_DATA_HOME:-$HOME/.local/share}/openvfs/mounts/smoke-a/openvfs.log"
+        - tail -F "${XDG_DATA_HOME:-$HOME/.local/share}/openvfs/mounts/smoke-b/openvfs.log"
+        -
+        - ./hack/test-file-transfer

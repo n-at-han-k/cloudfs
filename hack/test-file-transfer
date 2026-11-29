@@ -1,0 +1,64 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$ROOT"
+
+BIN="${BIN:-./build/openvfs}"
+REMOTE="${REMOTE:-https://localhost:18473/remote.php/dav/files/admin/}"
+REMOTE_USER="${REMOTE_USER:-admin}"
+REMOTE_PASS="${REMOTE_PASS:-admin}"
+NAME_A="${NAME_A:-smoke-a}"
+NAME_B="${NAME_B:-smoke-b}"
+DIR_A="${DIR_A:-$ROOT/tmp/smoke-a}"
+DIR_B="${DIR_B:-$ROOT/tmp/smoke-b}"
+MNT_A="${MNT_A:-$DIR_A/mnt}"
+MNT_B="${MNT_B:-$DIR_B/mnt}"
+
+wait_for_file() {
+  local path="$1" timeout="${2:-60}" i=0
+  while [ "$i" -lt "$timeout" ]; do
+    [ -f "$path" ] && return 0
+    sleep 1
+    i=$((i + 1))
+  done
+  return 1
+}
+
+cleanup() {
+  set +e
+  "$BIN" mount down "$NAME_A" >/dev/null 2>&1 || true
+  "$BIN" mount down "$NAME_B" >/dev/null 2>&1 || true
+  sleep 1
+  fusermount3 -uz "$MNT_A" >/dev/null 2>&1 || true
+  fusermount3 -uz "$MNT_B" >/dev/null 2>&1 || true
+}
+trap cleanup EXIT
+
+nix develop --command rake build >/dev/null
+mkdir -p "$DIR_A" "$DIR_B" "$MNT_A" "$MNT_B"
+
+"$BIN" mount down "$NAME_A" >/dev/null 2>&1 || true
+"$BIN" mount down "$NAME_B" >/dev/null 2>&1 || true
+
+echo "$REMOTE_PASS" | "$BIN" mount add "$NAME_A" "$DIR_A" "$MNT_A" \
+  --remote "$REMOTE" --remote-user "$REMOTE_USER" --remote-insecure --force >/dev/null
+echo "$REMOTE_PASS" | "$BIN" mount add "$NAME_B" "$DIR_B" "$MNT_B" \
+  --remote "$REMOTE" --remote-user "$REMOTE_USER" --remote-insecure --force >/dev/null
+
+"$BIN" -v mount up "$NAME_A"
+"$BIN" -v mount up "$NAME_B"
+sleep 3
+
+echo "hello-from-a-$(date +%s)" > "$MNT_A/smoke-from-a.txt"
+wait_for_file "$MNT_B/smoke-from-a.txt" 60
+cat "$MNT_B/smoke-from-a.txt"
+
+echo "hello-from-b-$(date +%s)" > "$MNT_B/smoke-from-b.txt"
+wait_for_file "$MNT_A/smoke-from-b.txt" 60
+cat "$MNT_A/smoke-from-b.txt"
+
+"$BIN" uploads ls --mount "$NAME_A" || true
+"$BIN" downloads ls --mount "$NAME_A" || true
+"$BIN" uploads ls --mount "$NAME_B" || true
+"$BIN" downloads ls --mount "$NAME_B" || true

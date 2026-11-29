@@ -123,7 +123,7 @@ module Mounts
     )
   end
 
-  def Up(name, exe) # (string, string) -> error
+  def Up(name, exe, verbose) # (string, string, bool) -> error
     cfg, err = LoadConfig(name)
     if err
       return err
@@ -144,16 +144,12 @@ module Mounts
       return err
     end
 
-    args = Array[string].new(
-      "mount",
-      "run",
-      cfg.Root,
-      cfg.Mountpoint,
-      "--name", cfg.Name,
-      "--db", MountDBPath(name),
-      "--socket", MountSocketPath(name),
-      "--remote", cfg.Remote
-    )
+    args = Array[string].new
+    if verbose
+      args = append(args, "-v")
+    end
+
+    args = append(args, "mount", "run", cfg.Root, cfg.Mountpoint, "--name", cfg.Name, "--db", MountDBPath(name), "--socket", MountSocketPath(name), "--remote", cfg.Remote)
 
     if cfg.RemoteInsecure
       args = append(args, "--remote-insecure")

@@ -1,11 +1,15 @@
 require "context"
 require "fmt"
 require "io"
+require "net/http"
 require "net/url"
 require "os"
 require "path/filepath"
+require "strconv"
 require "sync"
 require "time"
+
+require "github.com/migadu/go-webdav"
 
 require "example.com/project/src/journal"
 require "example.com/project/src/vfs"
@@ -41,6 +45,29 @@ module Remote
   const :UploadDone, 4
   const :UploadFailed, 5
   const :UploadCanceled, 6
+
+  class UploadExpiresTransport
+    attr_accessor :Base, webdav.HTTPClient
+
+    def RoundTrip(req) # (*http.Request) -> (*http.Response, error)
+      res, err = self.Base.Do(req)
+      if err != nil || res == nil
+        return res, err
+      end
+
+      exp = res.Header.Get("Upload-Expires")
+      if exp != ""
+        sec, perr = strconv.ParseInt(exp, 10, 64)
+        if perr == nil
+          normalized = time.Unix(sec, 0).UTC().Format(http.TimeFormat)
+          log.Debug().Str("raw", exp).Str("normalized", normalized).Msg("upload: normalized Upload-Expires")
+          res.Header.Set("Upload-Expires", normalized)
+        end
+      end
+
+      return res, nil
+    end
+  end
 
   class UploadJob
     attr_accessor :ID,         int
@@ -183,6 +210,7 @@ module Remote
     end
 
     def uploadFileOnce(ctx, rel, abs, st, baseURL) # (context.Context, string, string, os.FileInfo, *url.URL) -> error
+      log.Debug().Str("path", rel).Int64("size", st.Size()).Msg("upload: open")
       f, err = os.Open(abs)
       if err
         return err
@@ -190,26 +218,32 @@ module Remote
       defer f.Close()
 
       cl = tusgo.NewClient(baseURL)
-      cl.Client = self.client.hc
+      cl.Client = @http.Client.new(
+        Transport: @UploadExpiresTransport.new(Base: self.client.hc)
+      )
 
       meta = make(Hash[string, string])
       meta["filename"] = rel
       meta["mtime"] = fmt.Sprintf("%d", st.ModTime().Unix())
 
+      log.Debug().Str("path", rel).Msg("upload: create")
       up, err = cl.CreateUpload(st.Size(), false, meta)
       if err
         return fmt.Errorf("tus create: %w", err)
       end
+      log.Debug().Str("path", rel).Str("location", up.Location).Msg("upload: created")
 
       stream, err = tusgo.NewStream(cl, up)
       if err
         return fmt.Errorf("tus stream: %w", err)
       end
 
+      log.Debug().Str("path", rel).Msg("upload: sync")
       _, err = stream.Sync()
       if err != nil
         return fmt.Errorf("tus sync: %w", err)
       end
+      log.Debug().Str("path", rel).Int64("offset", stream.Tell()).Msg("upload: synced")
 
       if stream.Tell() > 0
         _, err = f.Seek(stream.Tell(), io.SeekStart)
@@ -218,18 +252,22 @@ module Remote
         end
       end
 
+      log.Debug().Str("path", rel).Msg("upload: copy")
       writer = tusgo.NewChunkedWriter(stream, 2 * 1024 * 1024)
       _, err = io.Copy(writer, f)
       if err
         return fmt.Errorf("tus upload: %w", err)
       end
+      log.Debug().Str("path", rel).Msg("upload: flush")
 
       _, err = writer.Flush()
       if err != nil
         return fmt.Errorf("tus flush: %w", err)
       end
 
+      log.Debug().Str("path", rel).Msg("upload: record")
       self.recordRemoteSynced(ctx, rel, st)
+      log.Debug().Str("path", rel).Msg("upload: done")
       return nil
     end
 
