@@ -252,7 +252,12 @@ module Main
         remoteSeen = e.RemoteSeen == scanGen
         hadRemote = e.LastSyncedEtag != "" || e.LastSyncedFileID != "" || e.RemoteEtag != "" || e.RemoteFileID != ""
         remoteChanged = self.remoteChanged(e)
-        localDirty = e.Dirty # ideally: isLocalDirty(rel, abs, e, info)
+        abs = filepath.Join(self.mountpoint, e.Path)
+        info, infoErr = os.Stat(abs)
+        localDirty = e.Dirty
+        if localExists && infoErr == nil && !info.IsDir()
+          localDirty = self.isLocalDirty(e.Path, abs, e, info)
+        end
         localIsDir = localExists && self.localIsDir(e.Path)
         typeChanged = localExists && localIsDir != e.IsDir
 
