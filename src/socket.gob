@@ -13,28 +13,14 @@ require "github.com/rs/zerolog/log"
 # Socket is the desktop-client update/notification channel.
 # Hydration/downloads are handled by Remote::Downloader, not by this socket.
 module Main
-  var SocketEventKind = Class.new(uint8) do
-    protected def String # () -> string
-      case self
-      when Version
-        return "Version"
-      when Hydrated
-        return "Hydrated"
-      end
-
-      return "Unknown"
-    end
-  end
-
-  const :Version, 1
-  const :Hydrated, 2
-
   var SocketEvent = Struct.new(
-    Kind: SocketEventKind,
+    Type: string,
     ID: int,
     OK: bool,
     Error: string,
-    PID: int64
+    PID: int64,
+    Args: Hash[string, any],
+    Reply: Proc[any, error, []]
   )
 
   class Socket
@@ -105,9 +91,9 @@ module Main
             return
           end
 
-          reply, parsed = self.parse(line)
-          if parsed
-            onEvent(reply)
+          ev, ok = self.parseEvent(line, c)
+          if ok
+            onEvent(ev)
           end
         when event = ←.self.requests
           self.forward(event)
@@ -174,7 +160,49 @@ module Main
       log.Debug().Int("id", id).Str("file", event.Path).Str("requester", event.Caller.Name()).Msg("hydrate")
     end
 
-    def parse(line) # (string) -> (SocketEvent, bool)
+    def writeJSON(c, obj) # (net.Conn, map[string]any) -> error
+      b, err = json.Marshal(obj)
+      if err
+        return err
+      end
+
+      _, err = c.Write(append(b, '\n'))
+      return err
+    end
+
+    def parseEvent(line, c) # (string, net.Conn) -> (SocketEvent, bool)
+      if strings.HasPrefix(line, "{")
+        var :req, Hash[string, any]
+        if (err = json.Unmarshal(Array[byte].(line), @req))
+          self.writeJSON(c, Hash[string, any].new("ok" => false, "error" => err.Error()))
+          return SocketEvent.new(), false
+        end
+
+        id, _ = req["id"]
+        cmd, _ = req["cmd"].(string)
+        args, _ = req["args"].(Hash[string, any])
+        if args == nil
+          args = make(Hash[string, any])
+        end
+
+        reply = lambda { |data, err| # (any, error)
+          res = make(Hash[string, any])
+          if id != nil
+            res["id"] = id
+          end
+          if err
+            res["ok"] = false
+            res["error"] = err.Error()
+          else
+            res["ok"] = true
+            res["data"] = data
+          end
+          self.writeJSON(c, res)
+        }
+
+        return SocketEvent.new(Type: cmd, Args: args, Reply: reply), true
+      end
+
       msgType, payload, found = strings.Cut(line, ":")
       unless found
         log.Warn().Str("line", line).Msg("socket api")
@@ -193,7 +221,7 @@ module Main
           return SocketEvent.new(), false
         end
 
-        return SocketEvent.new(Kind: Version, PID: pid), true
+        return SocketEvent.new(Type: "version", PID: pid), true
       when "V2/HYDRATE_FILE_RESULT"
         var :m, Hash[string, any]
         if (err = json.Unmarshal(Array[byte].(payload), @m))
@@ -212,7 +240,7 @@ module Main
         status, _ = args["status"].(string)
         failure, _ = args["error"].(string)
 
-        return SocketEvent.new(Kind: Hydrated, ID: id, OK: status == "OK", Error: failure), true
+        return SocketEvent.new(Type: "hydrated", ID: id, OK: status == "OK", Error: failure), true
       end
 
       return SocketEvent.new(), false

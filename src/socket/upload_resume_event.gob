@@ -1,0 +1,10 @@
+require "context"
+require "example.com/project/src/remote"
+
+module Socket
+  const :UploadResumeType, "uploads.resume"
+
+  def HandleUploadResume(event, uploader, ctx) # (any, *remote.Uploader, context.Context) -> (any, error)
+    return nil, nil
+  end
+end

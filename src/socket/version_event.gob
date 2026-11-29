@@ -1,0 +1,7 @@
+module Socket
+  const :VersionType, "version"
+
+  def HandleVersion(event, sock) # (any, any) -> (any, error)
+    return nil, nil
+  end
+end

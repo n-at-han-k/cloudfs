@@ -1,0 +1,9 @@
+require "example.com/project/src/remote"
+
+module Socket
+  const :UploadCancelType, "uploads.cancel"
+
+  def HandleUploadCancel(event, uploader) # (any, *remote.Uploader) -> (any, error)
+    return nil, nil
+  end
+end

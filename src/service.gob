@@ -14,6 +14,7 @@ require "example.com/project/src/auth"
 require "example.com/project/src/directory"
 require "example.com/project/src/journal"
 require "example.com/project/src/remote"
+require "example.com/project/src/socket"
 require "example.com/project/src/vfs"
 require "github.com/rs/zerolog/log"
 
@@ -134,20 +135,34 @@ module Main
       syncer = NewSyncer(scanner, self.journal, remoteScanner, rc, self.Mountpoint, downloader, uploader)
       go syncer.Run(ctx)
 
-      # Socket is for desktop-client updates/notifications, not hydration.
-      # Hydration is handled by the remote downloader.
-      socket = NewSocket(self.SocketPath)
-      go socket.RunListener(ctx, lambda { |event| # (SocketEvent)
-        case event.Kind
-        when Version
+      # Per-mount control/interface socket.
+      sockServer = NewSocket(self.SocketPath)
+      go sockServer.RunListener(ctx, lambda { |event| # (SocketEvent)
+        case event.Type
+        when socket.VersionType
           log.Info().Int64("pid", event.PID).Msg("desktop client")
-          socket.SetClientPID(event.PID)
-        when Hydrated
+          sockServer.SetClientPID(event.PID)
+        when socket.HydratedType
           unless event.OK
             log.Warn().Int("id", event.ID).Str("error", event.Error).Msg("hydrate failed")
           end
-
-          socket.Finish(event.ID, event.OK)
+          sockServer.Finish(event.ID, event.OK)
+        when socket.UploadLsType
+          data, err = socket.HandleUploadLs(event, uploader)
+          event.Reply(data, err)
+        when socket.UploadPauseType
+          data, err = socket.HandleUploadPause(event, uploader)
+          event.Reply(data, err)
+        when socket.UploadResumeType
+          data, err = socket.HandleUploadResume(event, uploader, ctx)
+          event.Reply(data, err)
+        when socket.UploadCancelType
+          data, err = socket.HandleUploadCancel(event, uploader)
+          event.Reply(data, err)
+        else
+          if event.Reply != nil
+            event.Reply(nil, fmt.Errorf("unknown event: %s", event.Type))
+          end
         end
       })
 
