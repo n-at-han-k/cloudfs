@@ -56,27 +56,6 @@ namespace :mount do
     abort(out) unless status.success?
     puts out
   end
-
-  desc "Start dev mount"
-  task up: ["mount:setup"] do
-    cfg = dev_mount_config
-    sh "./#{BUILD_DIR}/openvfs", "mount", "up", cfg[:name]
-  end
-
-  desc "Stop dev mount"
-  task down: [:build] do
-    cfg = dev_mount_config
-    sh "./#{BUILD_DIR}/openvfs", "mount", "down", cfg[:name]
-  end
-
-  desc "Run dev mount in foreground"
-  task run: ["mount:setup"] do
-    cfg = dev_mount_config
-    db = Pathname.new(ENV.fetch("DB", "tmp/journal.db")).expand_path.to_s
-    socket = Pathname.new(ENV.fetch("SOCKET", "tmp/client.sock")).expand_path.to_s
-    sh "./#{BUILD_DIR}/openvfs", "mount", "run", cfg[:root], cfg[:mountpoint],
-       "--name", cfg[:name], "--db", db, "--socket", socket, "--remote", cfg[:remote], "--remote-insecure"
-  end
 end
 
 desc "Transpile every .gob source into #{BUILD_DIR}/"
