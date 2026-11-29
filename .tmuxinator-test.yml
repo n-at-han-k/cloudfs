@@ -1,8 +1,8 @@
-name: openvfs
+name: openvfs-test
 root: .
 
 windows:
-  - dev:
+  - test:
       layout: tiled
       panes:
         - tail -F "${XDG_DATA_HOME:-$HOME/.local/share}/openvfs/mounts/smoke-a/openvfs.log"

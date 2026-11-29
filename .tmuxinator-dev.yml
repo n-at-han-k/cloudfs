@@ -1,0 +1,7 @@
+name: openvfs-dev
+root: .
+
+windows:
+  - dev:
+      panes:
+        -
