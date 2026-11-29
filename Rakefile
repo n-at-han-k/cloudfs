@@ -62,3 +62,13 @@ desc "Transpile every .gob source into #{BUILD_DIR}/"
 task :transpile do
   sh "#{GOB} transpile #{SOURCE_DIRS.join(" ")} -o ./#{BUILD_DIR}"
 end
+
+namespace :test do
+  desc "Start file-transfer smoke test in tmuxinator (restarts existing session)"
+  task :file_transfer do
+    session = "openvfs-test"
+    config = ".tmuxinator-test.yml"
+    system("tmux", "kill-session", "-t", session, out: File::NULL, err: File::NULL)
+    sh "tmuxinator", "start", "-p", config
+  end
+end

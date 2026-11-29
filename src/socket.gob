@@ -12,7 +12,7 @@ require "example.com/project/src/socket"
 require "github.com/rs/zerolog/log"
 
 # Socket is the desktop-client update/notification channel.
-# Hydration/downloads are handled by Remote::Downloader, not by this socket.
+# OpenVFS service handles downloads; this socket is the control/interface channel.
 module Main
   class Socket
     attr_accessor :path,     string
@@ -143,12 +143,12 @@ module Main
       self.pending[id] = event.Reply
 
       if (err = self.send("V2/HYDRATE_FILE", id, event.Path, event.FileID, event.Caller.Name()))
-        log.Warn().Err(err).Str("file", event.Path).Msg("hydrate request")
+        log.Warn().Err(err).Str("file", event.Path).Msg("download request")
         self.Finish(id, false)
         return
       end
 
-      log.Debug().Int("id", id).Str("file", event.Path).Str("requester", event.Caller.Name()).Msg("hydrate")
+      log.Debug().Int("id", id).Str("file", event.Path).Str("requester", event.Caller.Name()).Msg("download")
     end
 
     def writeJSON(c, obj) # (net.Conn, map[string]any) -> error

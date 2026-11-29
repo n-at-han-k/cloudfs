@@ -35,19 +35,19 @@
         gobPack = {
           x86_64-linux = {
             platform = "x86_64-linux";
-            sha256 = "0xnv48mdgg8y5354gz52ps6mqfa3b60klkz59l9skgxkhn2r9vrn";
+            sha256 = "08gin80bl2bfnwl6vd9ppd4z3jwznxyqxd3jx7pcxfz5iiy3g0zg";
           };
           aarch64-linux = {
             platform = "aarch64-linux";
-            sha256 = "1d2s4aafkldkyw4m18hknpr7ysizhw4x593yjna708f6s3qjsx20";
+            sha256 = "138jrzshnsxraailh6ijf7mb1a0s7qnmy9l527fhr2gprb4cn2ph";
           };
           aarch64-darwin = {
             platform = "arm64-darwin";
-            sha256 = "197c40wnkm951g83bc3q23bggwicp6gd3kpw8j9y6k1k4i2zhjl0";
+            sha256 = "1sw087cv2vf1k58fj5mw8vjzd83f5690df36drjv8ac8sk37a3sn";
           };
           x86_64-darwin = {
             platform = "x86_64-darwin";
-            sha256 = "0k7q6av6i9gavzxqii1mspwdxaijncs2r3anqp1psb0cjjs4ngg3";
+            sha256 = "0pi9dydb73q4q2z1n5i5v6rvzfq0d6andl6p741zqmsdxbi59js6";
           };
         }.${system};
 
@@ -73,6 +73,7 @@
           ];
 
           buildInputs = with pkgs; [
+            bundix
             gems
             gems.wrappedRuby
 
@@ -85,7 +86,6 @@
             bat
             sqlite
             tmux
-            tmuxinator
           ];
 
           shellHook = ''

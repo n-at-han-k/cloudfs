@@ -85,7 +85,7 @@ module Main
             RemoteInsecure: remoteInsecure,
 
             PollInterval:     30 * time.Second,
-            HydrationTimeout: 300 * time.Second
+            DownloadTimeout: 300 * time.Second
           )
 
           ctx, cancel = signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)

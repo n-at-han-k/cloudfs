@@ -251,51 +251,64 @@ module Main
         localExists = self.localExists(e.Path)
         remoteSeen = e.RemoteSeen == scanGen
         hadRemote = e.LastSyncedEtag != "" || e.LastSyncedFileID != "" || e.RemoteEtag != "" || e.RemoteFileID != ""
-        localDirty = e.Dirty
+        remoteChanged = self.remoteChanged(e)
+        localDirty = e.Dirty # ideally: isLocalDirty(rel, abs, e, info)
+        localIsDir = localExists && self.localIsDir(e.Path)
+        typeChanged = localExists && localIsDir != e.IsDir
 
-        # Remote deleted (was known remotely, not seen in this scan): server wins.
+        # 1) Remote missing from scan (was known remotely)
         if hadRemote && !remoteSeen
           if localExists
-            actions = append(actions, SyncAction.new(Op: OpDeleteLocal, Path: e.Path, Entry: e))
+            if localDirty
+              # local changed + remote missing => NEW/upload (recreate)
+              actions = append(actions, SyncAction.new(Op: OpUpload, Path: e.Path, Entry: e))
+            else
+              # local unchanged + remote missing => REMOVE down
+              actions = append(actions, SyncAction.new(Op: OpDeleteLocal, Path: e.Path, Entry: e))
+            end
           else
+            # local missing + remote missing => stale DB
             _ = self.journal.Forget(e.Path)
           end
           next
         end
 
-        # Remote exists in this scan
+        # 2) Remote exists in scan
         if remoteSeen
-          if e.IsDir
-            if !localExists
-              actions = append(actions, SyncAction.new(Op: OpMkdirLocal, Path: e.Path, Entry: e))
-            else
-              _ = self.journal.SetSynced(e.Path, vfs.StateHydrated, vfs.PinInherited, e.RemoteEtag, e.RemoteFileID, e.RemoteSize, int64(0), int64(0))
-            end
-            next
-          end
-
-          remoteChanged = self.remoteChanged(e)
-
           if !localExists
-            if hadRemote && !localDirty
-              # Local deleted, remote still exists. If remote unchanged, propagate delete; if changed, restore remote.
-              if remoteChanged
-                actions = append(actions, SyncAction.new(Op: OpDownloadPlaceholder, Path: e.Path, Entry: e))
+            if !hadRemote
+              # remote new, local missing => SYNC down
+              if e.IsDir
+                actions = append(actions, SyncAction.new(Op: OpMkdirLocal, Path: e.Path, Entry: e))
               else
-                actions = append(actions, SyncAction.new(Op: OpDeleteRemote, Path: e.Path, Entry: e))
+                actions = append(actions, SyncAction.new(Op: OpDownloadPlaceholder, Path: e.Path, Entry: e))
               end
-            elsif hadRemote && localDirty
-              # Local deleted but dirty? treat as conflict - restore remote.
-              actions = append(actions, SyncAction.new(Op: OpDownloadPlaceholder, Path: e.Path, Entry: e))
+            elsif localDirty
+              # local deleted but dirty + remote exists => CONFLICT/restore (server-wins restore for now)
+              if e.IsDir
+                actions = append(actions, SyncAction.new(Op: OpMkdirLocal, Path: e.Path, Entry: e))
+              else
+                actions = append(actions, SyncAction.new(Op: OpDownloadPlaceholder, Path: e.Path, Entry: e))
+              end
+            elsif remoteChanged
+              # local deleted + remote changed => SYNC down (restore new server version)
+              if e.IsDir
+                actions = append(actions, SyncAction.new(Op: OpMkdirLocal, Path: e.Path, Entry: e))
+              else
+                actions = append(actions, SyncAction.new(Op: OpDownloadPlaceholder, Path: e.Path, Entry: e))
+              end
             else
-              actions = append(actions, SyncAction.new(Op: OpDownloadPlaceholder, Path: e.Path, Entry: e))
+              # local deleted + remote unchanged => REMOVE up
+              actions = append(actions, SyncAction.new(Op: OpDeleteRemote, Path: e.Path, Entry: e))
             end
             next
           end
 
-          # Type change: server wins.
-          localIsDir = self.localIsDir(e.Path)
-          if localIsDir != e.IsDir
+          if typeChanged
+            # TYPE_CHANGE: server wins on conflict; simplest safe form below
+            if localDirty && remoteChanged
+              actions = append(actions, SyncAction.new(Op: OpConflict, Path: e.Path, Entry: e))
+            end
             actions = append(actions, SyncAction.new(Op: OpDeleteLocal, Path: e.Path, Entry: e))
             if e.IsDir
               actions = append(actions, SyncAction.new(Op: OpMkdirLocal, Path: e.Path, Entry: e))
@@ -305,10 +318,16 @@ module Main
             next
           end
 
+          if localDirty && remoteChanged
+            # local changed + remote changed => CONFLICT
+            actions = append(actions, SyncAction.new(Op: OpConflict, Path: e.Path, Entry: e))
+            next
+          end
+
           if remoteChanged
-            # Remote changed: server wins.
+            # local unchanged + remote changed => SYNC down
             attr, ok = vfs.RemoteFileInfoFromAttributes(filepath.Join(self.mountpoint, e.Path))
-            if ok && attr.IsOK() && attr.State == vfs.StateHydrated
+            if ok && attr.IsOK() && attr.State == vfs.StateDownloaded
               actions = append(actions, SyncAction.new(Op: OpDownloadContent, Path: e.Path, Entry: e))
             else
               actions = append(actions, SyncAction.new(Op: OpDownloadPlaceholder, Path: e.Path, Entry: e))
@@ -317,9 +336,10 @@ module Main
           end
 
           if localDirty
+            # local changed + remote unchanged => SYNC up
             actions = append(actions, SyncAction.new(Op: OpUpload, Path: e.Path, Entry: e))
           else
-            # Keep synced metadata fresh.
+            # unchanged => UPDATE_METADATA / keep synced
             st, stErr = os.Stat(filepath.Join(self.mountpoint, e.Path))
             if stErr == nil
               _ = self.journal.SetSynced(e.Path, e.State, e.PinState, e.RemoteEtag, e.RemoteFileID, e.RemoteSize, st.ModTime().Unix(), st.Size())
@@ -328,28 +348,28 @@ module Main
           next
         end
 
-        # Local only / not seen remotely
+        # 3) Remote not seen and not known remotely (local-only)
         if localExists
-          if e.IsDir
-            if !hadRemote
-              actions = append(actions, SyncAction.new(Op: OpMkdirRemote, Path: e.Path, Entry: e))
-            end
+          attr, ok = vfs.RemoteFileInfoFromAttributes(filepath.Join(self.mountpoint, e.Path))
+          if ok && attr.IsOK() && attr.State == vfs.StatePlaceholder && !hadRemote
             next
           end
 
           if !hadRemote
-            # Skip dehydrated placeholders with no remote identity? shouldn't happen.
-            attr, ok = vfs.RemoteFileInfoFromAttributes(filepath.Join(self.mountpoint, e.Path))
-            if ok && attr.IsOK() && attr.State == vfs.StateDeHydrated
-              next
+            # local new => NEW/upload or mkdir remote
+            if e.IsDir
+              actions = append(actions, SyncAction.new(Op: OpMkdirRemote, Path: e.Path, Entry: e))
+            else
+              actions = append(actions, SyncAction.new(Op: OpUpload, Path: e.Path, Entry: e))
             end
-
-            actions = append(actions, SyncAction.new(Op: OpUpload, Path: e.Path, Entry: e))
             next
           end
 
+          # hadRemote but remoteSeen false was handled above; defensive fallback
           if localDirty
-            actions = append(actions, SyncAction.new(Op: OpConflict, Path: e.Path, Entry: e))
+            actions = append(actions, SyncAction.new(Op: OpUpload, Path: e.Path, Entry: e))
+          else
+            actions = append(actions, SyncAction.new(Op: OpDeleteLocal, Path: e.Path, Entry: e))
           end
         end
       end
@@ -413,13 +433,13 @@ module Main
       if err == nil
         _ = self.journal.RecordDir(a.Path, directory.InodeOf(st), st.ModTime().Unix())
       end
-      _ = self.journal.SetSynced(a.Path, vfs.StateHydrated, vfs.PinInherited, a.Entry.RemoteEtag, a.Entry.RemoteFileID, a.Entry.RemoteSize, int64(0), int64(0))
+      _ = self.journal.SetSynced(a.Path, vfs.StateDownloaded, vfs.PinInherited, a.Entry.RemoteEtag, a.Entry.RemoteFileID, a.Entry.RemoteSize, int64(0), int64(0))
       return nil
     end
 
     def doDownloadPlaceholder(a) # (SyncAction) -> error
       p = filepath.Join(self.mountpoint, a.Path)
-      if (err = vfs.WriteDehydratedPlaceholder(p, a.Entry.RemoteEtag, a.Entry.RemoteFileID, a.Entry.RemoteSize))
+      if (err = vfs.WriteDedownloaddPlaceholder(p, a.Entry.RemoteEtag, a.Entry.RemoteFileID, a.Entry.RemoteSize))
         return err
       end
 
@@ -427,21 +447,20 @@ module Main
       if err == nil
         _ = self.journal.Record(a.Path, directory.InodeOf(st), st.ModTime().Unix(), st.Size())
       end
-      _ = self.journal.SetSynced(a.Path, vfs.StateDeHydrated, vfs.PinInherited, a.Entry.RemoteEtag, a.Entry.RemoteFileID, a.Entry.RemoteSize, int64(0), int64(0))
+      _ = self.journal.SetSynced(a.Path, vfs.StatePlaceholder, vfs.PinInherited, a.Entry.RemoteEtag, a.Entry.RemoteFileID, a.Entry.RemoteSize, int64(0), int64(0))
       return nil
     end
 
     def doDownloadContent(ctx, a) # (context.Context, SyncAction) -> error
       p = filepath.Join(self.mountpoint, a.Path)
       event = vfs.MountEvent.new(
-        Kind: vfs.Hydrate,
+        Kind: vfs.Download,
         Path: p,
         FileID: a.Entry.RemoteFileID,
         Caller: nil,
         Reply: make(Chan[bool], 1)
       )
 
-      # Direct download via downloader path: enqueue synthetic event.
       if self.downloader == nil
         return fmt.Errorf("no downloader")
       end
@@ -458,7 +477,7 @@ module Main
 
       st, err = os.Stat(p)
       if err == nil
-        _ = self.journal.SetSynced(a.Path, vfs.StateHydrated, vfs.PinInherited, a.Entry.RemoteEtag, a.Entry.RemoteFileID, a.Entry.RemoteSize, st.ModTime().Unix(), st.Size())
+        _ = self.journal.SetSynced(a.Path, vfs.StateDownloaded, vfs.PinInherited, a.Entry.RemoteEtag, a.Entry.RemoteFileID, a.Entry.RemoteSize, st.ModTime().Unix(), st.Size())
       end
       return nil
     end
@@ -498,9 +517,9 @@ module Main
       entry, statErr = self.client.Stat(ctx, a.Path)
       if statErr == nil
         _ = self.journal.RecordRemote(a.Path, entry.ETag, entry.FileID, entry.Size, true, a.Entry.RemoteSeen)
-        _ = self.journal.SetSynced(a.Path, vfs.StateHydrated, vfs.PinInherited, entry.ETag, entry.FileID, entry.Size, mtime, size)
+        _ = self.journal.SetSynced(a.Path, vfs.StateDownloaded, vfs.PinInherited, entry.ETag, entry.FileID, entry.Size, mtime, size)
       else
-        _ = self.journal.SetSynced(a.Path, vfs.StateHydrated, vfs.PinInherited, "", "", int64(0), mtime, size)
+        _ = self.journal.SetSynced(a.Path, vfs.StateDownloaded, vfs.PinInherited, "", "", int64(0), mtime, size)
       end
       return nil
     end
@@ -545,7 +564,7 @@ module Main
             return err
           end
         else
-          if (err = vfs.WriteDehydratedPlaceholder(dst, a.Entry.RemoteEtag, a.Entry.RemoteFileID, a.Entry.RemoteSize))
+          if (err = vfs.WriteDedownloaddPlaceholder(dst, a.Entry.RemoteEtag, a.Entry.RemoteFileID, a.Entry.RemoteSize))
             return err
           end
         end
@@ -556,13 +575,13 @@ module Main
       if err == nil
         if a.Entry.IsDir
           _ = self.journal.RecordDir(a.Path, directory.InodeOf(st), st.ModTime().Unix())
-          _ = self.journal.SetSynced(a.Path, vfs.StateHydrated, vfs.PinInherited, a.Entry.RemoteEtag, a.Entry.RemoteFileID, a.Entry.RemoteSize, int64(0), int64(0))
+          _ = self.journal.SetSynced(a.Path, vfs.StateDownloaded, vfs.PinInherited, a.Entry.RemoteEtag, a.Entry.RemoteFileID, a.Entry.RemoteSize, int64(0), int64(0))
         else
           _ = self.journal.Record(a.Path, directory.InodeOf(st), st.ModTime().Unix(), st.Size())
-          state = vfs.StateDeHydrated
+          state = vfs.StatePlaceholder
           attr, ok = vfs.RemoteFileInfoFromAttributes(dst)
-          if ok && attr.IsOK() && attr.State == vfs.StateHydrated
-            state = vfs.StateHydrated
+          if ok && attr.IsOK() && attr.State == vfs.StateDownloaded
+            state = vfs.StateDownloaded
           end
           _ = self.journal.SetSynced(a.Path, state, vfs.PinInherited, a.Entry.RemoteEtag, a.Entry.RemoteFileID, a.Entry.RemoteSize, st.ModTime().Unix(), st.Size())
         end
@@ -593,7 +612,7 @@ module Main
         _ = self.journal.Forget(a.From)
         _ = self.journal.RecordRemote(a.Path, entry.ETag, entry.FileID, entry.Size, entry.IsDir, a.Entry.RemoteSeen)
         if entry.IsDir
-          _ = self.journal.SetSynced(a.Path, vfs.StateHydrated, vfs.PinInherited, entry.ETag, entry.FileID, entry.Size, mtime, size)
+          _ = self.journal.SetSynced(a.Path, vfs.StateDownloaded, vfs.PinInherited, entry.ETag, entry.FileID, entry.Size, mtime, size)
         else
           _ = self.journal.SetSynced(a.Path, a.Entry.State, a.Entry.PinState, entry.ETag, entry.FileID, entry.Size, mtime, size)
         end
@@ -675,9 +694,9 @@ module Main
         return true
       end
 
-      # Dehydrated placeholders are not local dirty edits.
+      # Dedownloadd placeholders are not local dirty edits.
       attr, ok = vfs.RemoteFileInfoFromAttributes(abs)
-      if ok && attr.IsOK() && attr.State == vfs.StateDeHydrated
+      if ok && attr.IsOK() && attr.State == vfs.StatePlaceholder
         return false
       end
 
@@ -693,8 +712,8 @@ module Main
         return true
       end
 
-      # If we have no synced baseline, but it's a real hydrated file, be conservative.
-      if e.LastSyncedLocalMTime == 0 && e.LastSyncedLocalSize == 0 && ok && attr.IsOK() && attr.State == vfs.StateHydrated
+      # If we have no synced baseline, but it's a real downloadd file, be conservative.
+      if e.LastSyncedLocalMTime == 0 && e.LastSyncedLocalSize == 0 && ok && attr.IsOK() && attr.State == vfs.StateDownloaded
         return false
       end
 

@@ -73,7 +73,7 @@ module Vfs
       "etag" => "",
       "fileid" => "",
       "size" => uint64(0),
-      "state" => uint64(StateHydrated),
+      "state" => uint64(StateDownloaded),
       "pinstate" => uint64(PinInherited)
     ))
 
@@ -93,9 +93,9 @@ module Vfs
     return b
   end
 
-  # WriteDehydratedPlaceholder creates or updates a 0-byte placeholder file with
-  # OpenVFS metadata. It does not overwrite hydrated file content.
-  def WriteDehydratedPlaceholder(path, etag, fileID, size) # (string, string, string, int64) -> error
+  # WriteDedownloaddPlaceholder creates or updates a 0-byte placeholder file with
+  # OpenVFS metadata. It does not overwrite downloadd file content.
+  def WriteDedownloaddPlaceholder(path, etag, fileID, size) # (string, string, string, int64) -> error
     if (err = os.MkdirAll(filepath.Dir(path), 0755))
       return err
     end
@@ -108,11 +108,11 @@ module Vfs
 
       attr, ok = RemoteFileInfoFromAttributes(path)
       if ok && attr.IsOK()
-        if attr.State == StateHydrated && st.Size() > 0
+        if attr.State == StateDownloaded && st.Size() > 0
           return nil
         end
 
-        if attr.State == StateDeHydrated && attr.Etag == etag && attr.FileID == fileID && attr.Size == uint64(size)
+        if attr.State == StatePlaceholder && attr.Etag == etag && attr.FileID == fileID && attr.Size == uint64(size)
           return nil
         end
       end
@@ -133,7 +133,7 @@ module Vfs
       f.Close()
     end
 
-    data = PlaceholderData(etag, fileID, size, StateDeHydrated, PinInherited)
+    data = PlaceholderData(etag, fileID, size, StatePlaceholder, PinInherited)
     return LocalPath(path).SetXAttr(XAttrData, data, 0)
   end
 end

@@ -30,6 +30,16 @@
     };
     version = "4.1.3";
   };
+  erubi = {
+    groups = ["default"];
+    platforms = [];
+    source = {
+      remotes = ["https://rubygems.org"];
+      sha256 = "1naaxsqkv5b3vklab5sbb9sdpszrjzlfsbqpy7ncbnw510xi10m0";
+      type = "gem";
+    };
+    version = "1.13.1";
+  };
   ffi = {
     groups = ["default"];
     platforms = [];
@@ -56,10 +66,10 @@
     platforms = [];
     source = {
       remotes = ["https://rubygems.org"];
-      sha256 = "10i1p5xzwvkhpn9rpp2ds4xi5wj1363qq6pc2c1wfi6r16giz8y7";
+      sha256 = "1as16gw7j4s83x9y1jb5wkm7laafgg74ffd2kq2wvn5cip1j52gq";
       type = "gem";
     };
-    version = "1.5.9";
+    version = "1.5.10";
   };
   json = {
     groups = ["default"];
@@ -241,10 +251,10 @@
     platforms = [];
     source = {
       remotes = ["https://rubygems.org"];
-      sha256 = "0wsy88vg2mazl039392hqrcwvs5nb9kq8jhhrrclir2px1gybag3";
+      sha256 = "0gcarlmpfbmqnjvwfz44gdjhcmm634di7plcx2zdgwdhrhifhqw7";
       type = "gem";
     };
-    version = "1.5.0";
+    version = "1.4.0";
   };
   thor-completion = {
     dependencies = ["json-schema" "thor"];
@@ -256,6 +266,17 @@
       type = "gem";
     };
     version = "0.0.5";
+  };
+  tmuxinator = {
+    dependencies = ["erubi" "thor"];
+    groups = ["default"];
+    platforms = [];
+    source = {
+      remotes = ["https://rubygems.org"];
+      sha256 = "0k7fsh1j1yhv5h7bcik3n89na52dl9cww69dgwmcmn22f5shgy9h";
+      type = "gem";
+    };
+    version = "3.4.2";
   };
   unicode-display_width = {
     dependencies = ["unicode-emoji"];

@@ -43,11 +43,11 @@ module Vfs
       p = self.backingPath()
       attr, ok = RemoteFileInfoFromAttributes(p)
 
-      if ok && attr.IsOK() && attr.State == StateDeHydrated
+      if ok && attr.IsOK() && attr.State == StatePlaceholder
         c, _ = gofuse.FromContext(ctx)
 
         errno = self.FuseMount.raise(ctx, MountEvent.new(
-          Kind:   Hydrate,
+          Kind:   Download,
           Path:   filepath.Join(self.FuseMount.Mountpoint, self.Path(nil)),
           FileID: attr.FileID,
           Caller: NewFuseClient(c),

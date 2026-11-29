@@ -241,7 +241,7 @@ module Remote
         end
       end
 
-      data = vfs.PlaceholderData(etag, fileID, size, vfs.StateHydrated, vfs.PinInherited)
+      data = vfs.PlaceholderData(etag, fileID, size, vfs.StateDownloaded, vfs.PinInherited)
       if (err = vfs.LocalPath(job.Path).SetXAttr(vfs.XAttrData, data, 0))
         return err
       end
@@ -250,7 +250,7 @@ module Remote
         st, statErr = os.Stat(job.Path)
         if statErr == nil
           _ = self.journal.Record(job.Rel, directory.InodeOf(st), st.ModTime().Unix(), st.Size())
-          _ = self.journal.SetState(job.Rel, vfs.StateHydrated, vfs.PinInherited)
+          _ = self.journal.SetState(job.Rel, vfs.StateDownloaded, vfs.PinInherited)
         end
       end
 

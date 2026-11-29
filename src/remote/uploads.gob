@@ -155,9 +155,9 @@ module Remote
         return self.markSynced(rel, st)
       end
 
-      # Skip dehydrated placeholders - they are not local content to upload.
+      # Skip dedownloadd placeholders - they are not local content to upload.
       attr, ok = vfs.RemoteFileInfoFromAttributes(abs)
-      if ok && attr.IsOK() && attr.State == vfs.StateDeHydrated
+      if ok && attr.IsOK() && attr.State == vfs.StatePlaceholder
         return nil
       end
 
@@ -275,7 +275,7 @@ module Remote
       entry, statErr = self.client.Stat(ctx, rel)
       if statErr == nil
         _ = self.journal.RecordRemote(rel, entry.ETag, entry.FileID, entry.Size, false, int64(0))
-        _ = self.journal.SetSynced(rel, vfs.StateHydrated, vfs.PinInherited, entry.ETag, entry.FileID, entry.Size, st.ModTime().Unix(), st.Size())
+        _ = self.journal.SetSynced(rel, vfs.StateDownloaded, vfs.PinInherited, entry.ETag, entry.FileID, entry.Size, st.ModTime().Unix(), st.Size())
         return
       end
 
@@ -283,11 +283,11 @@ module Remote
       info, err = self.client.wc.Stat(ctx, rel)
       if err == nil
         _ = self.journal.RecordRemote(rel, info.ETag, "", info.Size, info.IsDir, int64(0))
-        _ = self.journal.SetSynced(rel, vfs.StateHydrated, vfs.PinInherited, info.ETag, "", info.Size, st.ModTime().Unix(), st.Size())
+        _ = self.journal.SetSynced(rel, vfs.StateDownloaded, vfs.PinInherited, info.ETag, "", info.Size, st.ModTime().Unix(), st.Size())
         return
       end
 
-      _ = self.journal.SetSynced(rel, vfs.StateHydrated, vfs.PinInherited, "", "", st.Size(), st.ModTime().Unix(), st.Size())
+      _ = self.journal.SetSynced(rel, vfs.StateDownloaded, vfs.PinInherited, "", "", st.Size(), st.ModTime().Unix(), st.Size())
     end
 
     def markSynced(rel, st) # (string, os.FileInfo) -> error
@@ -298,7 +298,7 @@ module Remote
         size = st.Size()
       end
 
-      _ = self.journal.SetSynced(rel, vfs.StateHydrated, vfs.PinInherited, "", "", size, mtime, size)
+      _ = self.journal.SetSynced(rel, vfs.StateDownloaded, vfs.PinInherited, "", "", size, mtime, size)
       return nil
     end
 

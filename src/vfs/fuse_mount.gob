@@ -19,9 +19,9 @@ module Vfs
   const :XAttrRealSize,     "user.openvfs.realsize"
   const :XAttrRegistration, "user.openvfs.registration"
 
-  const :StateHydrated,   0
-  const :StateDeHydrated, 1
-  const :StateHydrating,  2
+  const :StateDownloaded,   0
+  const :StatePlaceholder, 1
+  const :StateDownloading,  2
 
   const :PinUnspecified, 0
   const :PinOnlineOnly,  1
@@ -32,15 +32,15 @@ module Vfs
   var MountEventKind = Class.new(uint8) do
     protected def String # () -> string
       case self
-      when Hydrate
-        return "Hydrate"
+      when Download
+        return "Download"
       end
 
       return "Unknown"
     end
   end
 
-  const :Hydrate, 1
+  const :Download, 1
 
   var MountEvent = Struct.new(
     Kind: MountEventKind,

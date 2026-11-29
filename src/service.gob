@@ -31,7 +31,7 @@ module Main
     attr_accessor :RemoteInsecure, bool
 
     attr_accessor :PollInterval,     time.Duration
-    attr_accessor :HydrationTimeout, time.Duration
+    attr_accessor :DownloadTimeout, time.Duration
 
     attr_accessor :journal, @@journal.Journal
 
@@ -185,9 +185,9 @@ module Main
         syncer.Request(SyncRequest.new(Cause: event))
       })
 
-      go vfs.RunMount(ctx, self.Mountpoint, self.Owner, self.HydrationTimeout, lambda { |event| # (vfs.MountEvent)
+      go vfs.RunMount(ctx, self.Mountpoint, self.Owner, self.DownloadTimeout, lambda { |event| # (vfs.MountEvent)
         case event.Kind
-        when vfs.Hydrate
+        when vfs.Download
           downloader.Enqueue(ctx, event)
         else
           log.Warn().Str("kind", event.Kind.String()).Msg("unhandled mount event")
