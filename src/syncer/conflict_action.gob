@@ -1,4 +1,5 @@
-require "os"
+require "errors"
+require "io/fs"
 
 require "example.com/project/src/directory"
 require "example.com/project/src/journal"
@@ -11,7 +12,7 @@ module Syncer
       p = tree.Join(self.Path)
       st, serr = p.Stat()
       if serr != nil
-        if os.IsNotExist(serr)
+        if errors.Is(serr, fs.ErrNotExist)
           f, _, err = j.Files.FindByPath(self.Path)
           if err
             return err

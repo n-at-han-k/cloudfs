@@ -1,4 +1,5 @@
 require "database/sql"
+require "fmt"
 
 module Journal
   CREATE_UPLOADINFO_QUERY = "CREATE TABLE IF NOT EXISTS uploadinfo (path TEXT PRIMARY KEY, size INTEGER, modtime INTEGER, contentChecksum TEXT, url TEXT)"
@@ -25,12 +26,20 @@ module Journal
       mutate(self)
 
       _, err = self.uploads.Exec(SET_UPLOADINFO_QUERY, self.Path, self.Size, self.ModTime, self.ContentChecksum, self.URL)
-      return err
+      if err
+        return fmt.Errorf("journal: save uploadinfo %s: %w", self.Path, err)
+      end
+
+      return nil
     end
 
     protected def Delete # () -> error
       _, err = self.uploads.Exec(DELETE_UPLOADINFO_QUERY, self.Path)
-      return err
+      if err
+        return fmt.Errorf("journal: delete uploadinfo %s: %w", self.Path, err)
+      end
+
+      return nil
     end
   end
 
@@ -45,7 +54,7 @@ module Journal
         return UploadInfo.new(uploads: self, Path: path), false, nil
       end
       if err
-        return UploadInfo.new(uploads: self, Path: path), false, err
+        return UploadInfo.new(uploads: self, Path: path), false, fmt.Errorf("journal: find uploadinfo %s: %w", path, err)
       end
 
       u.uploads = self

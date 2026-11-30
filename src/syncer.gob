@@ -1,4 +1,5 @@
 require "context"
+require "fmt"
 require "io/fs"
 require "os"
 require "path/filepath"
@@ -67,6 +68,10 @@ module Main
           self.lastSyncOK = false
 
           err = self.sync(ctx, scanGen)
+          if err
+            log.Warn().Err(err).Str("path", string(req.Cause.Path)).Msg("sync")
+          end
+
           self.lastSyncOK = err == nil
         end
       end
@@ -74,24 +79,20 @@ module Main
 
     def sync(ctx, scanGen) # (context.Context, int64) -> error
       if (err = self.discoverLocalPhase(ctx))
-        log.Warn().Err(err).Msg("sync: discover local")
-        return err
+        return fmt.Errorf("discover local: %w", err)
       end
 
       if (err = self.discoverRemotePhase(ctx, scanGen))
-        log.Warn().Err(err).Msg("sync: discover remote")
-        return err
+        return fmt.Errorf("discover remote: %w", err)
       end
 
       actions, err = self.reconcilePhase(ctx, scanGen)
       if err
-        log.Warn().Err(err).Msg("sync: reconcile")
-        return err
+        return fmt.Errorf("reconcile: %w", err)
       end
 
       if (err = self.propagatePhase(ctx, actions))
-        log.Warn().Err(err).Msg("sync: propagate")
-        return err
+        return fmt.Errorf("propagate: %w", err)
       end
 
       self.refreshDirtyPlaceholdersPhase()
@@ -716,6 +717,8 @@ module Main
         end
 
         if err
+          err = fmt.Errorf("%s %s: %w", a.Op.String(), a.Path, err)
+
           f, _, setErr = self.journal.Files.FindByPath(a.Path)
           if setErr == nil
             setErr = f.Update(lambda { |row| # (*journal.File)
@@ -756,7 +759,7 @@ module Main
             log.Warn().Err(blErr).Str("path", a.Path).Msg("sync propagate: record retry")
           end
 
-          log.Warn().Err(err).Str("op", a.Op.String()).Str("path", a.Path).Msg("sync propagate")
+          log.Warn().Err(err).Msg("sync propagate")
         else
           blDone, _, doneErr = self.journal.Blacklist.FindByPath(a.Path)
           if doneErr == nil

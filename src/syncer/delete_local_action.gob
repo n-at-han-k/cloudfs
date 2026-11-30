@@ -1,4 +1,5 @@
-require "os"
+require "errors"
+require "io/fs"
 
 require "example.com/project/src/directory"
 require "example.com/project/src/journal"
@@ -9,7 +10,7 @@ module Syncer
 
     protected def Run(tree, j) # (*directory.Tree, *journal.Journal) -> error
       err = tree.Join(self.Path).RemoveAll()
-      if err != nil && !os.IsNotExist(err)
+      if err != nil && !errors.Is(err, fs.ErrNotExist)
         return err
       end
 

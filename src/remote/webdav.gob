@@ -65,14 +65,19 @@ module Remote
     # List returns the entries inside dir (Depth 1). The directory's own
     # properties are not among them; use Stat for those.
     def List(ctx, dir) # (context.Context, string) -> ([]Entry, error)
-      return self.propfind(ctx, dir, "1")
+      entries, err = self.propfind(ctx, dir, "1")
+      if err
+        return nil, fmt.Errorf("webdav list %s: %w", dir, err)
+      end
+
+      return entries, nil
     end
 
     # Stat returns a single entry.
     def Stat(ctx, p) # (context.Context, string) -> (Entry, error)
       entries, err = self.propfind(ctx, p, "0")
       if err
-        return Entry.new(), err
+        return Entry.new(), fmt.Errorf("webdav stat %s: %w", p, err)
       end
 
       if len(entries) == 0
@@ -84,7 +89,12 @@ module Remote
 
     # Open reads a remote file.
     def Open(ctx, path) # (context.Context, string) -> (io.ReadCloser, error)
-      return self.wc.Open(ctx, path)
+      body, err = self.wc.Open(ctx, path)
+      if err
+        return nil, fmt.Errorf("webdav open %s: %w", path, err)
+      end
+
+      return body, nil
     end
 
     # OpenRange reads a remote file starting at offset, using HTTP Range.
@@ -92,7 +102,7 @@ module Remote
       url = self.urlFor(path)
       req, err = http.NewRequestWithContext(ctx, "GET", url, nil)
       if err
-        return nil, err
+        return nil, fmt.Errorf("webdav GET %s: %w", path, err)
       end
 
       if offset > 0
@@ -101,7 +111,7 @@ module Remote
 
       res, err = self.hc.Do(req)
       if err
-        return nil, err
+        return nil, fmt.Errorf("webdav GET %s: %w", path, err)
       end
 
       log.Debug().Str("url", url).Int("status", res.StatusCode).Str("range", req.Header.Get("Range")).Msg("webdav get")
@@ -115,7 +125,11 @@ module Remote
     end
 
     def Mkdir(ctx, p) # (context.Context, string) -> error
-      return self.wc.Mkdir(ctx, p)
+      if (err = self.wc.Mkdir(ctx, p))
+        return fmt.Errorf("webdav mkdir %s: %w", p, err)
+      end
+
+      return nil
     end
 
     def MkdirAll(ctx, p) # (context.Context, string) -> error
@@ -152,11 +166,19 @@ module Remote
     end
 
     def RemoveAll(ctx, p) # (context.Context, string) -> error
-      return self.wc.RemoveAll(ctx, p)
+      if (err = self.wc.RemoveAll(ctx, p))
+        return fmt.Errorf("webdav remove %s: %w", p, err)
+      end
+
+      return nil
     end
 
     def Move(ctx, src, dst, overwrite) # (context.Context, string, string, bool) -> error
-      return self.wc.Move(ctx, src, dst, @webdav.MoveOptions.new(NoOverwrite: !overwrite))
+      if (err = self.wc.Move(ctx, src, dst, @webdav.MoveOptions.new(NoOverwrite: !overwrite)))
+        return fmt.Errorf("webdav move %s to %s: %w", src, dst, err)
+      end
+
+      return nil
     end
 
     def propfind(ctx, dir, depth) # (context.Context, string, string) -> ([]Entry, error)
@@ -169,7 +191,7 @@ module Remote
 
       req, err = http.NewRequestWithContext(ctx, "PROPFIND", target, strings.NewReader(body))
       if err
-        return nil, err
+        return nil, fmt.Errorf("build PROPFIND %s: %w", dir, err)
       end
 
       req.Header.Set("Depth", depth)

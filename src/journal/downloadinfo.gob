@@ -1,4 +1,5 @@
 require "database/sql"
+require "fmt"
 
 module Journal
   CREATE_DOWNLOADINFO_QUERY = "CREATE TABLE IF NOT EXISTS downloadinfo (path TEXT PRIMARY KEY, tmpfile TEXT, etag TEXT, errorcount INTEGER)"
@@ -23,12 +24,20 @@ module Journal
       mutate(self)
 
       _, err = self.downloads.Exec(SET_DOWNLOADINFO_QUERY, self.Path, self.TmpFile, self.ETag, self.ErrorCount)
-      return err
+      if err
+        return fmt.Errorf("journal: save downloadinfo %s: %w", self.Path, err)
+      end
+
+      return nil
     end
 
     protected def Delete # () -> error
       _, err = self.downloads.Exec(DELETE_DOWNLOADINFO_QUERY, self.Path)
-      return err
+      if err
+        return fmt.Errorf("journal: delete downloadinfo %s: %w", self.Path, err)
+      end
+
+      return nil
     end
   end
 
@@ -43,7 +52,7 @@ module Journal
         return DownloadInfo.new(downloads: self, Path: path), false, nil
       end
       if err
-        return DownloadInfo.new(downloads: self, Path: path), false, err
+        return DownloadInfo.new(downloads: self, Path: path), false, fmt.Errorf("journal: find downloadinfo %s: %w", path, err)
       end
 
       d.downloads = self

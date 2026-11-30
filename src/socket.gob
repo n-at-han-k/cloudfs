@@ -1,7 +1,9 @@
 require "bufio"
 require "context"
 require "encoding/json"
+require "errors"
 require "fmt"
+require "io/fs"
 require "net"
 require "os"
 require "strconv"
@@ -273,7 +275,7 @@ module Main
     # A socket left behind by a previous run has to go before we can bind.
     rmErr = os.Remove(path)
     if rmErr != nil
-      unless os.IsNotExist(rmErr)
+      unless errors.Is(rmErr, fs.ErrNotExist)
         log.Debug().Err(rmErr).Str("socket", path).Msg("socket api: remove stale socket")
       end
     end

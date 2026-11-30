@@ -1,5 +1,8 @@
 require "context"
+require "errors"
+require "fmt"
 require "io"
+require "io/fs"
 require "os"
 require "path/filepath"
 require "sync"
@@ -195,6 +198,15 @@ module Remote
       job.Reply.←.true
     end
 
+    # removeTemp cleans up after a failed download. The failure that caused it
+    # is the one worth returning, so this reports rather than propagates.
+    def removeTemp(name) # (string)
+      rmErr = os.Remove(name)
+      if rmErr != nil && !errors.Is(rmErr, fs.ErrNotExist)
+        log.Warn().Err(rmErr).Str("tmpfile", name).Msg("download: remove temp file")
+      end
+    end
+
     def download(ctx, job) # (context.Context, *DownloadJob) -> error
       var :tmp, @@os.File
       resumed = false
@@ -204,7 +216,7 @@ module Remote
         if diErr == nil && ok && di.TmpFile != ""
           if di.ETag != "" && job.FileID != "" && di.ETag != job.FileID
             rmErr = os.Remove(di.TmpFile)
-            if rmErr != nil && !os.IsNotExist(rmErr)
+            if rmErr != nil && !errors.Is(rmErr, fs.ErrNotExist)
               return rmErr
             end
 
@@ -236,7 +248,7 @@ module Remote
       if !resumed
         f, createErr = os.CreateTemp(filepath.Dir(job.Path), ".openvfs-download-*")
         if createErr != nil
-          return createErr
+          return fmt.Errorf("download %s: create temp file: %w", job.Rel, createErr)
         end
         tmp = f
         job.TmpName = tmp.Name()
@@ -261,29 +273,29 @@ module Remote
       err = self.copyWithControl(ctx, job, tmp)
       if err
         tmp.Close()
-        os.Remove(job.TmpName)
-        return err
+        self.removeTemp(job.TmpName)
+        return fmt.Errorf("download %s: copy: %w", job.Rel, err)
       end
 
       if (err = tmp.Sync())
         tmp.Close()
-        os.Remove(job.TmpName)
-        return err
+        self.removeTemp(job.TmpName)
+        return fmt.Errorf("download %s: sync temp file: %w", job.Rel, err)
       end
 
       if (err = tmp.Close())
-        os.Remove(job.TmpName)
-        return err
+        self.removeTemp(job.TmpName)
+        return fmt.Errorf("download %s: close temp file: %w", job.Rel, err)
       end
 
       if (err = os.Chmod(job.TmpName, 0644))
-        os.Remove(job.TmpName)
-        return err
+        self.removeTemp(job.TmpName)
+        return fmt.Errorf("download %s: chmod temp file: %w", job.Rel, err)
       end
 
       if (err = os.Rename(job.TmpName, job.Path))
-        os.Remove(job.TmpName)
-        return err
+        self.removeTemp(job.TmpName)
+        return fmt.Errorf("download %s: move temp file into place: %w", job.Rel, err)
       end
 
       etag = ""

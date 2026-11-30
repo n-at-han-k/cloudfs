@@ -1,6 +1,7 @@
 require "encoding/json"
 require "errors"
 require "fmt"
+require "io/fs"
 require "os"
 require "strings"
 
@@ -70,7 +71,7 @@ module Mounts
     dir = MountConfigDir()
     entries, err = os.ReadDir(dir)
     if err
-      if os.IsNotExist(err)
+      if errors.Is(err, fs.ErrNotExist)
         return Array[Config].new, nil
       end
 
@@ -106,7 +107,7 @@ module Mounts
     end
 
     err = os.Remove(MountConfigPath(name))
-    if err != nil && os.IsNotExist(err)
+    if err != nil && errors.Is(err, fs.ErrNotExist)
       return nil
     end
 

@@ -1,4 +1,6 @@
+require "errors"
 require "fmt"
+require "io/fs"
 require "net"
 require "os"
 require "os/exec"
@@ -100,7 +102,7 @@ module Mounts
     end
 
     pid, pidErr = ReadPID(name)
-    if pidErr != nil && !os.IsNotExist(pidErr)
+    if pidErr != nil && !errors.Is(pidErr, fs.ErrNotExist)
       return Status.new(
         Name: name,
         Socket: sock,
@@ -115,7 +117,7 @@ module Mounts
     if !running
       if pid > 0
         rmErr = os.Remove(pidPath)
-        if rmErr != nil && !os.IsNotExist(rmErr)
+        if rmErr != nil && !errors.Is(rmErr, fs.ErrNotExist)
           log.Warn().Err(rmErr).Str("path", pidPath).Msg("mount: remove stale pid file")
         end
       end
@@ -227,7 +229,7 @@ module Mounts
 
     if !ProcessAlive(pid)
       rmErr = os.Remove(MountPIDPath(name))
-      if rmErr != nil && !os.IsNotExist(rmErr)
+      if rmErr != nil && !errors.Is(rmErr, fs.ErrNotExist)
         return rmErr
       end
 
@@ -260,7 +262,7 @@ module Mounts
     end
 
     rmErr = os.Remove(MountPIDPath(name))
-    if rmErr != nil && !os.IsNotExist(rmErr)
+    if rmErr != nil && !errors.Is(rmErr, fs.ErrNotExist)
       return rmErr
     end
 

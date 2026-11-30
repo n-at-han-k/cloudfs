@@ -2,6 +2,7 @@
 # service knows about each file under the sync root.
 
 require "database/sql"
+require "fmt"
 require "os"
 require "path/filepath"
 require "strings"
@@ -193,17 +194,17 @@ module Journal
   # Open opens (or creates) the journal database at path.
   def Open(path) # (string) -> (*Journal, error)
     if (err = os.MkdirAll(filepath.Dir(path), 0755))
-      return nil, err
+      return nil, fmt.Errorf("journal: mkdir for %s: %w", path, err)
     end
 
     db, err = sql.Open("sqlite", path)
     if err
-      return nil, err
+      return nil, fmt.Errorf("journal: open %s: %w", path, err)
     end
 
     if (err = db.Ping())
       db.Close()
-      return nil, err
+      return nil, fmt.Errorf("journal: ping %s: %w", path, err)
     end
 
     Array[string].new(
@@ -215,7 +216,7 @@ module Journal
       _, err = db.Exec(pragma)
       if err
         db.Close()
-        return nil, err
+        return nil, fmt.Errorf("journal: %s on %s: %w", pragma, path, err)
       end
     end
 

@@ -1,4 +1,5 @@
 require "database/sql"
+require "fmt"
 
 require "github.com/rs/zerolog/log"
 
@@ -26,12 +27,20 @@ module Journal
       mutate(self)
 
       _, err = self.conflicts.Exec(SET_CONFLICT_QUERY, self.Path, self.BaseFileID, self.BaseEtag, self.BaseModTime, self.BasePath)
-      return err
+      if err
+        return fmt.Errorf("journal: save conflict %s: %w", self.Path, err)
+      end
+
+      return nil
     end
 
     protected def Delete # () -> error
       _, err = self.conflicts.Exec(DELETE_CONFLICT_QUERY, self.Path)
-      return err
+      if err
+        return fmt.Errorf("journal: delete conflict %s: %w", self.Path, err)
+      end
+
+      return nil
     end
   end
 
@@ -65,7 +74,7 @@ module Journal
         return ConflictRecord.new(conflicts: self, Path: path), false, nil
       end
       if err
-        return ConflictRecord.new(conflicts: self, Path: path), false, err
+        return ConflictRecord.new(conflicts: self, Path: path), false, fmt.Errorf("journal: find conflict %s: %w", path, err)
       end
 
       c.conflicts = self

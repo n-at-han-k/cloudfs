@@ -1,5 +1,6 @@
 require "context"
 require "errors"
+require "fmt"
 require "io/fs"
 require "os"
 require "path/filepath"
@@ -133,7 +134,7 @@ module Directory
       })
 
       if err
-        return err
+        return fmt.Errorf("walk %s: %w", self.root, err)
       end
 
       return self.journal.Files.ForgetUnseenLocalOnly(since, self.Ignore, self.unreadable, self.journal)

@@ -1,4 +1,5 @@
 require "database/sql"
+require "fmt"
 require "os"
 require "strings"
 
@@ -292,12 +293,20 @@ module Journal
     # given back.
     protected def Record(inode, mtime, size, localType) # (uint64, int64, int64, int) -> error
       _, err = self.files.Exec(RECORD_LOCAL_QUERY, self.Path, inode, mtime, size, localType)
-      return err
+      if err
+        return fmt.Errorf("journal: record %s: %w", self.Path, err)
+      end
+
+      return nil
     end
 
     protected def RecordDir(inode, mtime) # (uint64, int64) -> error
       _, err = self.files.Exec(RECORD_LOCAL_DIR_QUERY, self.Path, inode, mtime, int64(0), ItemTypeDirectory)
-      return err
+      if err
+        return fmt.Errorf("journal: record dir %s: %w", self.Path, err)
+      end
+
+      return nil
     end
 
     # Update hands the record to mutate and writes it back to the row. The
@@ -329,7 +338,11 @@ module Journal
         self.LastSyncedLocalMTime, self.LastSyncedLocalSize, self.RemoteSeen,
         self.IgnoredChildrenRemote, hasDirtyPlaceholder, self.Type, self.RemoteModTime,
         self.LocalType, self.LastSyncedPerm, self.Path)
-      return err
+      if err
+        return fmt.Errorf("journal: update %s: %w", self.Path, err)
+      end
+
+      return nil
     end
 
     # Children returns every record below the path.
@@ -340,7 +353,7 @@ module Journal
 
       rows, err = self.files.Query(CHILDREN_QUERY, self.likePrefix())
       if err
-        return nil, err
+        return nil, fmt.Errorf("journal: children of %s: %w", self.Path, err)
       end
 
       return self.files.scanFiles(rows)
@@ -352,12 +365,20 @@ module Journal
     # sighting as the server having deleted it all.
     protected def MarkSubtreeSeen(scanGen) # (int64) -> error
       _, err = self.files.Exec(MARK_SUBTREE_SEEN_QUERY, scanGen, self.Path, self.likePrefix())
-      return err
+      if err
+        return fmt.Errorf("journal: mark subtree seen %s: %w", self.Path, err)
+      end
+
+      return nil
     end
 
     protected def MarkSubtreeSeenLocal # () -> error
       _, err = self.files.Exec(MARK_SUBTREE_SEEN_LOCAL_QUERY, self.Path, self.likePrefix())
-      return err
+      if err
+        return fmt.Errorf("journal: mark subtree seen locally %s: %w", self.Path, err)
+      end
+
+      return nil
     end
 
     # MakeLocalUnseen invalidates the local sighting, so the next walk has to
@@ -365,7 +386,11 @@ module Journal
     # a path the journal has never seen is still discoverable.
     protected def MakeLocalUnseen # () -> error
       _, err = self.files.Exec(MAKE_LOCAL_UNSEEN_QUERY, self.Path)
-      return err
+      if err
+        return fmt.Errorf("journal: make local unseen %s: %w", self.Path, err)
+      end
+
+      return nil
     end
 
     # AnyTouchedAt reports whether the path has to be looked at on disk:
@@ -383,7 +408,11 @@ module Journal
 
     protected def Forget # () -> error
       _, err = self.files.Exec(FORGET_FILE_QUERY, self.Path)
-      return err
+      if err
+        return fmt.Errorf("journal: forget %s: %w", self.Path, err)
+      end
+
+      return nil
     end
 
     # ForgetSubtree drops the path and everything below it. Removing a
@@ -398,7 +427,11 @@ module Journal
       end
 
       _, err = self.files.Exec(FORGET_SUBTREE_QUERY, self.Path, self.likePrefix())
-      return err
+      if err
+        return fmt.Errorf("journal: forget subtree %s: %w", self.Path, err)
+      end
+
+      return nil
     end
   end
 
@@ -462,11 +495,15 @@ module Journal
     # recorded; ok says whether a row was there.
     def FindByPath(path) # (string) -> (File, bool, error)
       f, ok, err = self.scanFile(self.QueryRow(GET_FILE_QUERY, path))
-      if ok && err == nil
+      if err
+        return File.new(files: self, Path: path), false, fmt.Errorf("journal: find %s: %w", path, err)
+      end
+
+      if ok
         return f, true, nil
       end
 
-      return File.new(files: self, Path: path), false, err
+      return File.new(files: self, Path: path), false, nil
     end
 
     def RecordRemote(e) # (File) -> error
@@ -483,7 +520,11 @@ module Journal
       end
 
       _, err = self.Exec(RECORD_REMOTE_QUERY, e.Path, dir, e.RemoteEtag, e.RemoteFileID, e.RemoteSize, e.RemotePerm, e.ContentChecksum, e.ContentChecksumType, e.RemoteSeen, e.RemoteModTime)
-      return err
+      if err
+        return fmt.Errorf("journal: record remote %s: %w", e.Path, err)
+      end
+
+      return nil
     end
 
     def SetSynced(e) # (File) -> error
@@ -505,13 +546,17 @@ module Journal
       end
 
       _, err = self.Exec(SET_SYNCED_QUERY, e.Path, e.State, e.PinState, e.LastSyncedEtag, e.LastSyncedFileID, e.LastSyncedSize, e.RemotePerm, e.ContentChecksum, e.ContentChecksumType, e.LastSyncedLocalMTime, e.LastSyncedLocalSize, e.IgnoredChildrenRemote, hdp, e.Type, dir, e.LastSyncedPerm)
-      return err
+      if err
+        return fmt.Errorf("journal: set synced %s: %w", e.Path, err)
+      end
+
+      return nil
     end
 
     def DirtyPlaceholders # () -> ([]File, error)
       rows, err = self.Query(DIRTY_PLACEHOLDERS_QUERY)
       if err
-        return nil, err
+        return nil, fmt.Errorf("journal: list dirty placeholders: %w", err)
       end
 
       return self.scanFiles(rows)
@@ -564,7 +609,7 @@ module Journal
     def Entries # () -> ([]File, error)
       rows, err = self.Query(ALL_FILES_QUERY)
       if err
-        return nil, err
+        return nil, fmt.Errorf("journal: list files: %w", err)
       end
 
       return self.scanFiles(rows)
@@ -582,7 +627,7 @@ module Journal
     def Paths(since) # (int64) -> ([]string, error)
       rows, err = self.Query(ALL_PATHS_QUERY, since)
       if err
-        return nil, err
+        return nil, fmt.Errorf("journal: list paths unseen since %d: %w", since, err)
       end
       defer rows.Close()
 
@@ -622,7 +667,11 @@ module Journal
     # directory that no longer holds an ignored entry stops being protected.
     def ClearIgnoredChildrenRemote # () -> error
       _, err = self.Exec(CLEAR_IGNORED_CHILDREN_QUERY)
-      return err
+      if err
+        return fmt.Errorf("journal: clear ignored children: %w", err)
+      end
+
+      return nil
     end
 
     def ForgetUnseenLocalOnly(since, ignore, unreadable, jnl) # (int64, func(string, bool, bool) bool, map[string]string, *Journal) -> error

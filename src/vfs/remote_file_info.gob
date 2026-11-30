@@ -1,3 +1,6 @@
+require "errors"
+require "fmt"
+require "io/fs"
 require "os"
 require "path/filepath"
 require "strconv"
@@ -97,7 +100,7 @@ module Vfs
   # OpenVFS metadata. It does not overwrite downloadd file content.
   def WriteDedownloaddPlaceholder(path, etag, fileID, size) # (string, string, string, int64) -> error
     if (err = os.MkdirAll(filepath.Dir(path), 0755))
-      return err
+      return fmt.Errorf("placeholder: mkdir for %s: %w", path, err)
     end
 
     st, err = os.Stat(path)
@@ -118,26 +121,32 @@ module Vfs
       end
 
       if (err = os.Truncate(path, 0))
-        return err
+        return fmt.Errorf("placeholder: truncate %s: %w", path, err)
       end
     else
-      if !os.IsNotExist(err)
-        return err
+      if !errors.Is(err, fs.ErrNotExist)
+        return fmt.Errorf("placeholder: stat %s: %w", path, err)
       end
 
       f, err = os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0644)
       if err
-        return err
+        return fmt.Errorf("placeholder: create %s: %w", path, err)
       end
 
-      f.Close()
+      if (err = f.Close())
+        return fmt.Errorf("placeholder: close %s: %w", path, err)
+      end
     end
 
     data, err = PlaceholderData(etag, fileID, size, StatePlaceholder, PinInherited)
     if err
-      return err
+      return fmt.Errorf("placeholder: encode metadata for %s: %w", path, err)
     end
 
-    return LocalPath(path).SetXAttr(XAttrData, data, 0)
+    if (err = LocalPath(path).SetXAttr(XAttrData, data, 0))
+      return fmt.Errorf("placeholder: write metadata for %s: %w", path, err)
+    end
+
+    return nil
   end
 end
