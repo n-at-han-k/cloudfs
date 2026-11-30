@@ -80,11 +80,13 @@ name (`okOld`, `okNew`) rather than reusing one.
 Every error variable you are forced to invent this way (`statErr`, `serr`, `perr`) loses
 `if err` expansion — see two sections below.
 
-**The parenthesized form keys off the variable's name.** A second value named `err*`
+**The parenthesized form keys off the variable's name.** A value named `err*`
 becomes `err != nil`; anything else is used as the condition verbatim:
 
 ```ruby
 if (_, err = os.Stat(p))            # -> if _, err := os.Stat(p); err != nil {
+if (err = f())                      # -> if err := f(); err != nil {
+if (uerr = f())                     # -> if uerr := f(); uerr {   <- won't compile
 ```
 
 So it cannot express `err == nil`, and `unless (_, err = f())` emits `!err`, which is not
@@ -98,6 +100,26 @@ if statErr == nil
 A parenthesized condition with `;` inside — `if (_, perr = url.Parse(href); perr == nil)` —
 is worse than a syntax error: it *parses*, and silently emits `if nil { ... }` with the
 assignment dropped, so you get `undefined: u` from the Go compiler instead. Split those too.
+
+**A name that is not `err*` fails at `go build`** with `non-boolean condition in if
+statement`, which names the generated Go and not the gob source. It bites exactly where the surrounding
+code forced you to invent a name — a second error in one scope, or any error inside a
+lambda (see the next section). Use the plain two-line form for those:
+
+```ruby
+uerr = unix.Unmount(path, unix.MNT_DETACH)
+if uerr != nil
+```
+
+Greppable, and clean on the current tree:
+
+```sh
+grep -rnE 'if \([A-Za-z][A-Za-z0-9_]* =' src --include='*.gob' | grep -v 'if (err ='
+grep -rnE 'if \(_, [A-Za-z][A-Za-z0-9_]* =' src --include='*.gob' | grep -vE 'if \(_, (err|ok)'
+```
+
+The first finds a single-value condition bound to anything but `err`; the second a
+comma-ok bound to anything but `err` or `ok`. Both are clean on the current tree.
 
 ### `if err` only expands for the literal name `err`
 
@@ -114,6 +136,43 @@ The same applies inside a compound condition, where even `err` is not expanded:
 ```ruby
 if err && !os.IsNotExist(err)        # mismatched types error and bool
 if err != nil && !os.IsNotExist(err) # correct
+```
+
+**`err` is never declared, only assigned.** gob emits `err = ...` for the name `err`
+where it emits `x := ...` for every other name. So a fresh error in a nested scope is
+either a compile error or, worse, silently the *outer* `err`:
+
+```ruby
+def Run(ctx) # (context.Context) -> error
+  err = os.MkdirAll(path, 0755)      # -> err := ...
+
+  go lambda { |event| # (directory.Event)
+    if (err = self.journal.Forget(event.Path))   # -> err = ...  assigns Run's err
+      ...
+    end
+  }.()
+end
+```
+
+That compiles and is a data race: the goroutine writes the enclosing function's `err`.
+With no outer `err` in scope it fails instead with `undefined: err`. Either way, give an
+error inside a lambda its own name (`forgetErr`, `recErr`, `statErr`) — which is why the
+tree is full of them — and then spell out `!= nil`, per the rule above.
+
+### A variadic spread is `*args`, never `args...`
+
+`args...` in a call argument is **silently replaced with `nil`**. It transpiles and
+compiles, so the only symptom is the callee receiving one nil argument:
+
+```ruby
+fmt.Println(*args)   # -> fmt.Println(args...)   correct
+fmt.Println(args...) # -> fmt.Println(nil)       wrong, and silent
+```
+
+Greppable, and clean on the current tree:
+
+```sh
+grep -rnE '[A-Za-z0-9_)\]]\.\.\.\s*\)' src --include='*.gob'
 ```
 
 ### `append` is a function, not a method
