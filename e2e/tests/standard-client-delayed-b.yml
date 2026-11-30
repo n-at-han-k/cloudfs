@@ -93,23 +93,22 @@
           changed_when: false
           tags: [setup]
 
-        - name: "Step 1: mount A starts empty and synced"
+        - name: "Step 1: gather both sides"
           ansible.builtin.include_tasks:
-            file: "{{ inventory_dir }}/roles/verify_tasks_main.yml"
+            file: "{{ inventory_dir }}/roles/facts_tasks_main.yml"
             apply:
               tags: [step-1]
-          timeout: 20
           tags: [step-1]
           vars:
             snapshot: step-1-mount-a-starts-empty-and-synced
-            mount: "{{ mount_a }}"
-            mnt: "{{ mnt_a }}"
-            verify:
-              client:
-                mounted: true
-              server:
-                files: []
-                absent: []
+
+        - name: "Step 1: mount A starts empty and synced"
+          ansible.builtin.assert:
+            that:
+              - client_state[mount_a].mounted
+            fail_msg: "client={{ client_state[mount_a].files }} {{ client_state[mount_a].content | to_json }},
+                       server={{ server_state.files }}"
+          tags: [step-1]
 
         - name: "Step 2: create file on mount A"
           ansible.builtin.include_tasks:
@@ -126,34 +125,40 @@
                 files:
                   from-a.txt: "hello-from-a\n"
 
-        - name: "Step 2 verify: mount A and the server agree before B exists"
+        - name: "Step 2 verify: gather both sides"
           ansible.builtin.include_tasks:
-            file: "{{ inventory_dir }}/roles/verify_tasks_main.yml"
+            file: "{{ inventory_dir }}/roles/facts_tasks_main.yml"
             apply:
               tags: [step-2]
-          timeout: 20
           tags: [step-2]
           vars:
             snapshot: step-2-verify-mount-a-and-server-agree-before-b-exists
-            mount: "{{ mount_a }}"
-            mnt: "{{ mnt_a }}"
-            verify:
-              client:
-                files: [from-a.txt]
-                content:
-                  from-a.txt: "hello-from-a\n"
-                database:
-                  files:
-                    - path: from-a.txt
-                      where:
-                        remote_etag: non_empty
-                        last_synced_etag: non_empty
-                        dirty: zero
-                        sync_error: empty
-              server:
-                files: [from-a.txt]
-                content:
-                  from-a.txt: "hello-from-a\n"
+
+        - name: "Step 2 verify: mount A and the server agree before B exists"
+          ansible.builtin.assert:
+            that:
+              - "'from-a.txt' in client_state[mount_a].tree"
+              - (client_state[mount_a].content['from-a.txt'] | default(none)) == "hello-from-a\n"
+              - "'from-a.txt' in server_state.files"
+              - "'from-a.txt' in server_state.files"
+              - server_state.sizes['from-a.txt'] == 13
+            fail_msg: "client={{ client_state[mount_a].files }} {{ client_state[mount_a].content | to_json }},
+                       server={{ server_state.files }}"
+          tags: [step-2]
+
+        - name: "Step 2 verify: journal row for from-a.txt"
+          ansible.builtin.assert:
+            that:
+              - row.remote_etag | default('') | length > 0
+              - row.last_synced_etag | default('') | length > 0
+              - row.dirty | int == 0
+              - row.sync_error | default('') | length == 0
+            fail_msg: "journal row={{ row | to_json }}"
+          vars:
+            row: "{{ client_state[mount_a].journal
+                     | selectattr('path', 'equalto', 'from-a.txt')
+                     | first | default({}) }}"
+          tags: [step-2]
 
         # Only now does the second client exist. Everything it is about to
         # learn, it has to learn from the server.
@@ -196,50 +201,56 @@
           timeout: 20
           tags: [step-3]
 
-        - name: "Step 3 verify: mount B discovers the existing file"
+        - name: "Step 3 verify: gather both sides"
           ansible.builtin.include_tasks:
-            file: "{{ inventory_dir }}/roles/verify_tasks_main.yml"
+            file: "{{ inventory_dir }}/roles/facts_tasks_main.yml"
             apply:
               tags: [step-3]
-          timeout: 20
           tags: [step-3]
           vars:
             snapshot: step-3-verify-mount-b-discovers-the-existing-file
-            mount: "{{ mount_b }}"
-            mnt: "{{ mnt_b }}"
-            verify:
-              client:
-                mounted: true
-                files: [from-a.txt]
-                content:
-                  from-a.txt: "hello-from-a\n"
-                database:
-                  files:
-                    - path: from-a.txt
-                      where:
-                        remote_etag: non_empty
-              server:
-                files: [from-a.txt]
 
-        - name: "Step 3 verify: mount A still has the file"
+        - name: "Step 3 verify: mount B discovers the existing file"
+          ansible.builtin.assert:
+            that:
+              - client_state[mount_b].mounted
+              - "'from-a.txt' in client_state[mount_b].tree"
+              - (client_state[mount_b].content['from-a.txt'] | default(none)) == "hello-from-a\n"
+              - "'from-a.txt' in server_state.files"
+            fail_msg: "client={{ client_state[mount_b].files }} {{ client_state[mount_b].content | to_json }},
+                       server={{ server_state.files }}"
+          tags: [step-3]
+
+        - name: "Step 3 verify: journal row for from-a.txt"
+          ansible.builtin.assert:
+            that:
+              - row.remote_etag | default('') | length > 0
+            fail_msg: "journal row={{ row | to_json }}"
+          vars:
+            row: "{{ client_state[mount_b].journal
+                     | selectattr('path', 'equalto', 'from-a.txt')
+                     | first | default({}) }}"
+          tags: [step-3]
+
+        - name: "Step 3 verify: gather both sides"
           ansible.builtin.include_tasks:
-            file: "{{ inventory_dir }}/roles/verify_tasks_main.yml"
+            file: "{{ inventory_dir }}/roles/facts_tasks_main.yml"
             apply:
               tags: [step-3]
-          timeout: 20
           tags: [step-3]
           vars:
             snapshot: step-3-verify-mount-a-still-has-the-file
-            mount: "{{ mount_a }}"
-            mnt: "{{ mnt_a }}"
-            verify:
-              client:
-                mounted: true
-                files: [from-a.txt]
-                content:
-                  from-a.txt: "hello-from-a\n"
-              server:
-                files: [from-a.txt]
+
+        - name: "Step 3 verify: mount A still has the file"
+          ansible.builtin.assert:
+            that:
+              - client_state[mount_a].mounted
+              - "'from-a.txt' in client_state[mount_a].tree"
+              - (client_state[mount_a].content['from-a.txt'] | default(none)) == "hello-from-a\n"
+              - "'from-a.txt' in server_state.files"
+            fail_msg: "client={{ client_state[mount_a].files }} {{ client_state[mount_a].content | to_json }},
+                       server={{ server_state.files }}"
+          tags: [step-3]
 
         - name: "Step 4: modify file on server"
           ansible.builtin.include_tasks:
@@ -256,40 +267,41 @@
                 files:
                   from-a.txt: "hello-from-server-v2\n"
 
-        - name: "Step 4 verify: mount A receives the server change"
+        - name: "Step 4 verify: gather both sides"
           ansible.builtin.include_tasks:
-            file: "{{ inventory_dir }}/roles/verify_tasks_main.yml"
+            file: "{{ inventory_dir }}/roles/facts_tasks_main.yml"
             apply:
               tags: [step-4]
-          timeout: 20
           tags: [step-4]
           vars:
             snapshot: step-4-verify-mount-a-receives-the-server-change
-            mount: "{{ mount_a }}"
-            mnt: "{{ mnt_a }}"
-            verify:
-              client:
-                content:
-                  from-a.txt: "hello-from-server-v2\n"
-              server:
-                content:
-                  from-a.txt: "hello-from-server-v2\n"
 
-        - name: "Step 4 verify: mount B receives the server change"
+        - name: "Step 4 verify: mount A receives the server change"
+          ansible.builtin.assert:
+            that:
+              - (client_state[mount_a].content['from-a.txt'] | default(none)) == "hello-from-server-v2\n"
+              - "'from-a.txt' in server_state.files"
+              - server_state.sizes['from-a.txt'] == 21
+            fail_msg: "client={{ client_state[mount_a].files }} {{ client_state[mount_a].content | to_json }},
+                       server={{ server_state.files }}"
+          tags: [step-4]
+
+        - name: "Step 4 verify: gather both sides"
           ansible.builtin.include_tasks:
-            file: "{{ inventory_dir }}/roles/verify_tasks_main.yml"
+            file: "{{ inventory_dir }}/roles/facts_tasks_main.yml"
             apply:
               tags: [step-4]
-          timeout: 20
           tags: [step-4]
           vars:
             snapshot: step-4-verify-mount-b-receives-the-server-change
-            mount: "{{ mount_b }}"
-            mnt: "{{ mnt_b }}"
-            verify:
-              client:
-                content:
-                  from-a.txt: "hello-from-server-v2\n"
+
+        - name: "Step 4 verify: mount B receives the server change"
+          ansible.builtin.assert:
+            that:
+              - (client_state[mount_b].content['from-a.txt'] | default(none)) == "hello-from-server-v2\n"
+            fail_msg: "client={{ client_state[mount_b].files }} {{ client_state[mount_b].content | to_json }},
+                       server={{ server_state.files }}"
+          tags: [step-4]
 
         - name: "Step 5: create file on mount B"
           ansible.builtin.include_tasks:
@@ -306,26 +318,28 @@
                 files:
                   from-b.txt: "hello-from-b\n"
 
-        - name: "Step 5 verify: server and mount A receive B's file"
+        - name: "Step 5 verify: gather both sides"
           ansible.builtin.include_tasks:
-            file: "{{ inventory_dir }}/roles/verify_tasks_main.yml"
+            file: "{{ inventory_dir }}/roles/facts_tasks_main.yml"
             apply:
               tags: [step-5]
-          timeout: 20
           tags: [step-5]
           vars:
             snapshot: step-5-verify-server-and-mount-a-receive-b-file
-            mount: "{{ mount_a }}"
-            mnt: "{{ mnt_a }}"
-            verify:
-              client:
-                files: [from-a.txt, from-b.txt]
-                content:
-                  from-b.txt: "hello-from-b\n"
-              server:
-                files: [from-a.txt, from-b.txt]
-                content:
-                  from-b.txt: "hello-from-b\n"
+
+        - name: "Step 5 verify: server and mount A receive B's file"
+          ansible.builtin.assert:
+            that:
+              - "'from-a.txt' in client_state[mount_a].tree"
+              - "'from-b.txt' in client_state[mount_a].tree"
+              - (client_state[mount_a].content['from-b.txt'] | default(none)) == "hello-from-b\n"
+              - "'from-a.txt' in server_state.files"
+              - "'from-b.txt' in server_state.files"
+              - "'from-b.txt' in server_state.files"
+              - server_state.sizes['from-b.txt'] == 13
+            fail_msg: "client={{ client_state[mount_a].files }} {{ client_state[mount_a].content | to_json }},
+                       server={{ server_state.files }}"
+          tags: [step-5]
 
         - name: "Step 6: delete B's file on mount A"
           ansible.builtin.file:
@@ -334,24 +348,25 @@
           timeout: 20
           tags: [step-6]
 
-        - name: "Step 6 verify: the deletion reaches the server and mount B"
+        - name: "Step 6 verify: gather both sides"
           ansible.builtin.include_tasks:
-            file: "{{ inventory_dir }}/roles/verify_tasks_main.yml"
+            file: "{{ inventory_dir }}/roles/facts_tasks_main.yml"
             apply:
               tags: [step-6]
-          timeout: 20
           tags: [step-6]
           vars:
             snapshot: step-6-verify-deletion-reaches-server-and-mount-b
-            mount: "{{ mount_b }}"
-            mnt: "{{ mnt_b }}"
-            verify:
-              client:
-                files: [from-a.txt]
-                absent: [from-b.txt]
-              server:
-                files: [from-a.txt]
-                absent: [from-b.txt]
+
+        - name: "Step 6 verify: the deletion reaches the server and mount B"
+          ansible.builtin.assert:
+            that:
+              - "'from-a.txt' in client_state[mount_b].tree"
+              - "'from-b.txt' not in client_state[mount_b].tree"
+              - "'from-a.txt' in server_state.files"
+              - "'from-b.txt' not in server_state.files"
+            fail_msg: "client={{ client_state[mount_b].files }} {{ client_state[mount_b].content | to_json }},
+                       server={{ server_state.files }}"
+          tags: [step-6]
 
         - name: "Step 7: modify the same file on mount A and the server"
           ansible.builtin.include_tasks:
@@ -371,41 +386,43 @@
                 files:
                   from-a.txt: "edited-on-server\n"
 
-        - name: "Step 7 verify: mount A records a conflict or converges"
+        - name: "Step 7 verify: gather both sides"
           ansible.builtin.include_tasks:
-            file: "{{ inventory_dir }}/roles/verify_tasks_main.yml"
+            file: "{{ inventory_dir }}/roles/facts_tasks_main.yml"
             apply:
               tags: [step-7]
-          timeout: 20
           tags: [step-7]
           vars:
             snapshot: step-7-verify-mount-a-records-conflict-or-converges
-            mount: "{{ mount_a }}"
-            mnt: "{{ mnt_a }}"
-            verify:
-              client:
-                mounted: true
-                files: [from-a.txt]
-              server:
-                files: [from-a.txt]
 
-        - name: "Step 7 verify: mount B remains mounted and has the file"
+        - name: "Step 7 verify: mount A records a conflict or converges"
+          ansible.builtin.assert:
+            that:
+              - client_state[mount_a].mounted
+              - "'from-a.txt' in client_state[mount_a].tree"
+              - "'from-a.txt' in server_state.files"
+            fail_msg: "client={{ client_state[mount_a].files }} {{ client_state[mount_a].content | to_json }},
+                       server={{ server_state.files }}"
+          tags: [step-7]
+
+        - name: "Step 7 verify: gather both sides"
           ansible.builtin.include_tasks:
-            file: "{{ inventory_dir }}/roles/verify_tasks_main.yml"
+            file: "{{ inventory_dir }}/roles/facts_tasks_main.yml"
             apply:
               tags: [step-7]
-          timeout: 20
           tags: [step-7]
           vars:
             snapshot: step-7-verify-mount-b-remains-mounted-and-has-file
-            mount: "{{ mount_b }}"
-            mnt: "{{ mnt_b }}"
-            verify:
-              client:
-                mounted: true
-                files: [from-a.txt]
-              server:
-                files: [from-a.txt]
+
+        - name: "Step 7 verify: mount B remains mounted and has the file"
+          ansible.builtin.assert:
+            that:
+              - client_state[mount_b].mounted
+              - "'from-a.txt' in client_state[mount_b].tree"
+              - "'from-a.txt' in server_state.files"
+            fail_msg: "client={{ client_state[mount_b].files }} {{ client_state[mount_b].content | to_json }},
+                       server={{ server_state.files }}"
+          tags: [step-7]
 
       # Not tagged `always`: selecting a stage's tag has to be able to stop the
       # play with both sides still up, and an `always`-tagged teardown would
