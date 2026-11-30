@@ -130,11 +130,13 @@ module Vfs
     var :st, syscall.Stat_t
     if (err = syscall.Stat(mountpoint, @st))
       if err == syscall.ENOTCONN
-        if (uerr = unix.Unmount(mountpoint, unix.MNT_DETACH))
+        uerr = unix.Unmount(mountpoint, unix.MNT_DETACH)
+        if uerr != nil
           log.Debug().Err(uerr).Str("mountpoint", mountpoint).Msg("mount: unmount stale mountpoint")
         end
 
-        if (ferr = exec.Command("fusermount3", "-uz", mountpoint).Run())
+        ferr = exec.Command("fusermount3", "-uz", mountpoint).Run()
+        if ferr != nil
           log.Debug().Err(ferr).Str("mountpoint", mountpoint).Msg("mount: fusermount3 stale mountpoint")
         end
         err = syscall.Stat(mountpoint, @st)

@@ -40,11 +40,13 @@ module Main
       if err
         _, serr = os.Stat(path)
         if serr != nil && errors.Is(serr, syscall.ENOTCONN)
-          if (uerr = unix.Unmount(path, unix.MNT_DETACH))
+          uerr = unix.Unmount(path, unix.MNT_DETACH)
+          if uerr != nil
             log.Debug().Err(uerr).Str("path", path).Msg("unmount stale mountpoint")
           end
 
-          if (ferr = exec.Command("fusermount3", "-uz", path).Run())
+          ferr = exec.Command("fusermount3", "-uz", path).Run()
+          if ferr != nil
             log.Debug().Err(ferr).Str("path", path).Msg("fusermount3 stale mountpoint")
           end
 

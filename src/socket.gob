@@ -165,7 +165,8 @@ module Main
       if strings.HasPrefix(line, "{")
         var :req, Hash[string, any]
         if (err = json.Unmarshal(Array[byte].(line), @req))
-          if (wjErr = self.writeJSON(c, Hash[string, any].new("ok" => false, "error" => err.Error())))
+          wjErr = self.writeJSON(c, Hash[string, any].new("ok" => false, "error" => err.Error()))
+          if wjErr != nil
             log.Warn().Err(wjErr).Msg("socket api: write error reply")
           end
 
@@ -175,7 +176,8 @@ module Main
         id, hasID = req["id"]
         cmd, cmdOK = req["cmd"].(string)
         unless cmdOK
-          if (wjErr = self.writeJSON(c, Hash[string, any].new("ok" => false, "error" => "request has no cmd")))
+          wjErr = self.writeJSON(c, Hash[string, any].new("ok" => false, "error" => "request has no cmd"))
+          if wjErr != nil
             log.Warn().Err(wjErr).Msg("socket api: write error reply")
           end
 
@@ -200,7 +202,8 @@ module Main
             res["data"] = data
           end
 
-          if (wjErr = self.writeJSON(c, res))
+          wjErr = self.writeJSON(c, res)
+          if wjErr != nil
             log.Warn().Err(wjErr).Str("cmd", cmd).Msg("socket api: write reply")
           end
         }
@@ -268,7 +271,8 @@ module Main
     )
 
     # A socket left behind by a previous run has to go before we can bind.
-    if (rmErr = os.Remove(path))
+    rmErr = os.Remove(path)
+    if rmErr != nil
       unless os.IsNotExist(rmErr)
         log.Debug().Err(rmErr).Str("socket", path).Msg("socket api: remove stale socket")
       end
