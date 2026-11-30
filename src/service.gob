@@ -140,7 +140,7 @@ module Main
 
       syncer.Request(SyncRequest.new(Cause: directory.Event.new(Kind: directory.Rescan)))
 
-      go directory.RunWatcher(ctx, self.Mountpoint, nil, lambda { |event| # (directory.Event)
+      go directory.RunWatcher(ctx, self.Mountpoint, directory.IgnoreDownloadTemp, lambda { |event| # (directory.Event)
         syncer.Request(SyncRequest.new(Cause: event))
 
         log.Info().Str("kind", event.Kind.String()).Str("path", event.Path).Msg("change")
@@ -168,14 +168,18 @@ module Main
             return
           end
 
+          # Whether the local side changed is decided by comparing the
+          # recorded mtime/size baseline against the disk, in
+          # journal.File#LocalDirty — never by an event, which is where
+          # libsync draws the line too. Setting Dirty here recorded the
+          # syncer's own rename as a local edit, and the one case the column
+          # is consulted (the file is gone, so there is nothing to compare)
+          # is exactly the window a rename opens.
+          #
+          # A user deletion still propagates: MakeLocalUnseen above makes the
+          # next scan look at the path, it finds nothing locally, and the
+          # remote-unchanged arm raises OpDeleteRemote.
           if ok && e.HasRemote()
-            dirtyErr = e.Update(lambda { |row| # (*journal.File)
-              row.Dirty = true
-            })
-            if dirtyErr != nil
-              log.Warn().Err(dirtyErr).Str("path", event.Path).Msg("change: mark dirty")
-            end
-
             return
           end
 

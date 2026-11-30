@@ -246,7 +246,7 @@ module Remote
       end
 
       if !resumed
-        f, createErr = os.CreateTemp(filepath.Dir(job.Path), ".openvfs-download-*")
+        f, createErr = os.CreateTemp(filepath.Dir(job.Path), directory.Path(job.Path).DownloadTempPattern())
         if createErr != nil
           return fmt.Errorf("download %s: create temp file: %w", job.Rel, createErr)
         end

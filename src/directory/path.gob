@@ -15,6 +15,14 @@ module Directory
   CONFLICT_MARKER_OLD = "_conflict-"
   CONFLICT_MARKER_NEW = "(conflicted copy"
 
+  # DOWNLOAD_TEMP_MARKER separates a download's partial file from the random
+  # suffix that makes it unique: `.name.~<random>`.
+  DOWNLOAD_TEMP_MARKER = ".~"
+
+  # os.CreateTemp replaces the `*` in a pattern with a random number of up to
+  # this many digits.
+  DOWNLOAD_TEMP_SUFFIX_LENGTH = 10
+
   CONFLICT_TIME_LAYOUT = "2006-01-02 150405"
 
   var Path = Class.new(string) do
@@ -130,6 +138,40 @@ module Directory
 
       return rel[0...dot] + marker + rel[dot...]
     end
+
+    # DownloadTempPattern builds the os.CreateTemp pattern for the partial
+    # file a download writes beside its destination, so that finishing the
+    # download is a rename on the same filesystem rather than a copy.
+    #
+    # The shape is libsync's — `.name.~<random>` — so the destination stays
+    # legible in a listing and IsDownloadTemp recognises it. The base name is
+    # truncated to leave room for the leading dot, the marker and the suffix
+    # os.CreateTemp appends; that is the recheck MaxBasenameLength's comment
+    # asks for.
+    protected def DownloadTempPattern # () -> string
+      base = self.Base()
+      room = MaxBasenameLength - len(downloadTempMarker) - downloadTempSuffixLength - 1
+      if len(base) > room
+        base = base[...room]
+      end
+
+      return "." + base + downloadTempMarker + "*"
+    end
+
+    # IsDownloadTemp reports whether the path is one of those partial files,
+    # which is the syncer seeing its own write rather than a local change.
+    protected def IsDownloadTemp # () -> bool
+      base = self.Base()
+      return strings.HasPrefix(base, ".") && strings.Contains(base, downloadTempMarker)
+    end
+  end
+
+  # IgnoreDownloadTemp is RunWatcher's `ignored` predicate for a tree the
+  # syncer writes into. An event for a download's partial file is the syncer
+  # seeing its own work: acting on one requests another sync, which starts
+  # another download of the same path, which writes another partial file.
+  def IgnoreDownloadTemp(p, isDir, hidden) # (string, bool, bool) -> bool
+    return Path(p).IsDownloadTemp()
   end
 
   # ItemTypeOfMode classifies a path by its file mode alone. A regular file
