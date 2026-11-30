@@ -73,14 +73,6 @@ namespace :test do
     sh "tmuxinator", "start", "-p", config
   end
 
-  desc "Run one end-to-end test by name"
-  task :e2e, [:name] => ["e2e:spec"] do |_t, args|
-    abort("usage: rake test:e2e[<test>] -- see rake test:e2e:list") unless args[:name]
-    cd "e2e" do
-      sh "ansible-playbook", "tests/#{args[:name]}.yml"
-    end
-  end
-
   namespace :e2e do
     desc "Regenerate e2e/roles/state_vars_cli.yml from the CLI's own command tree"
     task spec: [:build] do
@@ -118,11 +110,6 @@ namespace :test do
         # DO NOT EDIT. Regenerate it when the CLI changes.
       HEADER
       puts "Wrote #{path} (#{commands.size} commands)"
-    end
-
-    desc "List end-to-end tests"
-    task :list do
-      puts Dir["e2e/tests/*.yml"].map { |f| File.basename(f, ".yml") }.sort
     end
 
     # One task per test, so no shell quoting of brackets is needed.
