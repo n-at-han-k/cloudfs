@@ -147,7 +147,7 @@
         - name: "Step 2: the file reached the server, and the journal says so"
           ansible.builtin.assert:
             that:
-              - client_state[mount_a].content['from-a.txt'] == "hello-from-a\n"
+              - (client_state[mount_a].content['from-a.txt'] | default(none)) == "hello-from-a\n"
               - "'from-a.txt' in server_state.files"
               - server_state.sizes['from-a.txt'] == ("hello-from-a\n" | length)
               - row.remote_etag | default('') | length > 0
@@ -184,7 +184,7 @@
           ansible.builtin.assert:
             that:
               - client_state[mount_a].mounted
-              - client_state[mount_a].content['from-a.txt'] == "hello-from-a\n"
+              - (client_state[mount_a].content['from-a.txt'] | default(none)) == "hello-from-a\n"
               - "'from-a.txt' in server_state.files"
               - server_state.sizes['from-a.txt'] == ("hello-from-a\n" | length)
               - "'from-a.txt' in client_state[mount_a].journal | map(attribute='path')"
@@ -225,7 +225,7 @@
         - name: "Step 4: mount A received the server change"
           ansible.builtin.assert:
             that:
-              - client_state[mount_a].content['from-a.txt'] == "hello-from-server-v2\n"
+              - (client_state[mount_a].content['from-a.txt'] | default(none)) == "hello-from-server-v2\n"
               - "'from-a.txt' in server_state.files"
               - server_state.sizes['from-a.txt'] == ("hello-from-server-v2\n" | length)
             fail_msg: "client={{ client_state[mount_a].content | to_json }},
@@ -266,7 +266,7 @@
             that:
               - client_state[mount_a].files | sort == ['from-a.txt', 'second.txt']
               - server_state.files | sort == ['from-a.txt', 'second.txt']
-              - client_state[mount_a].content['second.txt'] == "hello-second\n"
+              - (client_state[mount_a].content['second.txt'] | default(none)) == "hello-second\n"
               - "'second.txt' in server_state.files"
               - server_state.sizes['second.txt'] == ("hello-second\n" | length)
             fail_msg: "client={{ client_state[mount_a].files }},

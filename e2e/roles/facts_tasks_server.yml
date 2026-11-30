@@ -103,23 +103,22 @@
       # The same `find` output, as the paths a client sees: everything under a
       # space root at storage/users/users/<space>/, minus the driver's own
       # .oc-* bookkeeping.
-      files: "{{ server_tree.stdout_lines | default([], true)
-                 | select('search', '^f .*/storage/users/users/[^/]+/')
-                 | map('regex_replace', '^.*/storage/users/users/[^/]+/', '')
-                 | reject('search', '^\\.oc-') | sort }}"
+      files: "{{ nodes | map('regex_replace', '^.*/storage/users/users/[^/]+/', '') | sort }}"
       dirs: "{{ server_tree.stdout_lines | default([], true)
                 | select('search', '^d .*/storage/users/users/[^/]+/')
-                | map('regex_replace', '^.*/storage/users/users/[^/]+/', '')
-                | reject('search', '^\\.oc-') | sort }}"
-      sizes: "{{ dict(server_tree.stdout_lines | default([], true)
-                      | select('search', '^f .*/storage/users/users/[^/]+/')
-                      | map('regex_replace', '^.*/storage/users/users/[^/]+/', '')
-                      | zip(server_tree.stdout_lines | default([], true)
-                            | select('search', '^f .*/storage/users/users/[^/]+/')
-                            | map('regex_replace', '^\\S+ +(\\d+) .*$', '\\1')
+                | reject('search', '/storage/users/users/[^/]+/\\.oc-')
+                | map('regex_replace', '^.*/storage/users/users/[^/]+/', '') | sort }}"
+      sizes: "{{ dict(nodes | map('regex_replace', '^.*/storage/users/users/[^/]+/', '')
+                      | zip(nodes | map('regex_replace', '^\\S+ +(\\d+) .*$', '\\1')
                             | map('int'))) }}"
       xattrs: "{{ server_xattrs.stdout_lines | default([], true) }}"
       indexes: "{{ server_indexes.stdout | default('{}', true) | from_json }}"
       log: "{{ server_log.stdout_lines | default([], true) }}"
       errors: "{{ server_log.stdout_lines | default([], true)
                   | select('search', '(?i)\\b(error|fatal|panic)\\b') | list }}"
+  vars:
+    # The `find` lines for the files a client sees: under a space root, and not
+    # the driver's own .oc-* bookkeeping.
+    nodes: "{{ server_tree.stdout_lines | default([], true)
+               | select('search', '^f .*/storage/users/users/[^/]+/')
+               | reject('search', '/storage/users/users/[^/]+/\\.oc-') | list }}"

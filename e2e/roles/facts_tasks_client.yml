@@ -10,7 +10,7 @@
 # Every step is best-effort, because this runs *because* something is wrong as
 # often as it runs when everything is right, and a catalog that aborts half way
 # tells you nothing. A stage asserts against these facts and probes nothing
-# itself; see verify_tasks_assert.yml.
+# itself.
 - name: Find registered mount configs
   ansible.builtin.find:
     paths: "{{ config_home }}/mounts"
@@ -108,6 +108,9 @@
   failed_when: false
   register: downloads
 
+# Read-only, so gathering can never take a write lock or checkpoint the WAL
+# out from under the daemon: a harness that perturbs what it measures is worse
+# than no harness.
 - name: Read each mount's database tables
   ansible.builtin.shell:
     cmd: |
@@ -118,11 +121,11 @@
       fi
       printf '{'
       first=1
-      for t in $(sqlite3 "$db" "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name"); do
+      for t in $(sqlite3 -readonly "$db" "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name"); do
         if [ "$first" -eq 0 ]; then printf ','; fi
         first=0
         printf '"%s":' "$t"
-        out=$(sqlite3 -json "$db" "SELECT * FROM \"$t\"")
+        out=$(sqlite3 -readonly -json "$db" "SELECT * FROM \"$t\"")
         printf '%s' "${out:-[]}"
       done
       printf '}'
@@ -173,15 +176,24 @@
   failed_when: false
   register: mount_reads
 
+# A file the mountpoint lists but will not open is the interesting case — a
+# wedged mount, or a file the daemon is mid-way through replacing — so an
+# unreadable path is recorded as such rather than being left out, which would
+# otherwise look exactly like a path that was never there.
 - name: Collect what each mountpoint holds
   ansible.builtin.set_fact:
     mount_content: "{{ mount_content | default({}) | combine({item.name:
-      dict(reads | map(attribute='item.1.path') | map('relpath', item.mountpoint)
-           | zip(reads | map(attribute='content') | map('b64decode'))) }) }}"
+      dict(read | map(attribute='item.1.path') | map('relpath', item.mountpoint)
+           | zip(read | map(attribute='content') | map('b64decode'))) }) }}"
+    mount_unreadable: "{{ mount_unreadable | default({}) | combine({item.name:
+      dict(unread | map(attribute='item.1.path') | map('relpath', item.mountpoint)
+           | zip(unread | map(attribute='msg') | map('default', 'unreadable', true))) }) }}"
   vars:
-    reads: "{{ mount_reads.results | default([])
-               | selectattr('content', 'defined')
-               | selectattr('item.0.item.name', 'equalto', item.name) | list }}"
+    mine: "{{ mount_reads.results | default([])
+              | rejectattr('skipped', 'defined')
+              | selectattr('item.0.item.name', 'equalto', item.name) | list }}"
+    read: "{{ mine | selectattr('content', 'defined') | list }}"
+    unread: "{{ mine | rejectattr('content', 'defined') | list }}"
   loop: "{{ cfgs }}"
   loop_control: { label: "{{ item.name }}" }
 
@@ -224,6 +236,7 @@
       'dirs': item.9.files | default([], true) | selectattr('isdir')
               | map(attribute='path') | map('relpath', item.0.mountpoint) | sort,
       'content': mount_content[item.0.name] | default({}),
+      'unreadable': mount_unreadable[item.0.name] | default({}),
       'log': item.8.stdout_lines | default([], true),
       'warnings': item.8.stdout_lines | default([], true)
                   | select('search', '(?i)\\b(WRN|ERR|FTL|warn|error)\\b') | list }}) }}"
