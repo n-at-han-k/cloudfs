@@ -345,6 +345,35 @@ module Journal
       return nil
     end
 
+    # Ignore records the path as ignored. It sets SyncError when a reason is
+    # given and marks every ancestor as having ignored remote children, so
+    # reconcile does not read them as remote deletions.
+    def Ignore(reason) # (string) -> error
+      if reason != ""
+        _, err = self.files.Exec("INSERT INTO files(path, sync_error) VALUES(?, ?) ON CONFLICT(path) DO UPDATE SET sync_error = excluded.sync_error", self.Path, reason)
+        if err
+          return fmt.Errorf("journal: ignore %s: %w", self.Path, err)
+        end
+      end
+
+      p = self.Path
+      loop do
+        i = strings.LastIndex(p, "/")
+        if i < 0
+          break
+        end
+
+        p = p[0...i]
+        _, err = self.files.Exec("INSERT INTO files(path, ignored_children_remote) VALUES(?, 1) ON CONFLICT(path) DO UPDATE SET ignored_children_remote = 1", p)
+        if err
+          return fmt.Errorf("journal: ignore ancestor %s: %w", p, err)
+        end
+      end
+
+      log.Debug().Str("path", self.Path).Str("reason", reason).Msg("sync: ignored")
+      return nil
+    end
+
     # Children returns every record below the path.
     protected def Children # () -> ([]File, error)
       if self.Path == ""

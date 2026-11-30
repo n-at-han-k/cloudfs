@@ -5,9 +5,7 @@ require "database/sql"
 require "fmt"
 require "os"
 require "path/filepath"
-require "strings"
 
-require "github.com/rs/zerolog/log"
 require "modernc.org/sqlite", _
 
 module Journal
@@ -104,45 +102,7 @@ module Journal
       return self.forgetSidecars(path)
     end
 
-    # Ignore records rel as ignored and marks its ancestors as having ignored
-    # remote children, so reconcile does not read them as remote deletions.
-    def Ignore(rel, reason) # (string, string) -> error
-      if reason != ""
-        f, _, err = self.Files.FindByPath(rel)
-        if err
-          return err
-        end
 
-        if (err = f.Update(lambda { |row| # (*File)
-          row.SyncError = reason
-        }))
-          return err
-        end
-      end
-
-      p = rel
-      loop do
-        i = strings.LastIndex(p, "/")
-        if i < 0
-          break
-        end
-
-        p = p[0...i]
-        parent, _, err = self.Files.FindByPath(p)
-        if err
-          return err
-        end
-
-        if (err = parent.Update(lambda { |row| # (*File)
-          row.IgnoredChildrenRemote = 1
-        }))
-          return err
-        end
-      end
-
-      log.Debug().Str("path", rel).Str("reason", reason).Msg("sync: ignored")
-      return nil
-    end
 
     # forgetSidecars drops the per-path rows that hang off a file record.
     def forgetSidecars(path) # (string) -> error
