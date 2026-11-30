@@ -101,7 +101,7 @@ module Directory
         end
 
         if d.IsDir()
-          f, _, _ = self.journal.Files.FindPath(string(rel))
+          f, _, _ = self.journal.Files.FindByPath(string(rel))
           unless f.AnyTouchedAt()
             if onEntry != nil
               _ = onEntry(rel, d, nil)

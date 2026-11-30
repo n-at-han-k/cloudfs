@@ -175,13 +175,10 @@ module Remote
       err = self.download(ctx, job)
       if err
         if self.journal != nil
-          di, ok, diErr = self.journal.DownloadInfo.Get(job.Rel)
+          di, _, diErr = self.journal.DownloadInfo.FindByPath(job.Rel)
           if diErr == nil
-            if !ok
-              di = journal.DownloadInfo.new(Path: job.Rel)
-            end
             di.ErrorCount = di.ErrorCount + 1
-            _ = self.journal.DownloadInfo.Set(di)
+            _ = di.Save()
           end
         end
         log.Warn().Err(err).Str("path", job.Path).Int("id", job.ID).Msg("download")
@@ -199,11 +196,11 @@ module Remote
       resumed = false
       errCount = 0
       if self.journal != nil
-        di, ok, diErr = self.journal.DownloadInfo.Get(job.Rel)
+        di, ok, diErr = self.journal.DownloadInfo.FindByPath(job.Rel)
         if diErr == nil && ok && di.TmpFile != ""
           if di.ETag != "" && job.FileID != "" && di.ETag != job.FileID
             _ = os.Remove(di.TmpFile)
-            _ = self.journal.DownloadInfo.Delete(job.Rel)
+            _ = di.Delete()
           else
             stTmp, stErr = os.Stat(di.TmpFile)
             if stErr == nil && !stTmp.IsDir()
@@ -232,7 +229,11 @@ module Remote
       end
 
       if self.journal != nil
-        _ = self.journal.DownloadInfo.Set(journal.DownloadInfo.new(Path: job.Rel, TmpFile: job.TmpName, ETag: job.FileID, ErrorCount: errCount))
+        di, _, _ = self.journal.DownloadInfo.FindByPath(job.Rel)
+        di.TmpFile = job.TmpName
+        di.ETag = job.FileID
+        di.ErrorCount = errCount
+        _ = di.Save()
       end
 
       err = self.copyWithControl(ctx, job, tmp)
@@ -291,11 +292,12 @@ module Remote
       if self.journal != nil
         st, statErr = os.Stat(job.Path)
         if statErr == nil
-          f, _, _ = self.journal.Files.FindPath(job.Rel)
+          f, _, _ = self.journal.Files.FindByPath(job.Rel)
           _ = f.Record(directory.InodeOf(st), st.ModTime().Unix(), st.Size(), journal.ItemTypeFile)
           _ = f.SetState(vfs.StateDownloaded, vfs.PinInherited)
         end
-        _ = self.journal.DownloadInfo.Delete(job.Rel)
+        di, _, _ = self.journal.DownloadInfo.FindByPath(job.Rel)
+        _ = di.Delete()
       end
 
       return nil

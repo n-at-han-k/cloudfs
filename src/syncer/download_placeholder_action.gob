@@ -14,7 +14,7 @@ module Syncer
 
       st, err = p.Stat()
       if err == nil
-        f, _, _ = j.Files.FindPath(self.Path)
+        f, _, _ = j.Files.FindByPath(self.Path)
         _ = f.Record(directory.InodeOf(st), st.ModTime().Unix(), st.Size(), journal.ItemTypeVirtualFile)
       end
 

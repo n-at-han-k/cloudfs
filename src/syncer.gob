@@ -53,7 +53,7 @@ module Main
           end
 
           unless self.lastSyncOK
-            root, _, _ = self.journal.Files.FindPath("")
+            root, _, _ = self.journal.Files.FindByPath("")
             _ = root.MakeLocalUnseen()
           end
 
@@ -102,7 +102,7 @@ module Main
 
       err = self.scanner.Scan(ctx, lambda { |rel, d, info| # (directory.Path, fs.DirEntry, os.FileInfo) -> bool
         if info == nil
-          skipped, _, _ = self.journal.Files.FindPath(string(rel))
+          skipped, _, _ = self.journal.Files.FindByPath(string(rel))
           _ = skipped.MarkSubtreeSeenLocal()
           return false
         end
@@ -158,7 +158,7 @@ module Main
           return true
         when journal.ItemTypeDirectory
           inode = directory.InodeOf(info)
-          f, _, _ = self.journal.Files.FindPath(string(rel))
+          f, _, _ = self.journal.Files.FindByPath(string(rel))
           recErr = f.RecordDir(inode, info.ModTime().Unix())
           if recErr != nil
             log.Warn().Err(recErr).Str("path", string(rel)).Msg("sync: discover local record dir")
@@ -167,7 +167,7 @@ module Main
           return true
         else
           inode = directory.InodeOf(info)
-          f, _, _ = self.journal.Files.FindPath(string(rel))
+          f, _, _ = self.journal.Files.FindByPath(string(rel))
           recErr = f.Record(inode, info.ModTime().Unix(), info.Size(), typ)
           if recErr != nil
             log.Warn().Err(recErr).Str("path", string(rel)).Msg("sync: discover local record")
@@ -263,7 +263,7 @@ module Main
         end
 
         if entry.IsDir
-          prev, prevOK, prevErr = self.journal.Files.FindPath(p)
+          prev, prevOK, prevErr = self.journal.Files.FindByPath(p)
           if prevErr == nil && prevOK && prev.RemoteUnchangedFrom(entry.ETag, entry.Perm, entry.FileID)
             # Nothing inside can have changed, so the subtree is not listed.
             # It still has to be marked as seen in this generation, or the
@@ -301,7 +301,7 @@ module Main
         # Attach the reason after the row exists, so a brand new entry keeps it.
         reason = self.remoteEntryError(entry, size)
         if reason != ""
-          f, _, _ = self.journal.Files.FindPath(p)
+          f, _, _ = self.journal.Files.FindByPath(p)
           _ = f.SetError(reason)
           log.Warn().Str("path", p).Str("reason", reason).Msg("sync: discover remote: incomplete entry")
         end
@@ -596,7 +596,7 @@ module Main
 
         log.Info().Str("op", a.Op.String()).Str("path", a.Path).Msg("sync action")
 
-        bl, blOK, blErr = self.journal.Blacklist.Get(a.Path)
+        bl, blOK, blErr = self.journal.Blacklist.FindByPath(a.Path)
         if blErr == nil && blOK && bl.RetryCount > 0
           ignore = bl.IgnoreDuration
           lastTry = bl.LastTryTime
@@ -649,13 +649,10 @@ module Main
         end
 
         if err
-          f, _, _ = self.journal.Files.FindPath(a.Path)
+          f, _, _ = self.journal.Files.FindByPath(a.Path)
           _ = f.SetError(err.Error())
-          bl, blOK, blErr = self.journal.Blacklist.Get(a.Path)
+          bl, _, blErr = self.journal.Blacklist.FindByPath(a.Path)
           if blErr == nil
-            if !blOK
-              bl = journal.BlacklistRecord.new(Path: a.Path)
-            end
             bl.RetryCount = bl.RetryCount + 1
             bl.LastTryEtag = a.Entry.RemoteEtag
             bl.LastTryModtime = time.Now().Unix()
@@ -677,12 +674,14 @@ module Main
             bl.ErrorCategory = 0
             bl.RequestID = ""
             bl.ErrorString = err.Error()
-            _ = self.journal.Blacklist.Set(bl)
+            _ = bl.Save()
           end
           log.Warn().Err(err).Str("op", a.Op.String()).Str("path", a.Path).Msg("sync propagate")
         else
-          _ = self.journal.Blacklist.Delete(a.Path)
-          _ = self.journal.Conflicts.Delete(a.Path)
+          blDone, _, _ = self.journal.Blacklist.FindByPath(a.Path)
+          _ = blDone.Delete()
+          conflict, _, _ = self.journal.Conflicts.FindByPath(a.Path)
+          _ = conflict.Delete()
         end
       end
 

@@ -14,6 +14,7 @@ module Journal
   DELETE_BLACKLIST_QUERY = "DELETE FROM blacklist WHERE path = ?"
 
   var BlacklistRecord = Struct.new(
+    blacklist: @@BlacklistTable,
     Path: string,
     LastTryEtag: string,
     LastTryModtime: int64,
@@ -24,7 +25,17 @@ module Journal
     RenameTarget: string,
     ErrorCategory: int64,
     RequestID: string
-  )
+  ) do
+    protected def Save # () -> error
+      _, err = self.blacklist.Exec(SET_BLACKLIST_QUERY, self.Path, self.LastTryEtag, self.LastTryModtime, self.RetryCount, self.ErrorString, self.LastTryTime, self.IgnoreDuration, self.RenameTarget, self.ErrorCategory, self.RequestID)
+      return err
+    end
+
+    protected def Delete # () -> error
+      _, err = self.blacklist.Exec(DELETE_BLACKLIST_QUERY, self.Path)
+      return err
+    end
+  end
 
   class BlacklistTable
     include Table
@@ -47,27 +58,19 @@ module Journal
       return nil
     end
 
-    def Set(rec) # (BlacklistRecord) -> error
-      _, err = self.Exec(SET_BLACKLIST_QUERY, rec.Path, rec.LastTryEtag, rec.LastTryModtime, rec.RetryCount, rec.ErrorString, rec.LastTryTime, rec.IgnoreDuration, rec.RenameTarget, rec.ErrorCategory, rec.RequestID)
-      return err
-    end
-
-    def Get(path) # (string) -> (BlacklistRecord, bool, error)
+    def FindByPath(path) # (string) -> (BlacklistRecord, bool, error)
       row = self.QueryRow(GET_BLACKLIST_QUERY, path)
       var :b, BlacklistRecord
       err = row.Scan(@b.Path, @b.LastTryEtag, @b.LastTryModtime, @b.RetryCount, @b.ErrorString, @b.LastTryTime, @b.IgnoreDuration, @b.RenameTarget, @b.ErrorCategory, @b.RequestID)
       if err == sql.ErrNoRows
-        return BlacklistRecord.new(), false, nil
+        return BlacklistRecord.new(blacklist: self, Path: path), false, nil
       end
       if err
-        return BlacklistRecord.new(), false, err
+        return BlacklistRecord.new(blacklist: self, Path: path), false, err
       end
-      return b, true, nil
-    end
 
-    def Delete(path) # (string) -> error
-      _, err = self.Exec(DELETE_BLACKLIST_QUERY, path)
-      return err
+      b.blacklist = self
+      return b, true, nil
     end
   end
 

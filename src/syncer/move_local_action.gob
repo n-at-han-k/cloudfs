@@ -34,7 +34,7 @@ module Syncer
       _ = j.Forget(self.From)
       st, err = dst.Stat()
       if err == nil
-        f, _, _ = j.Files.FindPath(self.Path)
+        f, _, _ = j.Files.FindByPath(self.Path)
         if self.Entry.IsDir
           _ = f.RecordDir(directory.InodeOf(st), st.ModTime().Unix())
           _ = j.SetSynced(self.Entry.SyncedAt(self.Path, vfs.StateDownloaded, vfs.PinInherited, int64(0), int64(0)))

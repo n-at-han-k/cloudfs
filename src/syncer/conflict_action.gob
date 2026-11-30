@@ -12,7 +12,7 @@ module Syncer
       st, serr = p.Stat()
       if serr != nil
         if os.IsNotExist(serr)
-          f, _, _ = j.Files.FindPath(self.Path)
+          f, _, _ = j.Files.FindByPath(self.Path)
           _ = f.SetError("conflict: local missing")
           return nil
         end
@@ -35,13 +35,12 @@ module Syncer
       # The record is keyed on the copy, since it is what identifies the base
       # version the copy was taken from. Keying it on the base would also have
       # it wiped by the Forget below.
-      _ = j.Conflicts.Set(journal.ConflictRecord.new(
-        Path: conflict,
-        BaseFileID: self.Entry.LastSyncedFileID,
-        BaseEtag: self.Entry.LastSyncedEtag,
-        BaseModTime: self.Entry.LastSyncedLocalMTime,
-        BasePath: self.Path
-      ))
+      rec, _, _ = j.Conflicts.FindByPath(conflict)
+      rec.BaseFileID = self.Entry.LastSyncedFileID
+      rec.BaseEtag = self.Entry.LastSyncedEtag
+      rec.BaseModTime = self.Entry.LastSyncedLocalMTime
+      rec.BasePath = self.Path
+      _ = rec.Save()
 
       _ = j.Forget(self.Path)
 

@@ -448,10 +448,10 @@ module Journal
       return nil
     end
 
-    # FindPath is the journal's record for one path. A path with no row yet
+    # FindByPath is the journal's record for one path. A path with no row yet
     # comes back as an empty record bound to the table, so it can still be
     # recorded; ok says whether a row was there.
-    def FindPath(path) # (string) -> (File, bool, error)
+    def FindByPath(path) # (string) -> (File, bool, error)
       f, ok, err = self.scanFile(self.QueryRow(GET_FILE_QUERY, path))
       if ok && err == nil
         return f, true, nil
@@ -675,7 +675,7 @@ module Journal
           next
         end
 
-        e, ok, getErr = self.FindPath(p)
+        e, ok, getErr = self.FindByPath(p)
         if getErr != nil || !ok
           next
         end

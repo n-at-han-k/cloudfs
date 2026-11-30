@@ -12,37 +12,40 @@ module Journal
   DELETE_UPLOADINFO_QUERY = "DELETE FROM uploadinfo WHERE path = ?"
 
   var UploadInfo = Struct.new(
+    uploads: @@UploadInfoTable,
     Path: string,
     Size: int64,
     ModTime: int64,
     ContentChecksum: string,
     URL: string
-  )
+  ) do
+    protected def Save # () -> error
+      _, err = self.uploads.Exec(SET_UPLOADINFO_QUERY, self.Path, self.Size, self.ModTime, self.ContentChecksum, self.URL)
+      return err
+    end
+
+    protected def Delete # () -> error
+      _, err = self.uploads.Exec(DELETE_UPLOADINFO_QUERY, self.Path)
+      return err
+    end
+  end
 
   class UploadInfoTable
     include Table
 
-    def Set(info) # (UploadInfo) -> error
-      _, err = self.Exec(SET_UPLOADINFO_QUERY, info.Path, info.Size, info.ModTime, info.ContentChecksum, info.URL)
-      return err
-    end
-
-    def Get(path) # (string) -> (UploadInfo, bool, error)
+    def FindByPath(path) # (string) -> (UploadInfo, bool, error)
       row = self.QueryRow(GET_UPLOADINFO_QUERY, path)
       var :u, UploadInfo
       err = row.Scan(@u.Path, @u.Size, @u.ModTime, @u.ContentChecksum, @u.URL)
       if err == sql.ErrNoRows
-        return UploadInfo.new(), false, nil
+        return UploadInfo.new(uploads: self, Path: path), false, nil
       end
       if err
-        return UploadInfo.new(), false, err
+        return UploadInfo.new(uploads: self, Path: path), false, err
       end
-      return u, true, nil
-    end
 
-    def Delete(path) # (string) -> error
-      _, err = self.Exec(DELETE_UPLOADINFO_QUERY, path)
-      return err
+      u.uploads = self
+      return u, true, nil
     end
   end
 

@@ -11,12 +11,23 @@ module Journal
   DELETE_CONFLICT_QUERY = "DELETE FROM conflicts WHERE path = ?"
 
   var ConflictRecord = Struct.new(
+    conflicts: @@ConflictsTable,
     Path: string,
     BaseFileID: string,
     BaseEtag: string,
     BaseModTime: int64,
     BasePath: string
-  )
+  ) do
+    protected def Save # () -> error
+      _, err = self.conflicts.Exec(SET_CONFLICT_QUERY, self.Path, self.BaseFileID, self.BaseEtag, self.BaseModTime, self.BasePath)
+      return err
+    end
+
+    protected def Delete # () -> error
+      _, err = self.conflicts.Exec(DELETE_CONFLICT_QUERY, self.Path)
+      return err
+    end
+  end
 
   class ConflictsTable
     include Table
@@ -35,27 +46,19 @@ module Journal
       return nil
     end
 
-    def Set(rec) # (ConflictRecord) -> error
-      _, err = self.Exec(SET_CONFLICT_QUERY, rec.Path, rec.BaseFileID, rec.BaseEtag, rec.BaseModTime, rec.BasePath)
-      return err
-    end
-
-    def Get(path) # (string) -> (ConflictRecord, bool, error)
+    def FindByPath(path) # (string) -> (ConflictRecord, bool, error)
       row = self.QueryRow(GET_CONFLICT_QUERY, path)
       var :c, ConflictRecord
       err = row.Scan(@c.Path, @c.BaseFileID, @c.BaseEtag, @c.BaseModTime, @c.BasePath)
       if err == sql.ErrNoRows
-        return ConflictRecord.new(), false, nil
+        return ConflictRecord.new(conflicts: self, Path: path), false, nil
       end
       if err
-        return ConflictRecord.new(), false, err
+        return ConflictRecord.new(conflicts: self, Path: path), false, err
       end
-      return c, true, nil
-    end
 
-    def Delete(path) # (string) -> error
-      _, err = self.Exec(DELETE_CONFLICT_QUERY, path)
-      return err
+      c.conflicts = self
+      return c, true, nil
     end
   end
 

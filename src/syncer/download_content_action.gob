@@ -12,7 +12,11 @@ module Syncer
 
     protected def Run(ctx, tree, j, downloader) # (context.Context, *directory.Tree, *journal.Journal, *remote.Downloader) -> error
       p = tree.Join(self.Path)
-      _ = j.DownloadInfo.Set(journal.DownloadInfo.new(Path: self.Path, TmpFile: "", ETag: self.Entry.RemoteEtag, ErrorCount: 0))
+      di, _, _ = j.DownloadInfo.FindByPath(self.Path)
+      di.TmpFile = ""
+      di.ETag = self.Entry.RemoteEtag
+      di.ErrorCount = 0
+      _ = di.Save()
 
       event = vfs.MountEvent.new(
         Kind: vfs.Download,
@@ -30,11 +34,11 @@ module Syncer
       case
       when ok = ←.event.Reply
         if !ok
-          _ = j.DownloadInfo.Delete(self.Path)
+          _ = di.Delete()
           return fmt.Errorf("download failed")
         end
       when ←.ctx.Done()
-        _ = j.DownloadInfo.Delete(self.Path)
+        _ = di.Delete()
         return ctx.Err()
       end
 
@@ -43,7 +47,7 @@ module Syncer
         _ = j.SetSynced(self.Entry.SyncedAt(self.Path, vfs.StateDownloaded, vfs.PinInherited, st.ModTime().Unix(), st.Size()))
       end
 
-      _ = j.DownloadInfo.Delete(self.Path)
+      _ = di.Delete()
       return nil
     end
   end

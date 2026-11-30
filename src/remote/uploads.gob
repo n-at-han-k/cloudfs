@@ -225,7 +225,7 @@ module Remote
       var :up, tusgo.Upload
       resumed = false
       if self.journal != nil
-        prev, ok, prevErr = self.journal.UploadInfo.Get(rel)
+        prev, ok, prevErr = self.journal.UploadInfo.FindByPath(rel)
         if prevErr == nil && ok && prev.URL != "" && prev.Size == st.Size() && prev.ModTime == st.ModTime().Unix()
           got, getErr = cl.GetUpload(prev.URL)
           if getErr == nil
@@ -233,7 +233,7 @@ module Remote
             resumed = true
             log.Debug().Str("path", rel).Str("location", up.Location).Int64("offset", up.RemoteOffset).Msg("upload: resume")
           else
-            _ = self.journal.UploadInfo.Delete(rel)
+            _ = prev.Delete()
             log.Debug().Err(getErr).Str("path", rel).Msg("upload: stale uploadinfo, recreating")
           end
         end
@@ -254,7 +254,12 @@ module Remote
       end
 
       if self.journal != nil
-        _ = self.journal.UploadInfo.Set(journal.UploadInfo.new(Path: rel, Size: st.Size(), ModTime: st.ModTime().Unix(), ContentChecksum: "", URL: up.Location))
+        info, _, _ = self.journal.UploadInfo.FindByPath(rel)
+        info.Size = st.Size()
+        info.ModTime = st.ModTime().Unix()
+        info.ContentChecksum = ""
+        info.URL = up.Location
+        _ = info.Save()
       end
 
       stream, err = tusgo.NewStream(cl, up)
@@ -296,7 +301,8 @@ module Remote
       log.Debug().Str("path", rel).Msg("upload: record")
       self.recordRemoteSynced(ctx, rel, st)
       if self.journal != nil
-        _ = self.journal.UploadInfo.Delete(rel)
+        info, _, _ = self.journal.UploadInfo.FindByPath(rel)
+        _ = info.Delete()
       end
       log.Debug().Str("path", rel).Msg("upload: done")
       return nil

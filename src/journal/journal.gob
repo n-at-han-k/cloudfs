@@ -51,9 +51,12 @@ module Journal
     def SetSynced(e) # (File) -> error
       err = self.Files.SetSynced(e)
       if err == nil
-        _ = self.UploadInfo.Delete(e.Path)
-        _ = self.DownloadInfo.Delete(e.Path)
-        _ = self.Conflicts.Delete(e.Path)
+        up, _, _ = self.UploadInfo.FindByPath(e.Path)
+        _ = up.Delete()
+        down, _, _ = self.DownloadInfo.FindByPath(e.Path)
+        _ = down.Delete()
+        conflict, _, _ = self.Conflicts.FindByPath(e.Path)
+        _ = conflict.Delete()
       end
 
       return err
@@ -61,7 +64,7 @@ module Journal
 
     # Forget drops the path from every table.
     def Forget(path) # (string) -> error
-      f, _, _ = self.Files.FindPath(path)
+      f, _, _ = self.Files.FindByPath(path)
       err = f.Forget()
       self.forgetSidecars(path)
       return err
@@ -77,7 +80,7 @@ module Journal
         return nil
       end
 
-      f, _, _ = self.Files.FindPath(path)
+      f, _, _ = self.Files.FindByPath(path)
 
       kids, kidsErr = f.Children()
       if kidsErr == nil
@@ -95,7 +98,7 @@ module Journal
     # remote children, so reconcile does not read them as remote deletions.
     def Ignore(rel, reason) # (string, string)
       if reason != ""
-        f, _, _ = self.Files.FindPath(rel)
+        f, _, _ = self.Files.FindByPath(rel)
         _ = f.SetError(reason)
       end
 
@@ -107,7 +110,7 @@ module Journal
         end
 
         p = p[0...i]
-        parent, _, _ = self.Files.FindPath(p)
+        parent, _, _ = self.Files.FindByPath(p)
         _ = parent.SetIgnoredChildrenRemote(1)
       end
 
@@ -116,10 +119,14 @@ module Journal
 
     # forgetSidecars drops the per-path rows that hang off a file record.
     def forgetSidecars(path) # (string)
-      _ = self.UploadInfo.Delete(path)
-      _ = self.DownloadInfo.Delete(path)
-      _ = self.Conflicts.Delete(path)
-      _ = self.Blacklist.Delete(path)
+      up, _, _ = self.UploadInfo.FindByPath(path)
+      _ = up.Delete()
+      down, _, _ = self.DownloadInfo.FindByPath(path)
+      _ = down.Delete()
+      conflict, _, _ = self.Conflicts.FindByPath(path)
+      _ = conflict.Delete()
+      bl, _, _ = self.Blacklist.FindByPath(path)
+      _ = bl.Delete()
     end
 
     def Close # () -> error

@@ -11,36 +11,39 @@ module Journal
   DELETE_DOWNLOADINFO_QUERY = "DELETE FROM downloadinfo WHERE path = ?"
 
   var DownloadInfo = Struct.new(
+    downloads: @@DownloadInfoTable,
     Path: string,
     TmpFile: string,
     ETag: string,
     ErrorCount: int
-  )
+  ) do
+    protected def Save # () -> error
+      _, err = self.downloads.Exec(SET_DOWNLOADINFO_QUERY, self.Path, self.TmpFile, self.ETag, self.ErrorCount)
+      return err
+    end
+
+    protected def Delete # () -> error
+      _, err = self.downloads.Exec(DELETE_DOWNLOADINFO_QUERY, self.Path)
+      return err
+    end
+  end
 
   class DownloadInfoTable
     include Table
 
-    def Set(info) # (DownloadInfo) -> error
-      _, err = self.Exec(SET_DOWNLOADINFO_QUERY, info.Path, info.TmpFile, info.ETag, info.ErrorCount)
-      return err
-    end
-
-    def Get(path) # (string) -> (DownloadInfo, bool, error)
+    def FindByPath(path) # (string) -> (DownloadInfo, bool, error)
       row = self.QueryRow(GET_DOWNLOADINFO_QUERY, path)
       var :d, DownloadInfo
       err = row.Scan(@d.Path, @d.TmpFile, @d.ETag, @d.ErrorCount)
       if err == sql.ErrNoRows
-        return DownloadInfo.new(), false, nil
+        return DownloadInfo.new(downloads: self, Path: path), false, nil
       end
       if err
-        return DownloadInfo.new(), false, err
+        return DownloadInfo.new(downloads: self, Path: path), false, err
       end
-      return d, true, nil
-    end
 
-    def Delete(path) # (string) -> error
-      _, err = self.Exec(DELETE_DOWNLOADINFO_QUERY, path)
-      return err
+      d.downloads = self
+      return d, true, nil
     end
   end
 

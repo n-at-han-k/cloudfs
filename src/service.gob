@@ -138,7 +138,7 @@ module Main
         log.Info().Str("kind", event.Kind.String()).Str("path", event.Path).Msg("change")
 
         if event.Path != ""
-          f, _, _ = self.journal.Files.FindPath(event.Path)
+          f, _, _ = self.journal.Files.FindByPath(event.Path)
           _ = f.MakeLocalUnseen()
         end
 
@@ -147,7 +147,7 @@ module Main
         end
 
         if event.Kind == directory.Remove || event.Kind == directory.Rename
-          e, ok, _ = self.journal.Files.FindPath(event.Path)
+          e, ok, _ = self.journal.Files.FindByPath(event.Path)
           if ok && (e.RemoteEtag != "" || e.RemoteFileID != "" || e.LastSyncedEtag != "" || e.LastSyncedFileID != "")
             _ = e.SetDirty()
           else
@@ -183,7 +183,7 @@ module Main
           end
         end
 
-        rec, _, _ = self.journal.Files.FindPath(event.Path)
+        rec, _, _ = self.journal.Files.FindByPath(event.Path)
         if (err = rec.Record(inode, st.ModTime().Unix(), st.Size(), directory.LocalType(filepath.Join(self.Mountpoint, event.Path))))
           log.Warn().Err(err).Str("path", event.Path).Msg("record")
         end
@@ -194,7 +194,7 @@ module Main
 
         # A poll is not a report of anything in particular, so it has to look
         # at the whole tree rather than trust the watcher's list.
-        root, _, _ = self.journal.Files.FindPath("")
+        root, _, _ = self.journal.Files.FindByPath("")
         _ = root.MakeLocalUnseen()
         syncer.Request(SyncRequest.new(Cause: event))
       })
