@@ -12,7 +12,8 @@ module Syncer
       st, serr = p.Stat()
       if serr != nil
         if os.IsNotExist(serr)
-          _ = j.Files.SetError(self.Path, "conflict: local missing")
+          f, _, _ = j.Files.FindPath(self.Path)
+          _ = f.SetError("conflict: local missing")
           return nil
         end
 

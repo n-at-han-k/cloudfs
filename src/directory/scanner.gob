@@ -16,93 +16,6 @@ module Directory
     attr_accessor :journal, @@journal.Journal
     attr_accessor :unreadable, Hash[string, string]
 
-    # touched is the set of paths the watcher reported, or that failed, since
-    # the last sync; previousTouched is the set the running sync is using. A
-    # failed sync puts its set back so nothing is dropped.
-    attr_accessor :touched, Hash[string, bool]
-    attr_accessor :previousTouched, Hash[string, bool]
-    attr_accessor :fullDiscovery, bool
-
-    def Root # () -> string
-      return self.root
-    end
-
-    # AddTouchedPath records a path that has to be looked at locally on the
-    # next sync. The watcher reports these, and so does a failed action.
-    def AddTouchedPath(p) # (Path)
-      if self.touched == nil
-        self.touched = make(Hash[string, bool])
-      end
-
-      self.touched[string(p)] = true
-    end
-
-    # StartFullDiscovery begins a sync that walks the whole local tree, which
-    # makes the touched set redundant.
-    def StartFullDiscovery # ()
-      self.touched = make(Hash[string, bool])
-      self.previousTouched = make(Hash[string, bool])
-      self.fullDiscovery = true
-    end
-
-    # StartPartialDiscovery begins a sync that walks only the touched paths.
-    def StartPartialDiscovery # ()
-      self.previousTouched = self.touched
-      self.touched = make(Hash[string, bool])
-      self.fullDiscovery = false
-    end
-
-    # SyncFinished closes out a sync. A sync that failed keeps its paths for
-    # the next one, so a change is never dropped because a sync went wrong.
-    def SyncFinished(success) # (bool)
-      unless success
-        self.previousTouched.each do |k, _|
-          self.touched[k] = true
-        end
-      end
-
-      self.previousTouched = make(Hash[string, bool])
-    end
-
-    # ShouldDiscoverLocally reports whether p has to be looked at on disk.
-    #
-    # For a touched path "A/X" this is true for the parents "" and "A", so the
-    # walk can reach the place something happened; for "A/X" itself; and for
-    # anything below it, so the contents of a new or renamed directory are
-    # seen in full.
-    protected def ShouldDiscoverLocally(p) # (Path) -> bool
-      if self.fullDiscovery
-        return true
-      end
-
-      if len(self.previousTouched) == 0
-        return false
-      end
-
-      rel = string(p)
-      if rel == ""
-        return true
-      end
-
-      self.previousTouched.each do |tp, _|
-        if tp == rel
-          return true
-        end
-
-        # rel is a parent of a touched path.
-        if len(tp) > len(rel) && strings.HasPrefix(tp, rel) && tp[len(rel)] == '/'
-          return true
-        end
-
-        # rel is below a touched path.
-        if len(rel) > len(tp) && strings.HasPrefix(rel, tp) && rel[len(tp)] == '/'
-          return true
-        end
-      end
-
-      return false
-    end
-
     # Unreadable records a directory the walk could not read, and
     # UnreadableUnder reports whether a path sits inside one. A directory we
     # could not list must never look like one whose contents were deleted.
@@ -187,12 +100,15 @@ module Directory
           return nil
         end
 
-        if d.IsDir() && !self.ShouldDiscoverLocally(rel)
-          if onEntry != nil
-            _ = onEntry(rel, d, nil)
-          end
+        if d.IsDir()
+          f, _, _ = self.journal.Files.FindPath(string(rel))
+          unless f.AnyTouchedAt()
+            if onEntry != nil
+              _ = onEntry(rel, d, nil)
+            end
 
-          return filepath.SkipDir
+            return filepath.SkipDir
+          end
         end
 
         info, infoErr = d.Info()
@@ -221,7 +137,6 @@ module Directory
   end
 
   def NewScanner(root, ignore, db) # (string, func(string, bool, bool) bool, *journal.Journal) -> *Scanner
-    return @Scanner.new(root: root, Ignore: ignore, journal: db, unreadable: make(Hash[string, string]),
-      touched: make(Hash[string, bool]), previousTouched: make(Hash[string, bool]), fullDiscovery: true)
+    return @Scanner.new(root: root, Ignore: ignore, journal: db, unreadable: make(Hash[string, string]))
   end
 end

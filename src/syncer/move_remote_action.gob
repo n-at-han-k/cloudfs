@@ -29,7 +29,7 @@ module Syncer
           size = st.Size()
         end
 
-        e = journal.Entry.new(
+        e = journal.File.new(
           Path: self.Path,
           IsDir: entry.IsDir,
           State: self.Entry.State,

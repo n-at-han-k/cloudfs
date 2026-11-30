@@ -48,7 +48,7 @@ module Journal
 
     # SetSynced records the entry as synced and drops the transfer state that
     # only exists while a path is in flight.
-    def SetSynced(e) # (Entry) -> error
+    def SetSynced(e) # (File) -> error
       err = self.Files.SetSynced(e)
       if err == nil
         _ = self.UploadInfo.Delete(e.Path)
@@ -61,7 +61,8 @@ module Journal
 
     # Forget drops the path from every table.
     def Forget(path) # (string) -> error
-      err = self.Files.Forget(path)
+      f, _, _ = self.Files.FindPath(path)
+      err = f.Forget()
       self.forgetSidecars(path)
       return err
     end
@@ -76,14 +77,16 @@ module Journal
         return nil
       end
 
-      kids, kidsErr = self.Files.Children(path)
+      f, _, _ = self.Files.FindPath(path)
+
+      kids, kidsErr = f.Children()
       if kidsErr == nil
         kids.each do |_, k|
           self.forgetSidecars(k.Path)
         end
       end
 
-      err = self.Files.ForgetSubtree(path)
+      err = f.ForgetSubtree()
       self.forgetSidecars(path)
       return err
     end
@@ -92,7 +95,8 @@ module Journal
     # remote children, so reconcile does not read them as remote deletions.
     def Ignore(rel, reason) # (string, string)
       if reason != ""
-        _ = self.Files.SetError(rel, reason)
+        f, _, _ = self.Files.FindPath(rel)
+        _ = f.SetError(reason)
       end
 
       p = rel
@@ -103,7 +107,8 @@ module Journal
         end
 
         p = p[0...i]
-        _ = self.Files.SetIgnoredChildrenRemote(p, 1)
+        parent, _, _ = self.Files.FindPath(p)
+        _ = parent.SetIgnoredChildrenRemote(1)
       end
 
       log.Debug().Str("path", rel).Str("reason", reason).Msg("sync: ignored")

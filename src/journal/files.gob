@@ -69,6 +69,11 @@ module Journal
   MARK_SUBTREE_SEEN_QUERY = "UPDATE files SET remote_seen = ? WHERE path = ? OR path LIKE ? ESCAPE '\\'"
   MARK_SUBTREE_SEEN_LOCAL_QUERY = "UPDATE files SET local_seen = strftime('%s','now') WHERE path = ? OR path LIKE ? ESCAPE '\\'"
 
+  MAKE_LOCAL_UNSEEN_QUERY = "INSERT INTO files (path, local_seen) VALUES (?, -1) " +
+    "ON CONFLICT(path) DO UPDATE SET local_seen = -1"
+  ANY_TOUCHED_AT_QUERY = "SELECT 1 FROM files WHERE COALESCE(local_seen,0) < 0 " +
+    "AND (path = '' OR path = ? OR path LIKE ? ESCAPE '\\' OR ? LIKE path || '/%') LIMIT 1"
+
   # Item types, as stored in files.type. The values are persisted, so they
   # must not be renumbered.
   const :ItemTypeFile, 0
@@ -89,7 +94,8 @@ module Journal
   # placeholder, because its pin state says OnlineOnly.
   const :ItemTypeVirtualFileDehydration, 6
 
-  var Entry = Struct.new(
+  var File = Struct.new(
+    files: @@FilesTable,
     Path: string,
     IsDir: bool,
     Inode: uint64,
@@ -212,7 +218,7 @@ module Journal
       return false
     end
 
-    protected def SyncedAt(path, state, pinState, mtime, size) # (string, int, int, int64, int64) -> Entry
+    protected def SyncedAt(path, state, pinState, mtime, size) # (string, int, int, int64, int64) -> File
       self.Path = path
       self.State = state
       self.PinState = pinState
@@ -261,6 +267,134 @@ module Journal
       end
 
       return self.Dirty
+    end
+
+    # likePrefix builds the LIKE pattern matching everything below the path,
+    # with the LIKE wildcards in the path itself escaped so a path containing
+    # % or _ cannot match siblings.
+    protected def likePrefix # () -> string
+      escaped = strings.ReplaceAll(self.Path, "\\", "\\\\")
+      escaped = strings.ReplaceAll(escaped, "%", "\\%")
+      escaped = strings.ReplaceAll(escaped, "_", "\\_")
+
+      if escaped == ""
+        return "%"
+      end
+
+      return escaped + "/%"
+    end
+
+    # Record stores what the local walk found. localType is how the filesystem
+    # layer classifies it: a plain file, a dehydrated placeholder, or a
+    # placeholder/file whose pin state asks for the content to be fetched or
+    # given back.
+    protected def Record(inode, mtime, size, localType) # (uint64, int64, int64, int) -> error
+      _, err = self.files.Exec(RECORD_LOCAL_QUERY, self.Path, inode, mtime, size, localType)
+      return err
+    end
+
+    protected def RecordDir(inode, mtime) # (uint64, int64) -> error
+      _, err = self.files.Exec(RECORD_LOCAL_DIR_QUERY, self.Path, inode, mtime, int64(0), ItemTypeDirectory)
+      return err
+    end
+
+    protected def SetState(state, pinState) # (int, int) -> error
+      _, err = self.files.Exec(SET_STATE_QUERY, state, pinState, self.Path)
+      return err
+    end
+
+    protected def SetDirty # () -> error
+      _, err = self.files.Exec(SET_DIRTY_QUERY, self.Path)
+      return err
+    end
+
+    protected def SetError(msg) # (string) -> error
+      _, err = self.files.Exec(SET_ERROR_QUERY, msg, self.Path)
+      return err
+    end
+
+    protected def SetHasDirtyPlaceholder(dirty) # (bool) -> error
+      v = 0
+      if dirty
+        v = 1
+      end
+
+      _, err = self.files.Exec(SET_HAS_DIRTY_PLACEHOLDER_QUERY, v, self.Path)
+      return err
+    end
+
+    protected def SetIgnoredChildrenRemote(n) # (int) -> error
+      _, err = self.files.Exec(SET_IGNORED_CHILDREN_QUERY, n, self.Path)
+      return err
+    end
+
+    # Children returns every record below the path.
+    protected def Children # () -> ([]File, error)
+      if self.Path == ""
+        return Array[File].new, nil
+      end
+
+      rows, err = self.files.Query(CHILDREN_QUERY, self.likePrefix())
+      if err
+        return nil, err
+      end
+
+      return self.files.scanFiles(rows)
+    end
+
+    # MarkSubtreeSeen records the path and everything below it as present in
+    # this scan generation. A subtree skipped because its directory etag was
+    # unchanged has to be marked seen, or reconcile reads the absence of a
+    # sighting as the server having deleted it all.
+    protected def MarkSubtreeSeen(scanGen) # (int64) -> error
+      _, err = self.files.Exec(MARK_SUBTREE_SEEN_QUERY, scanGen, self.Path, self.likePrefix())
+      return err
+    end
+
+    protected def MarkSubtreeSeenLocal # () -> error
+      _, err = self.files.Exec(MARK_SUBTREE_SEEN_LOCAL_QUERY, self.Path, self.likePrefix())
+      return err
+    end
+
+    # MakeLocalUnseen invalidates the local sighting, so the next walk has to
+    # look at the path again. The row is created if it does not exist yet, so
+    # a path the journal has never seen is still discoverable.
+    protected def MakeLocalUnseen # () -> error
+      _, err = self.files.Exec(MAKE_LOCAL_UNSEEN_QUERY, self.Path)
+      return err
+    end
+
+    # AnyTouchedAt reports whether the path has to be looked at on disk:
+    # either it is touched itself, something below it is, it sits below
+    # something that is, or the whole tree was requested.
+    protected def AnyTouchedAt # () -> bool
+      row = self.files.QueryRow(ANY_TOUCHED_AT_QUERY, self.Path, self.likePrefix(), self.Path)
+      var :one, int
+      if (err = row.Scan(@one))
+        return false
+      end
+
+      return true
+    end
+
+    protected def Forget # () -> error
+      _, err = self.files.Exec(FORGET_FILE_QUERY, self.Path)
+      return err
+    end
+
+    # ForgetSubtree drops the path and everything below it. Removing a
+    # directory record has to take its children with it, or they linger as
+    # stale rows that later look like local deletions.
+    #
+    # The empty path is the sync root. Cascading from there would empty the
+    # table, so it only ever drops its own row.
+    protected def ForgetSubtree # () -> error
+      if self.Path == ""
+        return self.Forget()
+      end
+
+      _, err = self.files.Exec(FORGET_SUBTREE_QUERY, self.Path, self.likePrefix())
+      return err
     end
   end
 
@@ -314,21 +448,19 @@ module Journal
       return nil
     end
 
-    # Record stores what the local walk found for a file. localType is how the
-    # filesystem layer classifies it: a plain file, a dehydrated placeholder,
-    # or a placeholder/file whose pin state asks for the content to be fetched
-    # or given back.
-    def Record(path, inode, mtime, size, localType) # (string, uint64, int64, int64, int) -> error
-      _, err = self.Exec(RECORD_LOCAL_QUERY, path, inode, mtime, size, localType)
-      return err
+    # FindPath is the journal's record for one path. A path with no row yet
+    # comes back as an empty record bound to the table, so it can still be
+    # recorded; ok says whether a row was there.
+    def FindPath(path) # (string) -> (File, bool, error)
+      f, ok, err = self.scanFile(self.QueryRow(GET_FILE_QUERY, path))
+      if ok && err == nil
+        return f, true, nil
+      end
+
+      return File.new(files: self, Path: path), false, err
     end
 
-    def RecordDir(path, inode, mtime) # (string, uint64, int64) -> error
-      _, err = self.Exec(RECORD_LOCAL_DIR_QUERY, path, inode, mtime, int64(0), ItemTypeDirectory)
-      return err
-    end
-
-    def RecordRemote(e) # (Entry) -> error
+    def RecordRemote(e) # (File) -> error
       dir = 0
       if e.IsDir
         dir = 1
@@ -342,12 +474,7 @@ module Journal
       return err
     end
 
-    def SetState(path, state, pinState) # (string, int, int) -> error
-      _, err = self.Exec(SET_STATE_QUERY, state, pinState, path)
-      return err
-    end
-
-    def SetSynced(e) # (Entry) -> error
+    def SetSynced(e) # (File) -> error
       hdp = 0
       if e.HasDirtyPlaceholder
         hdp = 1
@@ -366,64 +493,45 @@ module Journal
       return err
     end
 
-    def SetDirty(path) # (string) -> error
-      _, err = self.Exec(SET_DIRTY_QUERY, path)
-      return err
-    end
-
-    def SetError(path, msg) # (string, string) -> error
-      _, err = self.Exec(SET_ERROR_QUERY, msg, path)
-      return err
-    end
-
-    def SetHasDirtyPlaceholder(path, dirty) # (string, bool) -> error
-      v = 0
-      if dirty
-        v = 1
-      end
-
-      _, err = self.Exec(SET_HAS_DIRTY_PLACEHOLDER_QUERY, v, path)
-      return err
-    end
-
-    def DirtyPlaceholders # () -> ([]Entry, error)
+    def DirtyPlaceholders # () -> ([]File, error)
       rows, err = self.Query(DIRTY_PLACEHOLDERS_QUERY)
       if err
         return nil, err
       end
 
-      return self.scanEntries(rows)
+      return self.scanFiles(rows)
     end
 
-    def scanEntry(s) # (RowScanner) -> (Entry, bool, error)
-      var :e, Entry
+    def scanFile(s) # (RowScanner) -> (File, bool, error)
+      var :e, File
       var :isDir, int
       var :dirty, int
       var :hasDirtyPlaceholder, int
       err = s.Scan(@e.Path, @isDir, @e.Inode, @e.LocalMTime, @e.LocalSize, @e.RemoteEtag, @e.RemoteFileID, @e.RemoteSize, @e.RemotePerm, @e.ContentChecksum, @e.ContentChecksumType, @e.State, @e.PinState, @dirty, @e.SyncError, @e.LastSyncedEtag, @e.LastSyncedFileID, @e.LastSyncedSize, @e.LastSyncedLocalMTime, @e.LastSyncedLocalSize, @e.RemoteSeen, @e.IgnoredChildrenRemote, @hasDirtyPlaceholder, @e.Type, @e.RemoteModTime, @e.LocalType, @e.LastSyncedPerm)
       if err == sql.ErrNoRows
-        return Entry.new(), false, nil
+        return File.new(), false, nil
       end
       if err
-        return Entry.new(), false, err
+        return File.new(), false, err
       end
 
+      e.files = self
       e.IsDir = isDir != 0
       e.Dirty = dirty != 0
       e.HasDirtyPlaceholder = hasDirtyPlaceholder != 0
       return e, true, nil
     end
 
-    def scanEntries(rows) # (*sql.Rows) -> ([]Entry, error)
+    def scanFiles(rows) # (*sql.Rows) -> ([]File, error)
       defer rows.Close()
 
-      entries = Array[Entry].new
+      entries = Array[File].new
       loop do
         unless rows.Next()
           break
         end
 
-        e, _, err = self.scanEntry(rows)
+        e, _, err = self.scanFile(rows)
         if err
           return nil, err
         end
@@ -438,26 +546,22 @@ module Journal
       return entries, nil
     end
 
-    def Get(path) # (string) -> (Entry, bool, error)
-      return self.scanEntry(self.QueryRow(GET_FILE_QUERY, path))
-    end
-
-    def Entries # () -> ([]Entry, error)
+    def Entries # () -> ([]File, error)
       rows, err = self.Query(ALL_FILES_QUERY)
       if err
         return nil, err
       end
 
-      return self.scanEntries(rows)
+      return self.scanFiles(rows)
     end
 
-    def RemoteUnseen(scanGen) # (int64) -> ([]Entry, error)
+    def RemoteUnseen(scanGen) # (int64) -> ([]File, error)
       rows, err = self.Query(REMOTE_UNSEEN_QUERY, scanGen)
       if err
         return nil, err
       end
 
-      return self.scanEntries(rows)
+      return self.scanFiles(rows)
     end
 
     def Paths(since) # (int64) -> ([]string, error)
@@ -498,78 +602,11 @@ module Journal
       return path, true
     end
 
-    # likePrefix builds the LIKE pattern matching everything below dir, with
-    # the LIKE wildcards in dir itself escaped so a path containing % or _
-    # cannot match siblings.
-    protected def likePrefix(dir) # (string) -> string
-      escaped = strings.ReplaceAll(dir, "\\", "\\\\")
-      escaped = strings.ReplaceAll(escaped, "%", "\\%")
-      escaped = strings.ReplaceAll(escaped, "_", "\\_")
-
-      if escaped == ""
-        return "%"
-      end
-
-      return escaped + "/%"
-    end
-
-    # Children returns every record below dir.
-    def Children(dir) # (string) -> ([]Entry, error)
-      if dir == ""
-        return Array[Entry].new, nil
-      end
-
-      rows, err = self.Query(CHILDREN_QUERY, self.likePrefix(dir))
-      if err
-        return nil, err
-      end
-
-      return self.scanEntries(rows)
-    end
-
-    # MarkSubtreeSeen records path and everything below it as present in this
-    # scan generation. A subtree skipped because its directory etag was
-    # unchanged has to be marked seen, or reconcile reads the absence of a
-    # sighting as the server having deleted it all.
-    def MarkSubtreeSeen(path, scanGen) # (string, int64) -> error
-      _, err = self.Exec(MARK_SUBTREE_SEEN_QUERY, scanGen, path, self.likePrefix(path))
-      return err
-    end
-
-    def MarkSubtreeSeenLocal(path) # (string) -> error
-      _, err = self.Exec(MARK_SUBTREE_SEEN_LOCAL_QUERY, path, self.likePrefix(path))
-      return err
-    end
-
-    def SetIgnoredChildrenRemote(path, n) # (string, int) -> error
-      _, err = self.Exec(SET_IGNORED_CHILDREN_QUERY, n, path)
-      return err
-    end
 
     # ClearIgnoredChildrenRemote resets the flag before a discovery run, so a
     # directory that no longer holds an ignored entry stops being protected.
     def ClearIgnoredChildrenRemote # () -> error
       _, err = self.Exec(CLEAR_IGNORED_CHILDREN_QUERY)
-      return err
-    end
-
-    def Forget(path) # (string) -> error
-      _, err = self.Exec(FORGET_FILE_QUERY, path)
-      return err
-    end
-
-    # ForgetSubtree drops path and everything below it. Removing a directory
-    # record has to take its children with it, or they linger as stale rows
-    # that later look like local deletions.
-    #
-    # The empty path is the sync root. Cascading from there would empty the
-    # table, so it only ever drops its own row.
-    def ForgetSubtree(path) # (string) -> error
-      if path == ""
-        return self.Forget(path)
-      end
-
-      _, err = self.Exec(FORGET_SUBTREE_QUERY, path, self.likePrefix(path))
       return err
     end
 
@@ -638,7 +675,7 @@ module Journal
           next
         end
 
-        e, ok, getErr = self.Get(p)
+        e, ok, getErr = self.FindPath(p)
         if getErr != nil || !ok
           next
         end

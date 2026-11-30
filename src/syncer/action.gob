@@ -51,7 +51,7 @@ module Syncer
     attr_accessor :Op, SyncOp
     attr_accessor :Path, string
     attr_accessor :From, string
-    attr_accessor :Entry, journal.Entry
+    attr_accessor :Entry, journal.File
 
     # Before orders actions by operation, then by path, so that parents are
     # applied before their children.

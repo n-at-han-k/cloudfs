@@ -291,8 +291,9 @@ module Remote
       if self.journal != nil
         st, statErr = os.Stat(job.Path)
         if statErr == nil
-          _ = self.journal.Files.Record(job.Rel, directory.InodeOf(st), st.ModTime().Unix(), st.Size(), journal.ItemTypeFile)
-          _ = self.journal.Files.SetState(job.Rel, vfs.StateDownloaded, vfs.PinInherited)
+          f, _, _ = self.journal.Files.FindPath(job.Rel)
+          _ = f.Record(directory.InodeOf(st), st.ModTime().Unix(), st.Size(), journal.ItemTypeFile)
+          _ = f.SetState(vfs.StateDownloaded, vfs.PinInherited)
         end
         _ = self.journal.DownloadInfo.Delete(job.Rel)
       end

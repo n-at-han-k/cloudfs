@@ -303,7 +303,7 @@ module Remote
     end
 
     def recordRemoteSynced(ctx, rel, st) # (context.Context, string, os.FileInfo)
-      e = journal.Entry.new(
+      e = journal.File.new(
         Path: rel,
         State: vfs.StateDownloaded,
         PinState: vfs.PinInherited,
@@ -352,7 +352,7 @@ module Remote
         size = st.Size()
       end
 
-      _ = self.journal.SetSynced(journal.Entry.new(
+      _ = self.journal.SetSynced(journal.File.new(
         Path: rel,
         State: vfs.StateDownloaded,
         PinState: vfs.PinInherited,

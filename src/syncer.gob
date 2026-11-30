@@ -49,27 +49,18 @@ module Main
           if err
             log.Warn().Err(err).Msg("sync: scan gen")
             self.lastSyncOK = false
-            if self.scanner != nil
-              self.scanner.SyncFinished(false)
-            end
             next
           end
 
-          if self.scanner != nil
-            if self.lastSyncOK
-              self.scanner.StartPartialDiscovery()
-            else
-              self.scanner.StartFullDiscovery()
-            end
+          unless self.lastSyncOK
+            root, _, _ = self.journal.Files.FindPath("")
+            _ = root.MakeLocalUnseen()
           end
 
           self.lastSyncOK = false
 
           err = self.sync(ctx, scanGen)
           self.lastSyncOK = err == nil
-          if self.scanner != nil
-            self.scanner.SyncFinished(err == nil)
-          end
         end
       end
     end
@@ -111,7 +102,8 @@ module Main
 
       err = self.scanner.Scan(ctx, lambda { |rel, d, info| # (directory.Path, fs.DirEntry, os.FileInfo) -> bool
         if info == nil
-          _ = self.journal.Files.MarkSubtreeSeenLocal(string(rel))
+          skipped, _, _ = self.journal.Files.FindPath(string(rel))
+          _ = skipped.MarkSubtreeSeenLocal()
           return false
         end
 
@@ -166,7 +158,8 @@ module Main
           return true
         when journal.ItemTypeDirectory
           inode = directory.InodeOf(info)
-          recErr = self.journal.Files.RecordDir(string(rel), inode, info.ModTime().Unix())
+          f, _, _ = self.journal.Files.FindPath(string(rel))
+          recErr = f.RecordDir(inode, info.ModTime().Unix())
           if recErr != nil
             log.Warn().Err(recErr).Str("path", string(rel)).Msg("sync: discover local record dir")
           end
@@ -174,7 +167,8 @@ module Main
           return true
         else
           inode = directory.InodeOf(info)
-          recErr = self.journal.Files.Record(string(rel), inode, info.ModTime().Unix(), info.Size(), typ)
+          f, _, _ = self.journal.Files.FindPath(string(rel))
+          recErr = f.Record(inode, info.ModTime().Unix(), info.Size(), typ)
           if recErr != nil
             log.Warn().Err(recErr).Str("path", string(rel)).Msg("sync: discover local record")
           end
@@ -212,7 +206,7 @@ module Main
         if p == ""
           # The sync root itself. Its etag and permissions are worth keeping,
           # but it is never a candidate for any action, so record and move on.
-          _ = self.journal.Files.RecordRemote(journal.Entry.new(
+          _ = self.journal.Files.RecordRemote(journal.File.new(
             Path: "",
             IsDir: true,
             RemoteEtag: entry.ETag,
@@ -269,12 +263,12 @@ module Main
         end
 
         if entry.IsDir
-          prev, prevOK, prevErr = self.journal.Files.Get(p)
+          prev, prevOK, prevErr = self.journal.Files.FindPath(p)
           if prevErr == nil && prevOK && prev.RemoteUnchangedFrom(entry.ETag, entry.Perm, entry.FileID)
             # Nothing inside can have changed, so the subtree is not listed.
             # It still has to be marked as seen in this generation, or the
             # missing sightings read as the server having deleted it all.
-            _ = self.journal.Files.RecordRemote(journal.Entry.new(
+            _ = self.journal.Files.RecordRemote(journal.File.new(
               Path: p,
               IsDir: true,
               RemoteEtag: entry.ETag,
@@ -285,13 +279,13 @@ module Main
               RemoteSeen: scanGen
             ))
 
-            _ = self.journal.Files.MarkSubtreeSeen(p, scanGen)
+            _ = prev.MarkSubtreeSeen(scanGen)
             log.Debug().Str("path", p).Msg("sync: discover remote: unchanged, subtree not listed")
             return false
           end
         end
 
-        _ = self.journal.Files.RecordRemote(journal.Entry.new(
+        _ = self.journal.Files.RecordRemote(journal.File.new(
           Path: p,
           IsDir: entry.IsDir,
           RemoteEtag: entry.ETag,
@@ -307,7 +301,8 @@ module Main
         # Attach the reason after the row exists, so a brand new entry keeps it.
         reason = self.remoteEntryError(entry, size)
         if reason != ""
-          _ = self.journal.Files.SetError(p, reason)
+          f, _, _ = self.journal.Files.FindPath(p)
+          _ = f.SetError(reason)
           log.Warn().Str("path", p).Str("reason", reason).Msg("sync: discover remote: incomplete entry")
         end
 
@@ -354,7 +349,7 @@ module Main
       handled = make(Hash[string, bool])
 
       # Local move detection: same inode, old synced path missing locally, new path exists locally.
-      localByInode = make(Hash[uint64, journal.Entry])
+      localByInode = make(Hash[uint64, journal.File])
       entries.each do |_, e|
         if e.Inode != 0 && self.tree.Join(e.Path).Exists()
           localByInode[e.Inode] = e
@@ -397,8 +392,8 @@ module Main
       end
 
       # Remote move detection: same fileid disappeared at old path and appeared at new path.
-      oldByFileID = make(Hash[string, journal.Entry])
-      newByFileID = make(Hash[string, journal.Entry])
+      oldByFileID = make(Hash[string, journal.File])
+      newByFileID = make(Hash[string, journal.File])
       entries.each do |_, e|
         if e.RemoteFileID != "" && e.RemoteSeen != scanGen && (e.LastSyncedFileID != "" || e.LastSyncedEtag != "" || e.RemoteEtag != "")
           oldByFileID[e.RemoteFileID] = e
@@ -654,7 +649,8 @@ module Main
         end
 
         if err
-          _ = self.journal.Files.SetError(a.Path, err.Error())
+          f, _, _ = self.journal.Files.FindPath(a.Path)
+          _ = f.SetError(err.Error())
           bl, blOK, blErr = self.journal.Blacklist.Get(a.Path)
           if blErr == nil
             if !blOK
@@ -711,7 +707,7 @@ module Main
           end
         end
 
-        _ = self.journal.Files.SetHasDirtyPlaceholder(e.Path, false)
+        _ = e.SetHasDirtyPlaceholder(false)
       end
     end
 
