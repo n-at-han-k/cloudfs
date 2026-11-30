@@ -1,0 +1,27 @@
+- name: Synced server tree appears on client
+  hosts: client-new-file
+  gather_facts: false
+  environment: "{{ test_env }}"
+  vars:
+    scenario: synced-server-tree
+  tasks:
+    - block:
+        - ansible.builtin.include_tasks: "{{ inventory_dir }}/setup.yml"
+
+        - ansible.builtin.include_tasks: "{{ inventory_dir }}/roles/verify_tasks_main.yml"
+          vars:
+            verify:
+              client:
+                files: [d/b.txt]
+                content:
+                  d/b.txt: "two\n"
+                database:
+                  files:
+                    - path: d
+                    - path: d/b.txt
+              server:
+                files: [d/b.txt]
+                content:
+                  d/b.txt: "two\n"
+      always:
+        - ansible.builtin.include_tasks: "{{ inventory_dir }}/roles/teardown_tasks_main.yml"

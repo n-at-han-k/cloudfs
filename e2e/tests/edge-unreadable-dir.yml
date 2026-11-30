@@ -1,0 +1,17 @@
+- name: Edge unreadable dir scenario
+  hosts: client-new-file
+  gather_facts: false
+  environment: "{{ test_env }}"
+  vars:
+    scenario: edge-unreadable-dir
+  tasks:
+    - block:
+        - ansible.builtin.include_tasks: "{{ inventory_dir }}/setup.yml"
+
+        - ansible.builtin.include_tasks: "{{ inventory_dir }}/roles/verify_tasks_main.yml"
+          vars:
+            verify:
+              client:
+                mounted: true
+      always:
+        - ansible.builtin.include_tasks: "{{ inventory_dir }}/roles/teardown_tasks_main.yml"

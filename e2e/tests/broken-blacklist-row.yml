@@ -1,0 +1,19 @@
+- name: Broken blacklist row scenario
+  hosts: client-new-file
+  gather_facts: false
+  environment: "{{ test_env }}"
+  vars:
+    scenario: broken-blacklist-row
+  tasks:
+    - block:
+        - ansible.builtin.include_tasks: "{{ inventory_dir }}/setup.yml"
+
+        - ansible.builtin.include_tasks: "{{ inventory_dir }}/roles/verify_tasks_main.yml"
+          vars:
+            verify:
+              client:
+                database:
+                  blacklist:
+                    - path: a.txt
+      always:
+        - ansible.builtin.include_tasks: "{{ inventory_dir }}/roles/teardown_tasks_main.yml"

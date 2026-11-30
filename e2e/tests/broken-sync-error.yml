@@ -1,0 +1,22 @@
+- name: Broken sync error state is recorded
+  hosts: client-new-file
+  gather_facts: false
+  environment: "{{ test_env }}"
+  vars:
+    scenario: broken-sync-error
+  tasks:
+    - block:
+        - ansible.builtin.include_tasks: "{{ inventory_dir }}/setup.yml"
+
+        - ansible.builtin.include_tasks: "{{ inventory_dir }}/roles/verify_tasks_main.yml"
+          vars:
+            verify:
+              client:
+                database:
+                  files:
+                    - path: a.txt
+                      where:
+                        sync_error:
+                          ne: ""
+      always:
+        - ansible.builtin.include_tasks: "{{ inventory_dir }}/roles/teardown_tasks_main.yml"

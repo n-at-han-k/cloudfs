@@ -1,0 +1,23 @@
+- name: Partial mixed subtree handled
+  hosts: client-new-file
+  gather_facts: false
+  environment: "{{ test_env }}"
+  vars:
+    scenario: partial-mixed-subtree
+  tasks:
+    - block:
+        - ansible.builtin.include_tasks: "{{ inventory_dir }}/setup.yml"
+
+        - ansible.builtin.include_tasks: "{{ inventory_dir }}/roles/verify_tasks_main.yml"
+          vars:
+            verify:
+              client:
+                files: [d/clean.txt, d/dirty.txt, d/err.txt, d/remote-v2.txt]
+                database:
+                  files:
+                    - path: d/clean.txt
+                    - path: d/dirty.txt
+                    - path: d/err.txt
+                    - path: d/remote-v2.txt
+      always:
+        - ansible.builtin.include_tasks: "{{ inventory_dir }}/roles/teardown_tasks_main.yml"
