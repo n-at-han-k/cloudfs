@@ -4,7 +4,6 @@ require "fmt"
 require "os"
 require "os/exec"
 require "path/filepath"
-require "strings"
 require "syscall"
 require "time"
 
@@ -114,53 +113,7 @@ module Main
 
       log.Info().Str("db", self.DBPath).Msg("journal ready")
 
-      relIfInside = lambda { |p| # (string) -> string
-        if p == ""
-          return ""
-        end
-
-        abs, err = filepath.Abs(p)
-        if err
-          return ""
-        end
-
-        rel, err = filepath.Rel(self.Mountpoint, abs)
-        if err
-          return ""
-        end
-
-        rel = filepath.ToSlash(rel)
-        if rel == "." || rel == ".." || strings.HasPrefix(rel, "../")
-          return ""
-        end
-
-        return rel
-      }
-
-      dbRel = relIfInside(self.DBPath)
-      socketRel = relIfInside(self.SocketPath)
-      mountRel = relIfInside(self.Mountpoint)
-
-      ignored = lambda { |p, isDir, hidden| # (string, bool, bool) -> bool
-        base = filepath.Base(p)
-        if strings.HasPrefix(base, ".openvfs-download-") || strings.HasPrefix(base, ".openvfs-upload-")
-          return true
-        end
-
-        Array[string].new(dbRel, dbRel + "-wal", dbRel + "-shm", socketRel, mountRel).each do |_, ig|
-          if ig == "" || ig == "-wal" || ig == "-shm"
-            next
-          end
-
-          if p == ig || strings.HasPrefix(p, ig + "/")
-            return true
-          end
-        end
-
-        return false
-      }
-
-      scanner = directory.NewScanner(self.Mountpoint, ignored, self.journal)
+      scanner = directory.NewScanner(self.Mountpoint, nil, self.journal)
 
       if self.RemoteURL == ""
         return errors.New("--remote is required")
@@ -232,7 +185,7 @@ module Main
 
       syncer.Request(SyncRequest.new(Cause: directory.Event.new(Kind: directory.Rescan)))
 
-      go directory.RunWatcher(ctx, self.Mountpoint, ignored, lambda { |event| # (directory.Event)
+      go directory.RunWatcher(ctx, self.Mountpoint, nil, lambda { |event| # (directory.Event)
         syncer.Request(SyncRequest.new(Cause: event))
         self.applyLocalEvent(scanner, event)
       })
