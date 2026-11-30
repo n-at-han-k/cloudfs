@@ -443,12 +443,30 @@ module Remote
     attr_accessor :Responses, Array[Response] # `xml:"DAV: response"`
   end
 
+  class LoggingTransport
+    attr_accessor :Base, http.RoundTripper
+
+    def RoundTrip(req) # (*http.Request) -> (*http.Response, error)
+      log.Debug().Str("method", req.Method).Str("url", req.URL.String()).Str("depth", req.Header.Get("Depth")).Str("destination", req.Header.Get("Destination")).Msg("http: request")
+      res, err = self.Base.RoundTrip(req)
+      if err != nil || res == nil
+        log.Warn().Err(err).Str("method", req.Method).Str("url", req.URL.String()).Msg("http: response error")
+        return res, err
+      end
+
+      log.Debug().Str("method", req.Method).Str("url", req.URL.String()).Int("status", res.StatusCode).Msg("http: response")
+      return res, nil
+    end
+  end
+
   # NewClient creates a WebDAV client with basic auth.
   def NewClient(endpoint, username, password, insecure) # (string, string, string, bool) -> (*Client, error)
-    httpClient = http.DefaultClient
+    base = http.DefaultTransport
     if insecure
-      httpClient = @http.Client.new(Transport: @http.Transport.new(TLSClientConfig: @tls.Config.new(InsecureSkipVerify: true)))
+      base = @http.Transport.new(TLSClientConfig: @tls.Config.new(InsecureSkipVerify: true))
     end
+
+    httpClient = @http.Client.new(Transport: @LoggingTransport.new(Base: base))
 
     hc = webdav.HTTPClientWithBasicAuth(httpClient, username, password)
     wc, err = webdav.NewClient(hc, endpoint)

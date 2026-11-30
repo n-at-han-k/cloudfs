@@ -1,0 +1,70 @@
+require "os"
+require "testing"
+require "time"
+
+require "example.com/project/src/journal"
+
+module Directory
+  def TestPathBaseAndDir(t) # (*testing.T) -> ()
+    p = Path("a/b/c.txt")
+    if p.Base() != "c.txt"
+      t.Errorf("base: %s", p.Base())
+    end
+
+    d = p.Dir()
+    if d.String() != "a/b"
+      t.Errorf("dir: %s", d.String())
+    end
+  end
+
+  def TestPathConflictFile(t) # (*testing.T) -> ()
+    p = Path("docs/report.txt")
+    at = time.Date(2026, 1, 2, 15, 4, 5, 0, time.UTC)
+    name = p.ConflictFileName(at)
+    cp = Path(name)
+    if !cp.IsConflictFile()
+      t.Errorf("expected conflict file: %s", name)
+    end
+
+    plain = Path("docs/report.txt")
+    if plain.IsConflictFile()
+      t.Errorf("plain file should not be conflict")
+    end
+  end
+
+  def TestPathDownloadTemp(t) # (*testing.T) -> ()
+    p = Path("docs/report.txt")
+    pat = p.DownloadTempPattern()
+    tmp = Path("docs/" + pat)
+    if !tmp.IsDownloadTemp()
+      t.Errorf("expected download temp pattern to be recognized: %s", pat)
+    end
+
+    plain = Path("docs/report.txt")
+    if plain.IsDownloadTemp()
+      t.Errorf("plain file should not be download temp")
+    end
+  end
+
+  def TestPathIsHidden(t) # (*testing.T) -> ()
+    hidden = Path(".git/config")
+    if !hidden.IsHidden()
+      t.Errorf("dot path should be hidden")
+    end
+
+    plain = Path("docs/readme.txt")
+    if plain.IsHidden()
+      t.Errorf("normal path should not be hidden")
+    end
+  end
+
+  def TestItemTypeOfMode(t) # (*testing.T) -> ()
+    if ItemTypeOfMode(os.ModeDir) != journal.ItemTypeDirectory
+      t.Errorf("expected directory type")
+    end
+
+    if ItemTypeOfMode(os.ModeSymlink) != journal.ItemTypeSymLink
+      t.Errorf("expected symlink type")
+    end
+  end
+end

@@ -1,0 +1,58 @@
+require "testing"
+
+module Mounts
+  def TestValidateName(t) # (*testing.T) -> ()
+    if ValidateName("") == nil
+      t.Errorf("empty name should fail")
+    end
+
+    if ValidateName("../bad") == nil
+      t.Errorf("path traversal should fail")
+    end
+
+    if ValidateName("a/b") == nil
+      t.Errorf("slash should fail")
+    end
+
+    if (err = ValidateName("good-name"))
+      t.Errorf("valid name rejected: %v", err)
+    end
+  end
+
+  def TestConfigRoundTrip(t) # (*testing.T) -> ()
+    dir = t.TempDir()
+    t.Setenv("XDG_CONFIG_HOME", dir)
+
+    cfg = Config.new()
+    cfg.Name = "t"
+    cfg.Root = "/tmp/root"
+    cfg.Mountpoint = "/tmp/mnt"
+    cfg.Remote = "https://example.test/dav"
+
+    if (err = SaveConfig(cfg))
+      t.Fatalf("save: %v", err)
+    end
+
+    loaded, loadErr = LoadConfig("t")
+    if loadErr != nil
+      t.Fatalf("load: %v", loadErr)
+    end
+
+    if loaded.Remote != cfg.Remote
+      t.Errorf("remote mismatch: %s", loaded.Remote)
+    end
+
+    if loaded.Name != cfg.Name
+      t.Errorf("name mismatch: %s", loaded.Name)
+    end
+
+    if (err = RemoveConfig("t"))
+      t.Fatalf("remove: %v", err)
+    end
+
+    _, missingErr = LoadConfig("t")
+    if missingErr == nil
+      t.Errorf("expected load error after remove")
+    end
+  end
+end

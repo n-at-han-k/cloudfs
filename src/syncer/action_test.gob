@@ -1,0 +1,30 @@
+require "testing"
+
+require "example.com/project/src/journal"
+
+module Syncer
+  def TestActionBeforeOrdersByOpThenPath(t) # (*testing.T) -> ()
+    a = Action.new(Op: OpDownloadPlaceholder, Path: "b", Entry: journal.File.new())
+    b = Action.new(Op: OpDownloadPlaceholder, Path: "a", Entry: journal.File.new())
+    if a.Before(b)
+      t.Errorf("expected path a before b for same op")
+    end
+
+    c = Action.new(Op: OpDownloadContent, Path: "a", Entry: journal.File.new())
+    if !a.Before(c)
+      t.Errorf("expected lower op before higher op")
+    end
+  end
+
+  def TestSyncOpString(t) # (*testing.T) -> ()
+    a = Action.new(Op: OpDownloadPlaceholder, Path: "a", Entry: journal.File.new())
+    if a.Op.String() != "DownloadPlaceholder"
+      t.Errorf("unexpected op string: %s", a.Op.String())
+    end
+
+    b = Action.new(Op: OpNone, Path: "b", Entry: journal.File.new())
+    if b.Op.String() != "None"
+      t.Errorf("unexpected op string: %s", b.Op.String())
+    end
+  end
+end

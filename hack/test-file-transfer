@@ -14,14 +14,68 @@ DIR_A="${DIR_A:-$ROOT/tmp/smoke-a}"
 DIR_B="${DIR_B:-$ROOT/tmp/smoke-b}"
 MNT_A="${MNT_A:-$DIR_A/mnt}"
 MNT_B="${MNT_B:-$DIR_B/mnt}"
+POLL_INTERVAL="${POLL_INTERVAL:-2}"
+
+remote_hrefs() {
+  curl -sk -u "$REMOTE_USER:$REMOTE_PASS" -X PROPFIND -H 'Depth: 1' "$REMOTE" \
+    | grep -oP '(?<=<d:href>)[^<]+' || true
+}
+
+remote_has_file() {
+  local name="$1"
+  remote_hrefs | grep -Fq "$name"
+}
+
+dump_diagnostics() {
+  local name="$1" file="$2"
+  echo
+  echo "=== diagnostics: $name missing $file ==="
+  echo "--- remote PROPFIND Depth:1 ---"
+  remote_hrefs || true
+
+  for n in "$NAME_A" "$NAME_B"; do
+    local log db
+    log="$HOME/.local/share/openvfs/mounts/$n/openvfs.log"
+    db="$HOME/.local/share/openvfs/mounts/$n/journal.db"
+    echo "--- $n recent log ($file/upload/sync/delete/remote) ---"
+    if [ -f "$log" ]; then
+      grep -nE "$file|upload:|remote file|DeleteLocal|DeleteRemote|discover remote|sync action|sync: done|sync propagate" "$log" | tail -n 60 || true
+    else
+      echo "(no log: $log)"
+    fi
+    echo "--- $n journal row ---"
+    if [ -f "$db" ] && command -v sqlite3 >/dev/null 2>&1; then
+      sqlite3 "$db" "SELECT path,is_dir,remote_etag,remote_seen,last_synced_etag,last_synced_fileid,remote_fileid,remote_size,state,sync_error FROM files WHERE path='$file';" || true
+    else
+      echo "(no db/sqlite3: $db)"
+    fi
+  done
+  echo "=== end diagnostics ==="
+  echo
+}
 
 wait_for_file() {
   local path="$1" timeout="${2:-60}" i=0
+  local file
+  file="$(basename "$path")"
   while [ "$i" -lt "$timeout" ]; do
-    [ -f "$path" ] && return 0
+    if [ -f "$path" ]; then
+      echo "[ok] local file present: $path"
+      return 0
+    fi
+    if (( i % POLL_INTERVAL == 0 )); then
+      if remote_has_file "$file"; then
+        echo "[wait ${i}s] remote has $file; local missing: $path"
+      else
+        echo "[wait ${i}s] remote missing $file; local missing: $path"
+      fi
+    fi
     sleep 1
     i=$((i + 1))
   done
+
+  echo "[timeout] $path not present after ${timeout}s"
+  dump_diagnostics "$file" "$file"
   return 1
 }
 
@@ -50,13 +104,22 @@ echo "$REMOTE_PASS" | "$BIN" mount add "$NAME_B" "$DIR_B" "$MNT_B" \
 "$BIN" -v mount up "$NAME_B"
 sleep 3
 
-echo "hello-from-a-$(date +%s)" > "$MNT_A/smoke-from-a.txt"
-wait_for_file "$MNT_B/smoke-from-a.txt" 60
-cat "$MNT_B/smoke-from-a.txt"
+FILE_A="smoke-from-a.txt"
+FILE_B="smoke-from-b.txt"
 
-echo "hello-from-b-$(date +%s)" > "$MNT_B/smoke-from-b.txt"
-wait_for_file "$MNT_A/smoke-from-b.txt" 60
-cat "$MNT_A/smoke-from-b.txt"
+echo "hello-from-a-$(date +%s)" > "$MNT_A/$FILE_A"
+if ! wait_for_file "$MNT_B/$FILE_A" 60; then
+  echo "FAIL: $FILE_A did not reach $NAME_B"
+  exit 1
+fi
+cat "$MNT_B/$FILE_A"
+
+echo "hello-from-b-$(date +%s)" > "$MNT_B/$FILE_B"
+if ! wait_for_file "$MNT_A/$FILE_B" 60; then
+  echo "FAIL: $FILE_B did not reach $NAME_A"
+  exit 1
+fi
+cat "$MNT_A/$FILE_B"
 
 "$BIN" uploads ls --mount "$NAME_A" || true
 "$BIN" downloads ls --mount "$NAME_A" || true

@@ -1,0 +1,54 @@
+require "testing"
+require "time"
+
+module Remote
+  def TestEntrySyncSize(t) # (*testing.T) -> ()
+    f = Entry.new(IsDir: false, Size: 12)
+    if f.SyncSize() != 12
+      t.Errorf("file size: %d", f.SyncSize())
+    end
+
+    d = Entry.new(IsDir: true, Size: 12)
+    if d.SyncSize() != 0
+      t.Errorf("dir size should be 0: %d", d.SyncSize())
+    end
+  end
+
+  def TestEntrySyncModTime(t) # (*testing.T) -> ()
+    z = Entry.new()
+    if z.SyncModTime() != 0
+      t.Errorf("zero modtime should be 0")
+    end
+
+    at = time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
+    e = Entry.new(ModTime: at)
+    if e.SyncModTime() != at.Unix()
+      t.Errorf("unexpected modtime: %d", e.SyncModTime())
+    end
+  end
+
+  def TestEntryIsValid(t) # (*testing.T) -> ()
+    ok = Entry.new(ETag: "\"e\"", FileID: "id", Perm: "R", Size: 0)
+    if ok.IsValid() != EntryIsValid
+      t.Errorf("expected valid entry, got %d", ok.IsValid())
+    end
+
+    missing = Entry.new(ETag: "", FileID: "", Perm: "", Size: 10)
+    got = missing.IsValid()
+    if got&EntryMissingETag == 0
+      t.Errorf("missing etag flag: %d", got)
+    end
+
+    if got&EntryMissingFileID == 0
+      t.Errorf("missing fileid flag: %d", got)
+    end
+
+    if got&EntryMissingChecksum == 0
+      t.Errorf("missing checksum flag: %d", got)
+    end
+
+    if got&EntryMissingPerm == 0
+      t.Errorf("missing perm flag: %d", got)
+    end
+  end
+end

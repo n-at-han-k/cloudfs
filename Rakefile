@@ -73,6 +73,13 @@ namespace :test do
     sh "tmuxinator", "start", "-p", config
   end
 
+  desc "Run transpiled Gob unit tests"
+  task :unit => [:build] do
+    cd BUILD_DIR do
+      sh "go", "test", "./src/directory/...", "./src/mounts/...", "./src/remote/...", "./src/syncer/..."
+    end
+  end
+
   namespace :e2e do
     desc "Regenerate e2e/roles/state_vars_cli.yml from the CLI's own command tree"
     task spec: [:build] do

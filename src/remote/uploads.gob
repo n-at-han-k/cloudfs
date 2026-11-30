@@ -50,8 +50,10 @@ module Remote
     attr_accessor :Base, webdav.HTTPClient
 
     def RoundTrip(req) # (*http.Request) -> (*http.Response, error)
+      log.Debug().Str("method", req.Method).Str("url", req.URL.String()).Str("upload-offset", req.Header.Get("Upload-Offset")).Str("upload-length", req.Header.Get("Upload-Length")).Str("content-length", req.Header.Get("Content-Length")).Str("tus-resumable", req.Header.Get("Tus-Resumable")).Msg("http: request")
       res, err = self.Base.Do(req)
       if err != nil || res == nil
+        log.Warn().Err(err).Str("method", req.Method).Str("url", req.URL.String()).Msg("http: response error")
         return res, err
       end
 
@@ -65,6 +67,7 @@ module Remote
         end
       end
 
+      log.Debug().Str("method", req.Method).Str("url", req.URL.String()).Int("status", res.StatusCode).Str("upload-offset", res.Header.Get("Upload-Offset")).Str("location", res.Header.Get("Location")).Msg("http: response")
       return res, nil
     end
   end
