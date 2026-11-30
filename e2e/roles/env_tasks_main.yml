@@ -1,8 +1,6 @@
 # Reset: whatever an earlier run left behind is stopped and deleted, so a test
 # always starts from nothing even if its predecessor was interrupted.
-- ansible.builtin.include_role:
-    name: teardown
-    tasks_from: stop
+- ansible.builtin.include_tasks: teardown_tasks_stop.yml
 
 - name: Delete any state left by an earlier run of this test
   ansible.builtin.file:

@@ -58,8 +58,7 @@
     fail_msg: "{{ scratch }}/mnt mounted={{ mounted_now.rc == 0 }}, expected {{ verify.client.mounted }}"
   when: verify.client.mounted is defined
 
-- ansible.builtin.include_role:
-    name: facts
+- ansible.builtin.include_tasks: facts_tasks_main.yml
 
 - name: "`mount status` reports the expected values"
   ansible.builtin.assert:

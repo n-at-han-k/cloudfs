@@ -1,4 +1,4 @@
-- ansible.builtin.include_tasks: stop.yml
+- ansible.builtin.include_tasks: teardown_tasks_stop.yml
 
 - name: Remove the scratch tree
   ansible.builtin.file:

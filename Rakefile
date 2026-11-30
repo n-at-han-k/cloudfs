@@ -82,32 +82,38 @@ namespace :test do
   end
 
   namespace :e2e do
-    desc "Regenerate e2e/roles/state/vars/cli.yml from the CLI's own command tree"
+    desc "Regenerate e2e/roles/state_vars_cli.yml from the CLI's own command tree"
     task spec: [:build] do
       require "yaml"
 
       out, status = Open3.capture2("./#{BUILD_DIR}/openvfs", "spec")
       abort("openvfs spec failed") unless status.success?
 
+      defaults = { "name" => "t", "mount" => "t" }
       commands = {}
       walk = lambda do |c|
         if c["commands"]
           c["commands"].each { |sub| walk.call(sub) }
         elsif !c["path"].to_s.empty? && c["path"] != "spec"
-          commands[c["path"]] = {
-            "argv"  => c["path"].tr(".", " "),
-            "args"  => c["args"],
-            "flags" => c["flags"].to_h { |f| [f["name"], f.slice("type", "default", "shorthand")] }
-          }.tap { |h| h["stdin"] = c.dig("annotations", "stdin") if c.dig("annotations", "stdin") }
+          argv = c["path"].split(".")
+          c.fetch("args", []).each { |a| argv << (defaults[a] || "<#{a}>") }
+          c.fetch("flags", []).each do |f|
+            key = f["name"]
+            next unless defaults.key?(key)
+            argv << "--#{key}" << defaults[key]
+          end
+          entry = { "argv" => argv }
+          entry["stdin"] = c.dig("annotations", "stdin") if c.dig("annotations", "stdin")
+          commands[c["path"]] = entry
         end
       end
       walk.call(JSON.parse(out))
 
-      path = "e2e/roles/state/vars/cli.yml"
+      path = "e2e/roles/state_vars_cli.yml"
       File.write(path, <<~HEADER + { "cli_commands" => commands }.to_yaml.sub(/\A---\n/, ""))
-        # Every command the CLI exposes, with its positional arguments, flags and
-        # whether it reads stdin. Generated from `openvfs spec`, which walks the
-        # cobra tree itself, by: rake test:e2e:spec
+        # Every command the CLI exposes, with a ready-to-run argv using the e2e
+        # test defaults (mount name "t"). Generated from `openvfs spec` by:
+        #   rake test:e2e:spec
         #
         # DO NOT EDIT. Regenerate it when the CLI changes.
       HEADER

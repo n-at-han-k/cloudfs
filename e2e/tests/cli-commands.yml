@@ -4,9 +4,6 @@
   environment: "{{ test_env }}"
   vars:
     scenario: empty
-    # Commands left out of the sweep: they change state, need an id that only a
-    # transfer in flight has, or block. The lifecycle of the first group is
-    # covered by cli-mount-lifecycle.
     skipped:
       - mount.run
       - mount.add
@@ -27,7 +24,7 @@
 
         - name: Read the generated command spec
           ansible.builtin.include_vars:
-            file: "{{ inventory_dir }}/roles/state/vars/cli.yml"
+            file: "{{ inventory_dir }}/roles/state_vars_cli.yml"
 
         - name: Every skipped command still exists in the spec
           ansible.builtin.assert:
@@ -38,18 +35,20 @@
             swept: "{{ cli_commands.keys() | difference(skipped) | sort }}"
 
         - name: Run each of them
-          ansible.builtin.include_role: { name: state }
-          vars:
-            state:
-              client:
-                cli: "{{ swept }}"
+          ansible.builtin.command:
+            argv: "{{ [openvfs] + cli_commands[item].argv }}"
+          loop: "{{ swept }}"
+          loop_control:
+            label: "{{ item }}"
+          register: sweep_results
+          changed_when: true
 
         - name: The sweep covered the whole spec apart from the skipped commands
           ansible.builtin.assert:
             that: "swept | length == (cli_commands | length) - (skipped | length)"
 
         - name: The mount survived the sweep
-          ansible.builtin.include_role: { name: verify }
+          ansible.builtin.include_tasks: "{{ inventory_dir }}/roles/verify_tasks_main.yml"
           vars:
             verify:
               client:
@@ -59,4 +58,4 @@
                 status: { configured: 1, running: 1 }
                 ls: { names: [t] }
       always:
-        - ansible.builtin.include_role: { name: teardown }
+        - ansible.builtin.include_tasks: "{{ inventory_dir }}/roles/teardown_tasks_main.yml"

@@ -1,0 +1,123 @@
+# Every command the CLI exposes, with a ready-to-run argv using the e2e
+# test defaults (mount name "t"). Generated from `openvfs spec` by:
+#   rake test:e2e:spec
+#
+# DO NOT EDIT. Regenerate it when the CLI changes.
+cli_commands:
+  auth.rm:
+    argv:
+    - auth
+    - rm
+    - t
+  auth.set:
+    argv:
+    - auth
+    - set
+    - t
+    stdin: password
+  auth.status:
+    argv:
+    - auth
+    - status
+    - t
+  downloads.cancel:
+    argv:
+    - downloads
+    - cancel
+    - <id>
+    - --mount
+    - t
+  downloads.ls:
+    argv:
+    - downloads
+    - ls
+    - --mount
+    - t
+  downloads.pause:
+    argv:
+    - downloads
+    - pause
+    - <id>
+    - --mount
+    - t
+  downloads.resume:
+    argv:
+    - downloads
+    - resume
+    - <id>
+    - --mount
+    - t
+  logs:
+    argv:
+    - logs
+    - t
+  mount.add:
+    argv:
+    - mount
+    - add
+    - t
+    - <root>
+    - <mountpoint>
+    stdin: password
+  mount.down:
+    argv:
+    - mount
+    - down
+    - t
+  mount.ls:
+    argv:
+    - mount
+    - ls
+  mount.rm:
+    argv:
+    - mount
+    - rm
+    - t
+  mount.run:
+    argv:
+    - mount
+    - run
+    - <root>
+    - <mountpoint>
+    - --name
+    - t
+  mount.status:
+    argv:
+    - mount
+    - status
+    - t
+  mount.up:
+    argv:
+    - mount
+    - up
+    - t
+  status:
+    argv:
+    - status
+  uploads.cancel:
+    argv:
+    - uploads
+    - cancel
+    - <id>
+    - --mount
+    - t
+  uploads.ls:
+    argv:
+    - uploads
+    - ls
+    - --mount
+    - t
+  uploads.pause:
+    argv:
+    - uploads
+    - pause
+    - <id>
+    - --mount
+    - t
+  uploads.resume:
+    argv:
+    - uploads
+    - resume
+    - <id>
+    - --mount
+    - t

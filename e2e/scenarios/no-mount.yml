@@ -1,8 +1,7 @@
-# Given: a reachable server and a client with no mount registered at all.
 state:
   client:
     config:
       remote_user: admin
-      remote_pass: admin        # piped into `openvfs mount add`
+      remote_pass: admin
       remote_insecure: true
   server: {}

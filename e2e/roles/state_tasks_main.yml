@@ -3,20 +3,9 @@
 #   state.client.files     path -> content | {content|src|size, mode, mtime}
 #   state.client.dirs      [path]
 #   state.client.database   {files: [{path, set: {column: value}}]}
-#   state.client.cli       CLI calls as <command>.<action>: {args}, in order
-#                          (`openvfs spec` lists every command; library/openvfs.py
-#                          turns one into argv)
-#   state.client.config    mount config values the CLI calls default to
 #   state.server.files     path -> content | {content}
 #   state.server.dirs      [path]
-#   state.server.config    opencloud env values (applied by roles/server)
-- name: CLI calls
-  ansible.builtin.include_tasks: cli.yml
-  loop: "{{ state.client.cli | default({}) | cli_calls }}"
-  loop_control:
-    loop_var: call
-    label: "{{ call.cmd }}"
-
+#   state.server.config    opencloud env values (applied by server_tasks_main.yml)
 - name: Client directories
   ansible.builtin.file:
     path: "{{ scratch }}/mnt/{{ item }}"

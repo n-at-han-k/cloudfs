@@ -8,14 +8,14 @@
     - block:
         - ansible.builtin.include_tasks: "{{ inventory_dir }}/setup.yml"
 
-        - ansible.builtin.include_role: { name: state }
+        - ansible.builtin.include_tasks: "{{ inventory_dir }}/roles/state_tasks_main.yml"
           vars:
             state:
               client:
                 files:
                   from-client.txt: "hello-from-client\n"
 
-        - ansible.builtin.include_role: { name: verify }
+        - ansible.builtin.include_tasks: "{{ inventory_dir }}/roles/verify_tasks_main.yml"
           vars:
             verify:
               server:
@@ -24,4 +24,4 @@
                 database:
                   files: [from-client.txt]
       always:
-        - ansible.builtin.include_role: { name: teardown }
+        - ansible.builtin.include_tasks: "{{ inventory_dir }}/roles/teardown_tasks_main.yml"

@@ -9,7 +9,7 @@
         - ansible.builtin.include_tasks: "{{ inventory_dir }}/setup.yml"
 
         - name: Nothing is registered to begin with
-          ansible.builtin.include_role: { name: verify }
+          ansible.builtin.include_tasks: "{{ inventory_dir }}/roles/verify_tasks_main.yml"
           vars:
             verify:
               cli:
@@ -20,14 +20,23 @@
                 mounted: false
 
         - name: add registers the mount, stopped
-          ansible.builtin.include_role: { name: state }
-          vars:
-            state:
-              client:
-                cli:
-                  mount:
-                    add: {}
-        - ansible.builtin.include_role: { name: verify }
+          ansible.builtin.command:
+            argv:
+              - "{{ openvfs }}"
+              - mount
+              - add
+              - "{{ mount }}"
+              - "{{ scratch }}/root"
+              - "{{ scratch }}/mnt"
+              - --force
+              - --remote
+              - "{{ dav_url }}"
+              - --remote-insecure
+              - --remote-user
+              - "{{ dav_user }}"
+            stdin: "{{ dav_pass }}"
+          changed_when: true
+        - ansible.builtin.include_tasks: "{{ inventory_dir }}/roles/verify_tasks_main.yml"
           vars:
             verify:
               cli:
@@ -39,14 +48,17 @@
                 status: { running: false, pid: 0, socket_alive: false }
 
         - name: up starts the mount
-          ansible.builtin.include_role: { name: state }
-          vars:
-            state:
-              client:
-                cli:
-                  mount:
-                    up: {}
-        - ansible.builtin.include_role: { name: verify }
+          ansible.builtin.command:
+            argv: ["{{ openvfs }}", mount, up, "{{ mount }}"]
+          changed_when: true
+        - name: Wait for the FUSE mount to appear
+          ansible.builtin.shell: "grep -q ' {{ scratch }}/mnt ' /proc/mounts"
+          register: mounted_yet
+          until: mounted_yet.rc == 0
+          retries: 30
+          delay: 1
+          changed_when: false
+        - ansible.builtin.include_tasks: "{{ inventory_dir }}/roles/verify_tasks_main.yml"
           vars:
             verify:
               cli:
@@ -57,14 +69,10 @@
                 status: { running: true, socket_alive: true }
 
         - name: down stops the mount but keeps the config
-          ansible.builtin.include_role: { name: state }
-          vars:
-            state:
-              client:
-                cli:
-                  mount:
-                    down: {}
-        - ansible.builtin.include_role: { name: verify }
+          ansible.builtin.command:
+            argv: ["{{ openvfs }}", mount, down, "{{ mount }}"]
+          changed_when: true
+        - ansible.builtin.include_tasks: "{{ inventory_dir }}/roles/verify_tasks_main.yml"
           vars:
             verify:
               cli:
@@ -76,14 +84,10 @@
                 status: { running: false, socket_alive: false }
 
         - name: rm removes the config
-          ansible.builtin.include_role: { name: state }
-          vars:
-            state:
-              client:
-                cli:
-                  mount:
-                    rm: {}
-        - ansible.builtin.include_role: { name: verify }
+          ansible.builtin.command:
+            argv: ["{{ openvfs }}", mount, rm, "{{ mount }}", --force]
+          changed_when: true
+        - ansible.builtin.include_tasks: "{{ inventory_dir }}/roles/verify_tasks_main.yml"
           vars:
             verify:
               cli:
@@ -93,4 +97,4 @@
               client:
                 mounted: false
       always:
-        - ansible.builtin.include_role: { name: teardown }
+        - ansible.builtin.include_tasks: "{{ inventory_dir }}/roles/teardown_tasks_main.yml"
