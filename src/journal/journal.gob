@@ -157,7 +157,18 @@ module Journal
       return nil, fmt.Errorf("journal: mkdir for %s: %w", path, err)
     end
 
-    db, err = sql.Open("sqlite", path)
+    # The pragmas belong in the DSN, not in a db.Exec. sql.Open hands back a
+    # connection *pool*, and a PRAGMA sent through db.Exec applies to whichever
+    # single connection the pool happened to lend it. journal_mode is recorded
+    # in the file so it sticks, but busy_timeout and foreign_keys are
+    # per-connection state: set by Exec they hold on one connection and sit at
+    # their defaults — 0 and OFF — on every other one the pool opens. A
+    # concurrent writer on such a connection then fails instantly with
+    # SQLITE_BUSY instead of waiting out the lock, and foreign keys go
+    # unenforced. In the DSN every connection the pool opens gets them.
+    dsn = fmt.Sprintf("file:%s?_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)&_pragma=synchronous(1)&_pragma=foreign_keys(1)", path)
+
+    db, err = sql.Open("sqlite", dsn)
     if err
       return nil, fmt.Errorf("journal: open %s: %w", path, err)
     end
@@ -165,19 +176,6 @@ module Journal
     if (err = db.Ping())
       db.Close()
       return nil, fmt.Errorf("journal: ping %s: %w", path, err)
-    end
-
-    Array[string].new(
-      "PRAGMA busy_timeout = 5000",
-      "PRAGMA journal_mode = WAL",
-      "PRAGMA synchronous = NORMAL",
-      "PRAGMA foreign_keys = ON"
-    ).each do |_, pragma|
-      _, err = db.Exec(pragma)
-      if err
-        db.Close()
-        return nil, fmt.Errorf("journal: %s on %s: %w", pragma, path, err)
-      end
     end
 
     j = @Journal.new(
