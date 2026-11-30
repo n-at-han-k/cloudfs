@@ -1,0 +1,62 @@
+- name: Every command in the generated spec runs against a live mount
+  hosts: cli-commands
+  gather_facts: false
+  environment: "{{ test_env }}"
+  vars:
+    scenario: empty
+    # Commands left out of the sweep: they change state, need an id that only a
+    # transfer in flight has, or block. The lifecycle of the first group is
+    # covered by cli-mount-lifecycle.
+    skipped:
+      - mount.run
+      - mount.add
+      - mount.rm
+      - mount.up
+      - mount.down
+      - auth.set
+      - auth.rm
+      - uploads.pause
+      - uploads.resume
+      - uploads.cancel
+      - downloads.pause
+      - downloads.resume
+      - downloads.cancel
+  tasks:
+    - block:
+        - ansible.builtin.include_tasks: "{{ inventory_dir }}/setup.yml"
+
+        - name: Read the generated command spec
+          ansible.builtin.include_vars:
+            file: "{{ inventory_dir }}/roles/state/vars/cli.yml"
+
+        - name: Every skipped command still exists in the spec
+          ansible.builtin.assert:
+            that: "skipped | difference(cli_commands.keys() | list) | length == 0"
+            fail_msg: "renamed or removed: {{ skipped | difference(cli_commands.keys() | list) }}"
+
+        - ansible.builtin.set_fact:
+            swept: "{{ cli_commands.keys() | difference(skipped) | sort }}"
+
+        - name: Run each of them
+          ansible.builtin.include_role: { name: state }
+          vars:
+            state:
+              client:
+                cli: "{{ swept }}"
+
+        - name: The sweep covered the whole spec apart from the skipped commands
+          ansible.builtin.assert:
+            that: "swept | length == (cli_commands | length) - (skipped | length)"
+
+        - name: The mount survived the sweep
+          ansible.builtin.include_role: { name: verify }
+          vars:
+            verify:
+              client:
+                mounted: true
+                status: { running: true, socket_alive: true }
+              cli:
+                status: { configured: 1, running: 1 }
+                ls: { names: [t] }
+      always:
+        - ansible.builtin.include_role: { name: teardown }

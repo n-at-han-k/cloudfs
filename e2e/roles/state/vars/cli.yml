@@ -1,0 +1,283 @@
+# Every command the CLI exposes, with its positional arguments, flags and
+# whether it reads stdin. Generated from `openvfs spec`, which walks the
+# cobra tree itself, by: rake test:e2e:spec
+#
+# DO NOT EDIT. Regenerate it when the CLI changes.
+cli_commands:
+  auth.rm:
+    argv: auth rm
+    args:
+    - mount
+    flags:
+      verbose:
+        type: bool
+        default: 'false'
+        shorthand: v
+  auth.set:
+    argv: auth set
+    args:
+    - mount
+    flags:
+      username:
+        type: string
+        default: ''
+        shorthand: ''
+      verbose:
+        type: bool
+        default: 'false'
+        shorthand: v
+    stdin: password
+  auth.status:
+    argv: auth status
+    args:
+    - mount
+    flags:
+      verbose:
+        type: bool
+        default: 'false'
+        shorthand: v
+  downloads.cancel:
+    argv: downloads cancel
+    args:
+    - id
+    flags:
+      mount:
+        type: string
+        default: ''
+        shorthand: ''
+      verbose:
+        type: bool
+        default: 'false'
+        shorthand: v
+  downloads.ls:
+    argv: downloads ls
+    args: []
+    flags:
+      mount:
+        type: string
+        default: ''
+        shorthand: ''
+      verbose:
+        type: bool
+        default: 'false'
+        shorthand: v
+  downloads.pause:
+    argv: downloads pause
+    args:
+    - id
+    flags:
+      mount:
+        type: string
+        default: ''
+        shorthand: ''
+      verbose:
+        type: bool
+        default: 'false'
+        shorthand: v
+  downloads.resume:
+    argv: downloads resume
+    args:
+    - id
+    flags:
+      mount:
+        type: string
+        default: ''
+        shorthand: ''
+      verbose:
+        type: bool
+        default: 'false'
+        shorthand: v
+  logs:
+    argv: logs
+    args:
+    - mount
+    flags:
+      lines:
+        type: int
+        default: '200'
+        shorthand: "n"
+      stream:
+        type: bool
+        default: 'false'
+        shorthand: f
+      verbose:
+        type: bool
+        default: 'false'
+        shorthand: v
+  mount.add:
+    argv: mount add
+    args:
+    - name
+    - root
+    - mountpoint
+    flags:
+      force:
+        type: bool
+        default: 'false'
+        shorthand: ''
+      owner:
+        type: string
+        default: ''
+        shorthand: ''
+      remote:
+        type: string
+        default: ''
+        shorthand: ''
+      remote-insecure:
+        type: bool
+        default: 'false'
+        shorthand: ''
+      remote-user:
+        type: string
+        default: ''
+        shorthand: ''
+      verbose:
+        type: bool
+        default: 'false'
+        shorthand: v
+    stdin: password
+  mount.down:
+    argv: mount down
+    args:
+    - name
+    flags:
+      verbose:
+        type: bool
+        default: 'false'
+        shorthand: v
+  mount.ls:
+    argv: mount ls
+    args: []
+    flags:
+      verbose:
+        type: bool
+        default: 'false'
+        shorthand: v
+  mount.rm:
+    argv: mount rm
+    args:
+    - name
+    flags:
+      force:
+        type: bool
+        default: 'false'
+        shorthand: ''
+      verbose:
+        type: bool
+        default: 'false'
+        shorthand: v
+  mount.run:
+    argv: mount run
+    args:
+    - root
+    - mountpoint
+    flags:
+      db:
+        type: string
+        default: ''
+        shorthand: ''
+      log-file:
+        type: string
+        default: ''
+        shorthand: ''
+      name:
+        type: string
+        default: ''
+        shorthand: ''
+      owner:
+        type: string
+        default: ''
+        shorthand: ''
+      remote:
+        type: string
+        default: ''
+        shorthand: ''
+      remote-insecure:
+        type: bool
+        default: 'false'
+        shorthand: ''
+      socket:
+        type: string
+        default: ''
+        shorthand: s
+      verbose:
+        type: bool
+        default: 'false'
+        shorthand: v
+  mount.status:
+    argv: mount status
+    args:
+    - name
+    flags:
+      verbose:
+        type: bool
+        default: 'false'
+        shorthand: v
+  mount.up:
+    argv: mount up
+    args:
+    - name
+    flags:
+      verbose:
+        type: bool
+        default: 'false'
+        shorthand: v
+  status:
+    argv: status
+    args: []
+    flags:
+      verbose:
+        type: bool
+        default: 'false'
+        shorthand: v
+  uploads.cancel:
+    argv: uploads cancel
+    args:
+    - id
+    flags:
+      mount:
+        type: string
+        default: ''
+        shorthand: ''
+      verbose:
+        type: bool
+        default: 'false'
+        shorthand: v
+  uploads.ls:
+    argv: uploads ls
+    args: []
+    flags:
+      mount:
+        type: string
+        default: ''
+        shorthand: ''
+      verbose:
+        type: bool
+        default: 'false'
+        shorthand: v
+  uploads.pause:
+    argv: uploads pause
+    args:
+    - id
+    flags:
+      mount:
+        type: string
+        default: ''
+        shorthand: ''
+      verbose:
+        type: bool
+        default: 'false'
+        shorthand: v
+  uploads.resume:
+    argv: uploads resume
+    args:
+    - id
+    flags:
+      mount:
+        type: string
+        default: ''
+        shorthand: ''
+      verbose:
+        type: bool
+        default: 'false'
+        shorthand: v

@@ -1,0 +1,26 @@
+# One CLI call: `call.cmd` is a dotted command path, `call.args` its arguments.
+# The openvfs module asks the binary for its own command tree and builds the
+# argv from there, so a step names the command and its arguments, nothing more.
+- name: "openvfs {{ call.cmd }}"
+  openvfs:
+    binary: "{{ openvfs }}"
+    command: "{{ call.cmd }}"
+    args: "{{ call.args }}"
+    defaults: "{{ cli_defaults | combine(state.client.config | default({})) }}"
+    expect_rc: "{{ call.args.rc | default(0) }}"
+  register: cli_call
+
+- name: Keep the call's result for verification
+  ansible.builtin.set_fact:
+    cli_last: "{{ cli_call | dict2items
+                  | selectattr('key', 'in', ['cmd', 'argv', 'rc', 'stdout', 'stderr', 'json', 'fields'])
+                  | items2dict | combine({'cmd': call.cmd}) }}"
+
+- name: Wait for the FUSE mount to appear
+  ansible.builtin.shell: "grep -q ' {{ scratch }}/mnt ' /proc/mounts"
+  register: mounted_yet
+  until: mounted_yet.rc == 0
+  retries: 30
+  delay: 1
+  changed_when: false
+  when: call.cmd == 'mount.up'

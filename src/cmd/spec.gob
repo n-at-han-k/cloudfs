@@ -1,0 +1,95 @@
+require "encoding/json"
+require "fmt"
+require "strings"
+
+require "github.com/spf13/cobra"
+require "github.com/spf13/pflag"
+
+module Cmd
+  def Spec # () -> *cobra.Command
+    cmd = @cobra.Command.new(
+      Use: "spec",
+      Short: "Print the command tree as JSON",
+      Hidden: true,
+      RunE: lambda { |c, args| # (*cobra.Command, []string) -> error
+        b, err = json.MarshalIndent(commandSpec(c.Root()), "", "  ")
+        if err
+          return err
+        end
+
+        fmt.Println(string(b))
+        return nil
+      }
+    )
+
+    return cmd
+  end
+
+  # One command and, recursively, its subcommands.
+  def commandSpec(c) # (*cobra.Command) -> map[string]any
+    out = make(Hash[string, any])
+    out["path"] = commandPath(c)
+    out["use"] = c.Use
+    out["short"] = c.Short
+    out["args"] = positionals(c)
+    out["flags"] = commandFlags(c)
+    if len(c.Annotations) > 0
+      out["annotations"] = c.Annotations
+    end
+
+    subs = make(Array[Hash[string, any]], 0)
+    c.Commands().each do |_, sub|
+      if sub.Name() != "help" && sub.Name() != "completion"
+        subs = append(subs, commandSpec(sub))
+      end
+    end
+
+    if len(subs) > 0
+      out["commands"] = subs
+    end
+
+    return out
+  end
+
+  # "mount add", dotted and without the root command's own name.
+  def commandPath(c) # (*cobra.Command) -> string
+    path = strings.TrimPrefix(c.CommandPath(), c.Root().Name())
+    return strings.ReplaceAll(strings.TrimSpace(path), " ", ".")
+  end
+
+  # The <placeholders> in a command's Use line, in order.
+  def positionals(c) # (*cobra.Command) -> []string
+    out = make(Array[string], 0)
+    strings.Fields(c.Use).each do |_, tok|
+      if strings.HasPrefix(tok, "<")
+        out = append(out, strings.Trim(tok, "<>"))
+      end
+    end
+
+    return out
+  end
+
+  def commandFlags(c) # (*cobra.Command) -> []map[string]any
+    out = make(Array[Hash[string, any]], 0)
+    seen = make(Hash[string, bool])
+
+    collect = lambda { |f| # (*pflag.Flag)
+      if f.Name == "help" || seen[f.Name]
+        return
+      end
+
+      seen[f.Name] = true
+      out = append(out, Hash[string, any].new(
+        "name" => f.Name,
+        "shorthand" => f.Shorthand,
+        "type" => f.Value.Type(),
+        "default" => f.DefValue
+      ))
+    }
+
+    c.Flags().VisitAll(collect)
+    c.InheritedFlags().VisitAll(collect)
+
+    return out
+  end
+end

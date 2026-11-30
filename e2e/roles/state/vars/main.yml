@@ -1,0 +1,16 @@
+# Defaults every CLI call's arguments start from. A call's argument names are
+# the command's positional placeholders and flag names (dashes as underscores),
+# as listed in cli.yml, which is generated from the CLI itself.
+cli_defaults:
+  name: "{{ mount }}"
+  mount: "{{ mount }}"
+  root: "{{ scratch }}/root"
+  mountpoint: "{{ scratch }}/mnt"
+  db: "{{ data_home }}/mounts/{{ mount }}/journal.db"
+  remote: "{{ dav_url }}"
+  remote_user: "{{ dav_user }}"
+  remote_pass: "{{ dav_pass }}"
+  username: "{{ dav_user }}"
+  remote_insecure: true
+  force: true
+  rc: 0                       # expected exit code; set it to assert a failure

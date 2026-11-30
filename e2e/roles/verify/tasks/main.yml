@@ -1,0 +1,111 @@
+# Asserts the state described by `verify`, in the vocabulary `state` sets.
+# Sync is asynchronous, so presence is polled; the database is asserted once
+# the two sides have settled.
+- name: Server has the expected files
+  ansible.builtin.uri:
+    url: "{{ dav_url }}{{ item }}"
+    method: HEAD
+    url_username: "{{ dav_user }}"
+    url_password: "{{ dav_pass }}"
+    force_basic_auth: true
+    validate_certs: false
+  register: server_present
+  until: server_present.status | default(0) == 200
+  retries: "{{ verify_retries | default(30) }}"
+  delay: 2
+  loop: "{{ verify.server.files | default([]) }}"
+
+- name: Server does not have the unexpected files
+  ansible.builtin.uri:
+    url: "{{ dav_url }}{{ item }}"
+    method: HEAD
+    url_username: "{{ dav_user }}"
+    url_password: "{{ dav_pass }}"
+    force_basic_auth: true
+    validate_certs: false
+    status_code: 404
+  loop: "{{ verify.server.absent | default([]) }}"
+
+- name: Client has the expected files
+  ansible.builtin.stat:
+    path: "{{ scratch }}/mnt/{{ item }}"
+  register: client_present
+  until: client_present.stat.exists
+  retries: "{{ verify_retries | default(30) }}"
+  delay: 2
+  loop: "{{ verify.client.files | default([]) }}"
+
+- name: Client does not have the unexpected files
+  ansible.builtin.stat:
+    path: "{{ scratch }}/mnt/{{ item }}"
+  register: client_absent
+  failed_when: client_absent.stat.exists
+  loop: "{{ verify.client.absent | default([]) }}"
+
+- name: The kernel agrees about whether the mount is mounted
+  ansible.builtin.shell: "grep -q ' {{ scratch }}/mnt ' /proc/mounts"
+  register: mounted_now
+  until: (mounted_now.rc == 0) == (verify.client.mounted | bool)
+  retries: "{{ verify_retries | default(30) }}"
+  delay: 1
+  changed_when: false
+  failed_when: false
+  when: verify.client.mounted is defined
+
+- name: The kernel's view was the expected one
+  ansible.builtin.assert:
+    that: "(mounted_now.rc == 0) == (verify.client.mounted | bool)"
+    fail_msg: "{{ scratch }}/mnt mounted={{ mounted_now.rc == 0 }}, expected {{ verify.client.mounted }}"
+  when: verify.client.mounted is defined
+
+- ansible.builtin.include_role:
+    name: facts
+
+- name: "`mount status` reports the expected values"
+  ansible.builtin.assert:
+    that: "client_state[mount].status[item.key] | string == item.value | string"
+    fail_msg: "mount status {{ item.key }} is {{ client_state[mount].status[item.key] }}, expected {{ item.value }}"
+  loop: "{{ verify.client.status | default({}) | dict2items }}"
+  loop_control: { label: "{{ item.key }}" }
+
+- name: The CLI config directory holds the expected files
+  ansible.builtin.assert:
+    that: "item in cli.config.paths"
+    fail_msg: "{{ item }} missing from {{ cli.config.dir }}: {{ cli.config.paths }}"
+  loop: "{{ verify.cli.config.paths | default([]) }}"
+
+- name: The CLI config directory holds none of the unexpected files
+  ansible.builtin.assert:
+    that: "item not in cli.config.paths"
+    fail_msg: "{{ item }} still in {{ cli.config.dir }}: {{ cli.config.paths }}"
+  loop: "{{ verify.cli.config.absent | default([]) }}"
+
+- name: "`status` reports the expected counts"
+  ansible.builtin.assert:
+    that: "cli.status[item.key] | int == item.value | int"
+    fail_msg: "status {{ item.key }} is {{ cli.status[item.key] }}, expected {{ item.value }}"
+  loop: "{{ verify.cli.status | default({}) | dict2items }}"
+  loop_control: { label: "{{ item.key }}" }
+
+- name: "`mount ls` lists exactly the expected mounts"
+  ansible.builtin.assert:
+    that: "cli.ls.rows | map(attribute='name') | sort | list == verify.cli.ls.names | sort | list"
+    fail_msg: "mount ls lists {{ cli.ls.rows | map(attribute='name') | list }}, expected {{ verify.cli.ls.names }}"
+  when: verify.cli.ls.names is defined
+
+- name: Client database has a row per expected file
+  ansible.builtin.assert:
+    that: "(item.path | default(item)) in client_state[mount].journal | map(attribute='path')"
+    fail_msg: "no journal row for {{ item.path | default(item) }}"
+  loop: "{{ verify.client.database.files | default([]) }}"
+  loop_control: { label: "{{ item.path | default(item) }}" }
+
+- name: Client database rows hold the expected values
+  ansible.builtin.assert:
+    that: actual == item.set
+    fail_msg: "journal row {{ item.path }}: {{ actual }}, expected {{ item.set }}"
+  vars:
+    row: "{{ client_state[mount].journal | selectattr('path', 'equalto', item.path) | first }}"
+    actual: "{{ dict(item.set.keys() | list | zip(item.set.keys() | list | map('extract', row) | list)) }}"
+  loop: "{{ verify.client.database.files | default([]) | selectattr('set', 'defined') | list }}"
+  loop_control: { label: "{{ item.path }}" }

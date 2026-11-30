@@ -1,4 +1,5 @@
 require "context"
+require "io/fs"
 require "os"
 require "path/filepath"
 require "sort"
@@ -81,6 +82,105 @@ module Main
     end
 
     def discoverLocalPhase(ctx) # (context.Context) -> error
+      root = self.tree.Root()
+      seen = make(Hash[string, bool])
+
+      err = filepath.WalkDir(root, lambda { |path, d, err| # (string, fs.DirEntry, error) -> error
+        if err
+          log.Warn().Err(err).Str("path", path).Msg("sync: discover local")
+          return nil
+        end
+
+        rel, relErr = filepath.Rel(root, path)
+        if relErr != nil
+          return relErr
+        end
+
+        rel = filepath.ToSlash(rel)
+        if rel == "."
+          return nil
+        end
+
+        if self.scanner != nil && self.scanner.Ignored(rel)
+          if d.IsDir()
+            return filepath.SkipDir
+          end
+          return nil
+        end
+
+        if self.journal.SelectiveSync.IsBlacklisted(rel)
+          if d.IsDir()
+            return filepath.SkipDir
+          end
+          return nil
+        end
+
+        if d.Type()&fs.ModeSymlink != 0
+          return nil
+        end
+
+        info, infoErr = d.Info()
+        if infoErr != nil
+          log.Warn().Err(infoErr).Str("path", rel).Msg("sync: discover local stat")
+          return nil
+        end
+
+        seen[rel] = true
+        inode = directory.InodeOf(info)
+
+        if d.IsDir()
+          recErr = self.journal.Files.RecordDir(rel, inode, info.ModTime().Unix())
+          if recErr != nil
+            log.Warn().Err(recErr).Str("path", rel).Msg("sync: discover local record dir")
+          end
+          return nil
+        end
+
+        recErr = self.journal.Files.Record(rel, inode, info.ModTime().Unix(), info.Size())
+        if recErr != nil
+          log.Warn().Err(recErr).Str("path", rel).Msg("sync: discover local record")
+        end
+
+        return nil
+      })
+
+      if err
+        return err
+      end
+
+      paths, pathsErr = self.journal.Files.Paths()
+      if pathsErr != nil
+        return pathsErr
+      end
+
+      paths.each do |_, p|
+        if (_, ok = seen[p])
+          next
+        end
+
+        if self.scanner != nil && self.scanner.Ignored(p)
+          next
+        end
+
+        if self.journal.SelectiveSync.IsBlacklisted(p)
+          next
+        end
+
+        e, ok, getErr = self.journal.Files.Get(p)
+        if getErr != nil || !ok
+          next
+        end
+
+        if e.HasRemote()
+          next
+        end
+
+        forgetErr = self.journal.Forget(p)
+        if forgetErr != nil
+          log.Warn().Err(forgetErr).Str("path", p).Msg("sync: discover local forget")
+        end
+      end
+
       return nil
     end
 

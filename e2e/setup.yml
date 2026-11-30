@@ -1,0 +1,14 @@
+# Reset this test's environment and set the given state of its scenario.
+- ansible.builtin.include_vars:
+    file: "{{ inventory_dir }}/scenarios/{{ scenario }}.yml"
+    name: given
+
+# The server's non-file configuration, consumed by its role below.
+- ansible.builtin.set_fact:
+    server_config: "{{ given.state.server.config | default({}) }}"
+
+- ansible.builtin.include_role: { name: env }
+- ansible.builtin.include_role: { name: server }
+
+- ansible.builtin.include_role: { name: state }
+  vars: { state: "{{ given.state }}" }

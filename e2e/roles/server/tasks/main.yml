@@ -1,0 +1,15 @@
+- name: Start this test's opencloud
+  ansible.builtin.command:
+    cmd: docker compose -f docker-compose.yml -f e2e/compose.test.yml up -d
+    chdir: "{{ repo }}"
+  environment: "{{ server_config | default({}) }}"
+  changed_when: true
+
+- name: Wait for it to answer /health
+  ansible.builtin.uri:
+    url: "https://127.0.0.1:{{ oc_port }}/health"
+    validate_certs: false
+  register: health
+  until: health.status | default(0) == 200
+  retries: 60
+  delay: 2

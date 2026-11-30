@@ -1,0 +1,26 @@
+- name: A new file on the server syncs to the client
+  hosts: server-new-file
+  gather_facts: false
+  environment: "{{ test_env }}"
+  vars:
+    scenario: empty
+  tasks:
+    - block:
+        - ansible.builtin.include_tasks: "{{ inventory_dir }}/setup.yml"
+
+        - ansible.builtin.include_role: { name: state }
+          vars:
+            state:
+              server:
+                files:
+                  from-server.txt: "hello-from-server\n"
+
+        - ansible.builtin.include_role: { name: verify }
+          vars:
+            verify:
+              client:
+                files: [from-server.txt]
+                database:
+                  files: [from-server.txt]
+      always:
+        - ansible.builtin.include_role: { name: teardown }

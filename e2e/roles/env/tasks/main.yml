@@ -1,0 +1,25 @@
+# Reset: whatever an earlier run left behind is stopped and deleted, so a test
+# always starts from nothing even if its predecessor was interrupted.
+- ansible.builtin.include_role:
+    name: teardown
+    tasks_from: stop
+
+- name: Delete any state left by an earlier run of this test
+  ansible.builtin.file:
+    path: "{{ scratch }}"
+    state: absent
+
+- name: Create this test's directory tree
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    mode: "0755"
+  loop:
+    - "{{ scratch }}/server/etc"
+    - "{{ scratch }}/server/var"
+    - "{{ scratch }}/client/config"
+    - "{{ scratch }}/client/data"
+    - "{{ scratch }}/client/state"
+    - "{{ scratch }}/client/runtime"
+    - "{{ scratch }}/root"
+    - "{{ scratch }}/mnt"

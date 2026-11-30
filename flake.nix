@@ -70,6 +70,8 @@
             sqlite
             tmux
 
+            ansible
+
             # hack/file-sync-algebra-pdf.rb renders its markdown to PDF with
             # pandoc; typst is pandoc's PDF engine here, so no TeX is needed.
             pandoc
@@ -82,6 +84,11 @@
             export BUNDLE_GEMFILE="$PWD/Gemfile"
             export BUNDLE_FROZEN=false
             export PATH="$PWD/build:$PWD/bin:$PWD/hack:$PATH"
+
+            # zsh globs the brackets in `rake test:e2e[client-new-file]`.
+            if [ -n "''${ZSH_VERSION:-}" ]; then
+              alias rake='noglob rake'
+            fi
           '';
         };
       });

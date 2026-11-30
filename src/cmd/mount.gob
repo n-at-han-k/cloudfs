@@ -49,6 +49,7 @@ module Cmd
   def mountAdd # () -> *cobra.Command
     cmd = @cobra.Command.new(
       Use: "add <name> <root> <mountpoint>",
+      Annotations: Hash[string, string].new("stdin" => "password"),
       Short: "Register a mount configuration",
       Long: "Register a mount configuration in the local XDG mount registry.\n\nArguments:\n  name        Unique mount name\n  root        Local sync/root directory\n  mountpoint  FUSE mountpoint path\n\nThe remote password is read from stdin and stored in the system keyring.",
       Example: "  echo 'secret' | openvfs mount add work ~/OpenCloud ~/mnt/work --remote https://cloud.example.com/remote.php/dav/files/admin/ --remote-user admin\n  openvfs auth set work --username admin < password.txt",

@@ -1,0 +1,12 @@
+# Given: a registered, running mount; nothing on either side.
+state:
+  client:
+    config:
+      remote_user: admin
+      remote_pass: admin        # piped into `openvfs mount add`
+      remote_insecure: true
+    cli:
+      mount:
+        add: {}
+        up: {}
+  server: {}

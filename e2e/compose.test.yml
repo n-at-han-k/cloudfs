@@ -1,0 +1,8 @@
+# Per-test override: bind-mount this test's own scratch dirs in place of the
+# shared named volumes, and run as the invoking user so it can write them.
+services:
+  opencloud:
+    user: "${OC_UID}:${OC_GID}"
+    volumes:
+      - ${OC_ETC}:/etc/opencloud
+      - ${OC_VAR}:/var/lib/opencloud

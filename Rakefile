@@ -72,6 +72,65 @@ namespace :test do
     system("tmux", "kill-session", "-t", session, out: File::NULL, err: File::NULL)
     sh "tmuxinator", "start", "-p", config
   end
+
+  desc "Run one end-to-end test by name"
+  task :e2e, [:name] => ["e2e:spec"] do |_t, args|
+    abort("usage: rake test:e2e[<test>] -- see rake test:e2e:list") unless args[:name]
+    cd "e2e" do
+      sh "ansible-playbook", "tests/#{args[:name]}.yml"
+    end
+  end
+
+  namespace :e2e do
+    desc "Regenerate e2e/roles/state/vars/cli.yml from the CLI's own command tree"
+    task spec: [:build] do
+      require "yaml"
+
+      out, status = Open3.capture2("./#{BUILD_DIR}/openvfs", "spec")
+      abort("openvfs spec failed") unless status.success?
+
+      commands = {}
+      walk = lambda do |c|
+        if c["commands"]
+          c["commands"].each { |sub| walk.call(sub) }
+        elsif !c["path"].to_s.empty? && c["path"] != "spec"
+          commands[c["path"]] = {
+            "argv"  => c["path"].tr(".", " "),
+            "args"  => c["args"],
+            "flags" => c["flags"].to_h { |f| [f["name"], f.slice("type", "default", "shorthand")] }
+          }.tap { |h| h["stdin"] = c.dig("annotations", "stdin") if c.dig("annotations", "stdin") }
+        end
+      end
+      walk.call(JSON.parse(out))
+
+      path = "e2e/roles/state/vars/cli.yml"
+      File.write(path, <<~HEADER + { "cli_commands" => commands }.to_yaml.sub(/\A---\n/, ""))
+        # Every command the CLI exposes, with its positional arguments, flags and
+        # whether it reads stdin. Generated from `openvfs spec`, which walks the
+        # cobra tree itself, by: rake test:e2e:spec
+        #
+        # DO NOT EDIT. Regenerate it when the CLI changes.
+      HEADER
+      puts "Wrote #{path} (#{commands.size} commands)"
+    end
+
+    desc "List end-to-end tests"
+    task :list do
+      puts Dir["e2e/tests/*.yml"].map { |f| File.basename(f, ".yml") }.sort
+    end
+
+    # One task per test, so no shell quoting of brackets is needed.
+    Dir["e2e/tests/*.yml"].sort.each do |file|
+      name = File.basename(file, ".yml")
+
+      desc "Run the #{name} end-to-end test"
+      task name => [:spec] do
+        cd "e2e" do
+          sh "ansible-playbook", "tests/#{name}.yml"
+        end
+      end
+    end
+  end
 end
 
 desc "Build the file-sync algebra PDF and open it"

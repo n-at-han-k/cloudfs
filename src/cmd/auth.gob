@@ -24,6 +24,7 @@ module Cmd
   def authSet # () -> *cobra.Command
     cmd = @cobra.Command.new(
       Use: "set <mount>",
+      Annotations: Hash[string, string].new("stdin" => "password"),
       Short: "Set credentials for a mount (password read from stdin)",
       Args: cobra.ExactArgs(1),
       RunE: lambda { |c, args| # (*cobra.Command, []string) -> error

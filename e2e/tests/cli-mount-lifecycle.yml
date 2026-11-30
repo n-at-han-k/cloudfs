@@ -1,0 +1,96 @@
+- name: The CLI takes a mount through add, up, down and rm
+  hosts: cli-mount-lifecycle
+  gather_facts: false
+  environment: "{{ test_env }}"
+  vars:
+    scenario: no-mount
+  tasks:
+    - block:
+        - ansible.builtin.include_tasks: "{{ inventory_dir }}/setup.yml"
+
+        - name: Nothing is registered to begin with
+          ansible.builtin.include_role: { name: verify }
+          vars:
+            verify:
+              cli:
+                config: { absent: [mounts/t.json] }
+                status: { configured: 0, running: 0 }
+                ls: { names: [] }
+              client:
+                mounted: false
+
+        - name: add registers the mount, stopped
+          ansible.builtin.include_role: { name: state }
+          vars:
+            state:
+              client:
+                cli:
+                  mount:
+                    add: {}
+        - ansible.builtin.include_role: { name: verify }
+          vars:
+            verify:
+              cli:
+                config: { paths: [mounts/t.json] }
+                status: { configured: 1, running: 0 }
+                ls: { names: [t] }
+              client:
+                mounted: false
+                status: { running: false, pid: 0, socket_alive: false }
+
+        - name: up starts the mount
+          ansible.builtin.include_role: { name: state }
+          vars:
+            state:
+              client:
+                cli:
+                  mount:
+                    up: {}
+        - ansible.builtin.include_role: { name: verify }
+          vars:
+            verify:
+              cli:
+                status: { configured: 1, running: 1 }
+                ls: { names: [t] }
+              client:
+                mounted: true
+                status: { running: true, socket_alive: true }
+
+        - name: down stops the mount but keeps the config
+          ansible.builtin.include_role: { name: state }
+          vars:
+            state:
+              client:
+                cli:
+                  mount:
+                    down: {}
+        - ansible.builtin.include_role: { name: verify }
+          vars:
+            verify:
+              cli:
+                config: { paths: [mounts/t.json] }
+                status: { configured: 1, running: 0 }
+                ls: { names: [t] }
+              client:
+                mounted: false
+                status: { running: false, socket_alive: false }
+
+        - name: rm removes the config
+          ansible.builtin.include_role: { name: state }
+          vars:
+            state:
+              client:
+                cli:
+                  mount:
+                    rm: {}
+        - ansible.builtin.include_role: { name: verify }
+          vars:
+            verify:
+              cli:
+                config: { absent: [mounts/t.json] }
+                status: { configured: 0, running: 0 }
+                ls: { names: [] }
+              client:
+                mounted: false
+      always:
+        - ansible.builtin.include_role: { name: teardown }

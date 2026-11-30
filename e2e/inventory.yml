@@ -1,0 +1,8 @@
+# One host per test, named after the test. Its port is the only thing that has
+# to be unique; scratch dir and compose project are derived from the name.
+tests:
+  hosts:
+    client-new-file: { oc_port: 18500 }
+    server-new-file: { oc_port: 18501 }
+    cli-mount-lifecycle: { oc_port: 18502 }
+    cli-commands: { oc_port: 18503 }

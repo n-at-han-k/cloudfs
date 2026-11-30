@@ -1,0 +1,17 @@
+# Stop both sides, leaving the scratch tree in place. Safe to run when nothing
+# is up, so reset can use it to clear whatever an earlier run left behind.
+- name: Stop the mount
+  ansible.builtin.command: "{{ openvfs }} mount down {{ mount }}"
+  failed_when: false
+  changed_when: true
+
+- name: Force-unmount if it is still mounted
+  ansible.builtin.command: "fusermount3 -uz {{ scratch }}/mnt"
+  failed_when: false
+  changed_when: true
+
+- name: Stop this test's opencloud
+  ansible.builtin.command:
+    cmd: docker compose -f docker-compose.yml -f e2e/compose.test.yml down -v
+    chdir: "{{ repo }}"
+  changed_when: true

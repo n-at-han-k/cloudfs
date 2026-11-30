@@ -1,0 +1,140 @@
+# Sets three facts:
+#   cli          - the CLI's own view: `status` and `mount ls`
+#   client_state - per registered mount: its config, `mount status`, `auth
+#                  status`, upload and download queues, whether the kernel has
+#                  it mounted, its journal rows and its local tree
+#   server_state - what the DAV endpoint holds
+- name: Find registered mount configs
+  ansible.builtin.find:
+    paths: "{{ config_home }}/mounts"
+    patterns: "*.json"
+  register: config_files
+
+- name: List everything in the CLI's config directory
+  ansible.builtin.find:
+    paths: "{{ config_home }}"
+    recurse: true
+    file_type: any
+  register: config_tree
+
+- name: Read registered mount configs
+  ansible.builtin.slurp:
+    src: "{{ item }}"
+  loop: "{{ config_files.files | map(attribute='path') | sort }}"
+  register: config_blobs
+
+- name: Decode mount configs and read the kernel mount table
+  ansible.builtin.set_fact:
+    cfgs: "{{ config_blobs.results | map(attribute='content') | map('b64decode') | map('from_json') | list }}"
+    mounted: "{{ lookup('file', '/proc/mounts') | regex_findall('^\\S+ (\\S+)', multiline=True) }}"
+
+- name: Ask the CLI for overall status
+  ansible.builtin.command: "{{ openvfs }} status"
+  changed_when: false
+  register: cli_status
+
+- name: Ask the CLI to list mounts
+  ansible.builtin.command: "{{ openvfs }} mount ls"
+  changed_when: false
+  register: cli_ls
+
+- name: Parse the CLI's own view
+  ansible.builtin.set_fact:
+    cli:
+      status:
+        rows: "{{ cli_status.stdout | cli_table(columns) }}"
+        running: "{{ (cli_status.stdout | regex_search('(\\d+)/(\\d+) mounts running', '\\1') | default([0], true) | first) | int }}"
+        configured: "{{ (cli_status.stdout | regex_search('(\\d+)/(\\d+) mounts running', '\\2') | default([0], true) | first) | int }}"
+      ls:
+        rows: "{{ cli_ls.stdout | cli_table(columns) }}"
+      config:
+        dir: "{{ config_home }}"
+        paths: "{{ config_tree.files | map(attribute='path')
+                   | map('relpath', config_home) | sort }}"
+        mounts: "{{ dict(cfgs | map(attribute='name') | zip(cfgs)) }}"
+  vars:
+    columns: [name, status, pid, mountpoint, remote]
+
+- name: Ask the CLI for each mount's status
+  ansible.builtin.command:
+    cmd: "{{ openvfs }} mount status {{ item.name }}"
+  loop: "{{ cfgs }}"
+  changed_when: false
+  register: statuses
+
+- name: Ask the CLI for each mount's credentials
+  ansible.builtin.command:
+    cmd: "{{ openvfs }} auth status {{ item.name }}"
+  loop: "{{ cfgs }}"
+  changed_when: false
+  failed_when: false          # no credentials stored is a legitimate state
+  register: auths
+
+- name: Ask each running mount for its upload queue
+  ansible.builtin.command:
+    cmd: "{{ openvfs }} uploads ls --mount {{ item.0.name }}"
+  loop: "{{ cfgs | zip(statuses.results) | list }}"
+  loop_control: { label: "{{ item.0.name }}" }
+  when: (item.1.stdout | from_yaml).running
+  changed_when: false
+  register: uploads
+
+- name: Ask each running mount for its download queue
+  ansible.builtin.command:
+    cmd: "{{ openvfs }} downloads ls --mount {{ item.0.name }}"
+  loop: "{{ cfgs | zip(statuses.results) | list }}"
+  loop_control: { label: "{{ item.0.name }}" }
+  when: (item.1.stdout | from_yaml).running
+  changed_when: false
+  register: downloads
+
+- name: Read each mount's journal
+  ansible.builtin.command:
+    cmd: sqlite3 -json {{ data_home }}/mounts/{{ item.name }}/journal.db "SELECT * FROM files ORDER BY path"
+  loop: "{{ cfgs }}"
+  when: (data_home ~ "/mounts/" ~ item.name ~ "/journal.db") is file
+  changed_when: false
+  register: journals
+
+- name: List each mount's local tree
+  ansible.builtin.find:
+    paths: "{{ item.root }}"
+    recurse: true
+    file_type: any
+  loop: "{{ cfgs }}"
+  register: trees
+
+- name: Assemble client state
+  ansible.builtin.set_fact:
+    client_state: "{{ client_state | default({}) | combine({item.0.name: {
+      'config': item.0,
+      'status': item.1.stdout | from_yaml,
+      'auth': item.2.stdout | default('', true) | from_yaml,
+      'uploads': item.3.stdout | default('null', true) | from_json,
+      'downloads': item.4.stdout | default('null', true) | from_json,
+      'mounted': item.0.mountpoint in mounted,
+      'journal': item.5.stdout | default('[]', true) | from_json,
+      'paths': item.6.files | map(attribute='path') | sort }}) }}"
+  loop: "{{ cfgs | zip(statuses.results, auths.results, uploads.results,
+                       downloads.results, journals.results, trees.results) | list }}"
+  loop_control:
+    label: "{{ item.0.name }}"
+
+- name: PROPFIND the DAV root
+  ansible.builtin.uri:
+    url: "{{ dav_url }}"
+    method: PROPFIND
+    headers:
+      Depth: "1" # opencloud rejects infinity
+    url_username: "{{ dav_user }}"
+    url_password: "{{ dav_pass }}"
+    force_basic_auth: true
+    validate_certs: false
+    status_code: 207
+    return_content: true
+  register: propfind
+
+- name: Assemble server state
+  ansible.builtin.set_fact:
+    server_state:
+      paths: "{{ propfind.content | regex_findall('<[dD]:href>([^<]+)</[dD]:href>') | sort }}"
