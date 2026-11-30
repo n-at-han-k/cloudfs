@@ -1,0 +1,268 @@
+require "context"
+require "os"
+require "path/filepath"
+require "testing"
+
+require "example.com/project/src/directory"
+require "example.com/project/src/journal"
+require "example.com/project/src/syncer"
+
+module Main
+  def openTestJournal(t) # (*testing.T) -> *journal.Journal
+    j, err = journal.Open(filepath.Join(t.TempDir(), "journal.db"))
+    if err != nil
+      t.Fatalf("open journal: %v", err)
+    end
+
+    t.Cleanup(lambda { # ()
+      j.Close()
+    })
+
+    return j
+  end
+
+  def writeTestFile(t, root, rel, content) # (*testing.T, string, string, string) -> os.FileInfo
+    abs = filepath.Join(root, rel)
+    err = os.MkdirAll(filepath.Dir(abs), 0755)
+    if err != nil
+      t.Fatalf("mkdir: %v", err)
+    end
+
+    err = os.WriteFile(abs, Array[byte].(content), 0644)
+    if err != nil
+      t.Fatalf("write: %v", err)
+    end
+
+    info, statErr = os.Stat(abs)
+    if statErr != nil
+      t.Fatalf("stat: %v", statErr)
+    end
+
+    return info
+  end
+
+  def TestReconcileLocalOnlyUploads(t) # (*testing.T) -> ()
+    dir = t.TempDir()
+    j = openTestJournal(t)
+    tree = directory.NewTree(dir)
+    s = Syncer.new(journal: j, tree: tree)
+
+    info = writeTestFile(t, dir, "a.txt", "hello")
+    f, _, findErr = j.Files.FindByPath("a.txt")
+    if findErr != nil
+      t.Fatalf("find: %v", findErr)
+    end
+
+    recErr = f.Record(uint64(0), info.ModTime().Unix(), info.Size(), journal.ItemTypeFile)
+    if recErr != nil
+      t.Fatalf("record: %v", recErr)
+    end
+
+    actions, err = s.reconcilePhase(context.Background(), int64(1))
+    if err != nil
+      t.Fatalf("reconcile: %v", err)
+    end
+
+    if len(actions) != 1
+      t.Fatalf("actions: %d", len(actions))
+    end
+
+    a = actions[0]
+    if a.Op != syncer.OpUpload || a.Path != "a.txt"
+      t.Fatalf("unexpected action: %v %s", a.Op, a.Path)
+    end
+  end
+
+  def TestReconcileLocalDirtyRemoteUnchangedUploads(t) # (*testing.T) -> ()
+    dir = t.TempDir()
+    j = openTestJournal(t)
+    tree = directory.NewTree(dir)
+    s = Syncer.new(journal: j, tree: tree)
+
+    info = writeTestFile(t, dir, "a.txt", "hello")
+    e = journal.File.new(
+      Path: "a.txt",
+      RemoteEtag: "etag1",
+      RemoteFileID: "id1",
+      RemoteSize: info.Size(),
+      RemoteSeen: int64(1),
+      LastSyncedEtag: "etag1",
+      LastSyncedFileID: "id1",
+      LastSyncedSize: info.Size(),
+      LastSyncedLocalMTime: info.ModTime().Unix() - 10,
+      LastSyncedLocalSize: info.Size() - 1
+    )
+    setErr = j.Files.SetSynced(e)
+    if setErr != nil
+      t.Fatalf("set synced: %v", setErr)
+    end
+
+    _, recErr = j.Files.RecordRemote(journal.File.new(
+      Path: "a.txt",
+      IsDir: false,
+      RemoteEtag: "etag1",
+      RemoteFileID: "id1",
+      RemoteSize: info.Size(),
+      RemotePerm: "RW",
+      RemoteSeen: int64(1)
+    ))
+    if recErr != nil
+      t.Fatalf("record remote: %v", recErr)
+    end
+
+    actions, err = s.reconcilePhase(context.Background(), int64(1))
+    if err != nil
+      t.Fatalf("reconcile: %v", err)
+    end
+
+    if len(actions) != 1
+      t.Fatalf("actions: %d", len(actions))
+    end
+
+    a = actions[0]
+    if a.Op != syncer.OpUpload
+      t.Fatalf("unexpected op: %v", a.Op)
+    end
+  end
+
+  def TestReconcileRemoteChangedLocalUnchangedDownloads(t) # (*testing.T) -> ()
+    dir = t.TempDir()
+    j = openTestJournal(t)
+    tree = directory.NewTree(dir)
+    s = Syncer.new(journal: j, tree: tree)
+
+    info = writeTestFile(t, dir, "a.txt", "hello")
+    e = journal.File.new(
+      Path: "a.txt",
+      RemoteEtag: "etag2",
+      RemoteFileID: "id1",
+      RemoteSize: info.Size(),
+      LastSyncedEtag: "etag1",
+      LastSyncedFileID: "id1",
+      LastSyncedSize: info.Size(),
+      LastSyncedLocalMTime: info.ModTime().Unix(),
+      LastSyncedLocalSize: info.Size()
+    )
+    setErr = j.Files.SetSynced(e)
+    if setErr != nil
+      t.Fatalf("set synced: %v", setErr)
+    end
+
+    _, recErr = j.Files.RecordRemote(journal.File.new(
+      Path: "a.txt",
+      IsDir: false,
+      RemoteEtag: "etag2",
+      RemoteFileID: "id1",
+      RemoteSize: info.Size(),
+      RemotePerm: "RW",
+      RemoteSeen: int64(1)
+    ))
+    if recErr != nil
+      t.Fatalf("record remote: %v", recErr)
+    end
+
+    actions, err = s.reconcilePhase(context.Background(), int64(1))
+    if err != nil
+      t.Fatalf("reconcile: %v", err)
+    end
+
+    if len(actions) != 1
+      t.Fatalf("actions: %d", len(actions))
+    end
+
+    a = actions[0]
+    if a.Op != syncer.OpDownloadPlaceholder
+      t.Fatalf("unexpected op: %v", a.Op)
+    end
+  end
+
+  def TestReconcileBothChangedConflicts(t) # (*testing.T) -> ()
+    dir = t.TempDir()
+    j = openTestJournal(t)
+    tree = directory.NewTree(dir)
+    s = Syncer.new(journal: j, tree: tree)
+
+    info = writeTestFile(t, dir, "a.txt", "local")
+    e = journal.File.new(
+      Path: "a.txt",
+      RemoteEtag: "etag2",
+      RemoteFileID: "id1",
+      RemoteSize: info.Size() + 10,
+      LastSyncedEtag: "etag1",
+      LastSyncedFileID: "id1",
+      LastSyncedSize: info.Size(),
+      LastSyncedLocalMTime: info.ModTime().Unix() - 10,
+      LastSyncedLocalSize: info.Size() - 1
+    )
+    setErr = j.Files.SetSynced(e)
+    if setErr != nil
+      t.Fatalf("set synced: %v", setErr)
+    end
+
+    _, recErr = j.Files.RecordRemote(journal.File.new(
+      Path: "a.txt",
+      IsDir: false,
+      RemoteEtag: "etag2",
+      RemoteFileID: "id1",
+      RemoteSize: info.Size() + 10,
+      RemotePerm: "RW",
+      RemoteSeen: int64(1)
+    ))
+    if recErr != nil
+      t.Fatalf("record remote: %v", recErr)
+    end
+
+    actions, err = s.reconcilePhase(context.Background(), int64(1))
+    if err != nil
+      t.Fatalf("reconcile: %v", err)
+    end
+
+    if len(actions) != 1
+      t.Fatalf("actions: %d", len(actions))
+    end
+
+    a = actions[0]
+    if a.Op != syncer.OpConflict
+      t.Fatalf("unexpected op: %v", a.Op)
+    end
+  end
+
+  def TestReconcileRemoteMissingLocalUnchangedDeletesLocal(t) # (*testing.T) -> ()
+    dir = t.TempDir()
+    j = openTestJournal(t)
+    tree = directory.NewTree(dir)
+    s = Syncer.new(journal: j, tree: tree)
+
+    info = writeTestFile(t, dir, "a.txt", "hello")
+    e = journal.File.new(
+      Path: "a.txt",
+      RemoteEtag: "etag1",
+      RemoteFileID: "id1",
+      RemoteSize: info.Size(),
+      LastSyncedEtag: "etag1",
+      LastSyncedFileID: "id1",
+      LastSyncedSize: info.Size(),
+      LastSyncedLocalMTime: info.ModTime().Unix(),
+      LastSyncedLocalSize: info.Size(),
+      RemoteSeen: int64(0)
+    )
+    setErr = j.Files.SetSynced(e)
+    if setErr != nil
+      t.Fatalf("set synced: %v", setErr)
+    end
+
+    actions, err = s.reconcilePhase(context.Background(), int64(1))
+    if err != nil
+      t.Fatalf("reconcile: %v", err)
+    end
+
+    if len(actions) != 1
+      t.Fatalf("actions: %d", len(actions))
+    end
+
+    a = actions[0]
+    if a.Op != syncer.OpDeleteLocal
+      t.Fatalf("unexpected op: %v", a.Op)
+    end
+  end
+end

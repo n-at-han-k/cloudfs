@@ -52,6 +52,7 @@ module Main
           end
 
           unless self.lastSyncOK
+            log.Info().Msg("sync: previous sync failed, requesting full discovery")
             root, _, rootErr = self.journal.Files.FindByPath("")
             if rootErr != nil
               log.Warn().Err(rootErr).Msg("sync: request full discovery")
@@ -290,6 +291,8 @@ module Main
         ))
         if recErr != nil
           log.Warn().Err(recErr).Str("path", string(rel)).Msg("sync: discover remote record")
+        else
+          log.Debug().Str("path", string(rel)).Bool("isDir", entry.IsDir).Bool("existing", ok).Str("etag", entry.ETag).Msg("sync: discover remote: recorded")
         end
 
         # Attach the reason after the row exists, so a brand new entry keeps it.
@@ -443,13 +446,16 @@ module Main
         if hadRemote && !remoteSeen
           if localExists
             if localDirty
+              log.Debug().Str("path", e.Path).Bool("localExists", localExists).Bool("localDirty", localDirty).Bool("remoteSeen", remoteSeen).Bool("hadRemote", hadRemote).Bool("remoteChanged", remoteChanged).Str("decision", "Upload").Msg("reconcile")
               # local changed + remote missing => NEW/upload (recreate)
               actions = append(actions, syncer.Action.new(Op: syncer.OpUpload, Path: e.Path, Entry: e))
             else
+              log.Debug().Str("path", e.Path).Bool("localExists", localExists).Bool("localDirty", localDirty).Bool("remoteSeen", remoteSeen).Bool("hadRemote", hadRemote).Bool("remoteChanged", remoteChanged).Str("decision", "DeleteLocal").Msg("reconcile")
               # local unchanged + remote missing => REMOVE down
               actions = append(actions, syncer.Action.new(Op: syncer.OpDeleteLocal, Path: e.Path, Entry: e))
             end
           else
+            log.Debug().Str("path", e.Path).Bool("localExists", localExists).Bool("remoteSeen", remoteSeen).Bool("hadRemote", hadRemote).Str("decision", "ForgetStale").Msg("reconcile")
             # local missing + remote missing => stale DB
             forgetErr = self.journal.Forget(e.Path)
             if forgetErr != nil
@@ -463,6 +469,7 @@ module Main
         if remoteSeen
           if !localExists
             if !hadRemote
+              log.Debug().Str("path", e.Path).Bool("localExists", localExists).Bool("remoteSeen", remoteSeen).Bool("hadRemote", hadRemote).Bool("isDir", e.IsDir).Str("decision", "SyncDownNew").Msg("reconcile")
               # remote new, local missing => SYNC down
               if e.IsDir
                 actions = append(actions, syncer.Action.new(Op: syncer.OpMkdirLocal, Path: e.Path, Entry: e))
@@ -470,6 +477,7 @@ module Main
                 actions = append(actions, syncer.Action.new(Op: syncer.OpDownloadPlaceholder, Path: e.Path, Entry: e))
               end
             elsif localDirty
+              log.Debug().Str("path", e.Path).Bool("localExists", localExists).Bool("localDirty", localDirty).Bool("remoteSeen", remoteSeen).Bool("hadRemote", hadRemote).Bool("remoteChanged", remoteChanged).Bool("isDir", e.IsDir).Str("decision", "RestoreDirtyDeleted").Msg("reconcile")
               # local deleted but dirty + remote exists => CONFLICT/restore (server-wins restore for now)
               if e.IsDir
                 actions = append(actions, syncer.Action.new(Op: syncer.OpMkdirLocal, Path: e.Path, Entry: e))
@@ -477,6 +485,7 @@ module Main
                 actions = append(actions, syncer.Action.new(Op: syncer.OpDownloadPlaceholder, Path: e.Path, Entry: e))
               end
             elsif remoteChanged
+              log.Debug().Str("path", e.Path).Bool("localExists", localExists).Bool("localDirty", localDirty).Bool("remoteSeen", remoteSeen).Bool("hadRemote", hadRemote).Bool("remoteChanged", remoteChanged).Bool("isDir", e.IsDir).Str("decision", "RestoreRemoteChanged").Msg("reconcile")
               # local deleted + remote changed => SYNC down (restore new server version)
               if e.IsDir
                 actions = append(actions, syncer.Action.new(Op: syncer.OpMkdirLocal, Path: e.Path, Entry: e))
@@ -486,13 +495,17 @@ module Main
             else
               # local deleted + remote unchanged => REMOVE up, unless server has ignored children
               if e.IgnoredChildrenRemote == 0
+                log.Debug().Str("path", e.Path).Bool("localExists", localExists).Bool("localDirty", localDirty).Bool("remoteSeen", remoteSeen).Bool("hadRemote", hadRemote).Bool("remoteChanged", remoteChanged).Int64("ignoredChildrenRemote", int64(e.IgnoredChildrenRemote)).Str("decision", "DeleteRemote").Msg("reconcile")
                 actions = append(actions, syncer.Action.new(Op: syncer.OpDeleteRemote, Path: e.Path, Entry: e))
+              else
+                log.Debug().Str("path", e.Path).Bool("localExists", localExists).Bool("localDirty", localDirty).Bool("remoteSeen", remoteSeen).Bool("hadRemote", hadRemote).Bool("remoteChanged", remoteChanged).Int64("ignoredChildrenRemote", int64(e.IgnoredChildrenRemote)).Str("decision", "SkipDeleteRemoteIgnoredChildren").Msg("reconcile")
               end
             end
             next
           end
 
           if typeChanged
+            log.Debug().Str("path", e.Path).Bool("localExists", localExists).Bool("localDirty", localDirty).Bool("remoteChanged", remoteChanged).Bool("typeChanged", typeChanged).Bool("localIsDir", localIsDir).Bool("remoteIsDir", e.IsDir).Str("decision", "TypeChange").Msg("reconcile")
             # TYPE_CHANGE: server wins on conflict; simplest safe form below
             if localDirty && remoteChanged
               actions = append(actions, syncer.Action.new(Op: syncer.OpConflict, Path: e.Path, Entry: e))
@@ -507,12 +520,14 @@ module Main
           end
 
           if localDirty && remoteChanged
+            log.Debug().Str("path", e.Path).Bool("localExists", localExists).Bool("localDirty", localDirty).Bool("remoteChanged", remoteChanged).Str("decision", "Conflict").Msg("reconcile")
             # local changed + remote changed => CONFLICT
             actions = append(actions, syncer.Action.new(Op: syncer.OpConflict, Path: e.Path, Entry: e))
             next
           end
 
           if remoteChanged
+            log.Debug().Str("path", e.Path).Bool("localExists", localExists).Bool("localDirty", localDirty).Bool("remoteChanged", remoteChanged).Str("decision", "SyncDownChanged").Msg("reconcile")
             # local unchanged + remote changed => SYNC down
             attr, ok = vfs.RemoteFileInfoFromAttributes(string(self.tree.Join(e.Path)))
             if ok && attr.IsOK() && attr.State == vfs.StateDownloaded
@@ -524,6 +539,7 @@ module Main
           end
 
           if localDirty
+            log.Debug().Str("path", e.Path).Bool("localExists", localExists).Bool("localDirty", localDirty).Bool("remoteChanged", remoteChanged).Str("decision", "Upload").Msg("reconcile")
             # local changed + remote unchanged => SYNC up
             actions = append(actions, syncer.Action.new(Op: syncer.OpUpload, Path: e.Path, Entry: e))
           else
@@ -553,6 +569,7 @@ module Main
           end
 
           if !hadRemote
+            log.Debug().Str("path", e.Path).Bool("localExists", localExists).Bool("remoteSeen", remoteSeen).Bool("hadRemote", hadRemote).Bool("isDir", e.IsDir).Str("decision", "UploadNew").Msg("reconcile")
             # local new => NEW/upload or mkdir remote
             if e.IsDir
               actions = append(actions, syncer.Action.new(Op: syncer.OpMkdirRemote, Path: e.Path, Entry: e))
@@ -564,8 +581,10 @@ module Main
 
           # hadRemote but remoteSeen false was handled above; defensive fallback
           if localDirty
+            log.Debug().Str("path", e.Path).Bool("localExists", localExists).Bool("localDirty", localDirty).Bool("remoteSeen", remoteSeen).Bool("hadRemote", hadRemote).Str("decision", "UploadFallback").Msg("reconcile")
             actions = append(actions, syncer.Action.new(Op: syncer.OpUpload, Path: e.Path, Entry: e))
           else
+            log.Debug().Str("path", e.Path).Bool("localExists", localExists).Bool("localDirty", localDirty).Bool("remoteSeen", remoteSeen).Bool("hadRemote", hadRemote).Str("decision", "DeleteLocalFallback").Msg("reconcile")
             actions = append(actions, syncer.Action.new(Op: syncer.OpDeleteLocal, Path: e.Path, Entry: e))
           end
         end
@@ -606,6 +625,7 @@ module Main
             lastTry = bl.LastTryModtime
           end
           if lastTry > 0 && time.Now().Unix() < lastTry + ignore
+            log.Debug().Str("path", a.Path).Str("op", a.Op.String()).Int("retryCount", bl.RetryCount).Int64("ignoreUntil", lastTry+ignore).Msg("sync: skip blacklisted")
             next
           end
         end

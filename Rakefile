@@ -76,7 +76,7 @@ namespace :test do
   desc "Run transpiled Gob unit tests"
   task :unit => [:build] do
     cd BUILD_DIR do
-      sh "go", "test", "./src/directory/...", "./src/mounts/...", "./src/remote/...", "./src/syncer/..."
+      sh "go", "test", "./src/..."
     end
   end
 
