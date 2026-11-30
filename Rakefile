@@ -151,7 +151,7 @@ namespace :db do
     svg = "/tmp/opencode/openvfs-schema.svg"
     FileUtils.mkdir_p("/tmp/opencode")
     sh "./#{BUILD_DIR}/openvfs", "schema", "-o", db
-    sh "tbls", "out", "-t", "svg", "-o", svg, "sqlite://#{db}"
+    sh "tbls", "out", "-c", ".tbls.yml", "-t", "svg", "-o", svg, "sqlite://#{db}"
     sh "xdg-open", svg
   end
 end

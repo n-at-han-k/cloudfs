@@ -3,7 +3,6 @@ require "fmt"
 require "io/fs"
 require "os"
 require "sort"
-require "strings"
 require "time"
 
 require "example.com/project/src/directory"
@@ -294,8 +293,23 @@ module Main
         end
 
         # Attach the reason after the row exists, so a brand new entry keeps it.
-        reason = self.remoteEntryError(entry, size)
+        mask = entry.IsValid()
+        reason = ""
+        if mask & remote.EntryMissingETag != 0
+          reason = reason + " etag"
+        end
+        if mask & remote.EntryMissingFileID != 0
+          reason = reason + " id"
+        end
+        if mask & remote.EntryMissingChecksum != 0
+          reason = reason + " checksum"
+        end
+        if mask & remote.EntryMissingPerm != 0
+          reason = reason + " permissions"
+        end
         if reason != ""
+          reason = "server reported no" + reason
+
           f2, _, reasonErr = self.journal.Files.FindByPath(string(rel))
           if reasonErr == nil
             reasonErr = f2.Update(lambda { |row| # (*journal.File)
@@ -310,35 +324,6 @@ module Main
 
         return true
       })
-    end
-
-    # remoteEntryError names the fields the server left out of an entry. An
-    # entry missing its etag, file id, permissions or content checksum cannot
-    # be compared reliably against what we hold.
-    protected def remoteEntryError(entry, size) # (remote.Entry, int64) -> string
-      missing = Array[string].new
-
-      if entry.ETag == ""
-        missing = append(missing, "etag")
-      end
-
-      if entry.FileID == ""
-        missing = append(missing, "id")
-      end
-
-      if size != 0 && entry.Checksum == ""
-        missing = append(missing, "checksum")
-      end
-
-      if entry.Perm == ""
-        missing = append(missing, "permissions")
-      end
-
-      if len(missing) == 0
-        return ""
-      end
-
-      return "server reported no " + strings.Join(missing, ", ")
     end
 
     def reconcilePhase(ctx, scanGen) # (context.Context, int64) -> ([]syncer.Action, error)

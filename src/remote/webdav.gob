@@ -16,6 +16,13 @@ require "github.com/rs/zerolog/log"
 module Remote
   CHECKSUM_ALGORITHMS = "SHA3-256 SHA256 SHA1 MD5 ADLER32"
 
+  const :EntryIsValid, 0
+  const :EntryMissingETag, 1
+  const :EntryMissingFileID, 2
+  const :EntryMissingChecksum, 4
+  const :EntryMissingPerm, 8
+
+
   var Entry = Struct.new(
     Path: string,
     IsDir: bool,
@@ -52,6 +59,27 @@ module Remote
       end
 
       return self.ModTime.Unix()
+    end
+
+    # IsValid reports whether the server described the entry completely enough
+    # to compare/sync. It returns 0 when valid, or a bitmask of
+    # EntryMissing* flags.
+    protected def IsValid # () -> int
+      missing = 0
+      if self.ETag == ""
+        missing = missing | EntryMissingETag
+      end
+      if self.FileID == ""
+        missing = missing | EntryMissingFileID
+      end
+      if self.SyncSize() != 0 && self.Checksum == ""
+        missing = missing | EntryMissingChecksum
+      end
+      if self.Perm == ""
+        missing = missing | EntryMissingPerm
+      end
+
+      return missing
     end
   end
 

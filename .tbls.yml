@@ -1,0 +1,111 @@
+# tbls config for the OpenVFS journal SQLite schema.
+# Generate/update the temp DB, then render docs/diagram:
+#   rake db:diagram
+# Or manually:
+#   ./build/openvfs schema -o /tmp/opencode/openvfs-schema.db
+#   tbls out -c .tbls.yml -t svg -o /tmp/opencode/openvfs-schema.svg
+name: OpenVFS Journal
+desc: SQLite journal recording sync state for files under an OpenVFS sync root. Schema is created by journal.Open() in src/journal/*.gob.
+dsn: sqlite:///tmp/opencode/openvfs-schema.db
+docPath: docs/journal-schema
+
+er:
+  format: svg
+  comment: true
+  distance: 1
+
+format:
+  adjust: true
+  sort: false
+
+# The schema declares no SQL foreign keys; these are logical path-keyed
+# sidecars managed by Journal.forgetSidecars/forgetTransfers.
+relations:
+  - table: downloadinfo
+    columns:
+      - path
+    parentTable: files
+    parentColumns:
+      - path
+    cardinality: zero or one
+    parentCardinality: zero or one
+    def: logical path sidecar
+  - table: uploadinfo
+    columns:
+      - path
+    parentTable: files
+    parentColumns:
+      - path
+    cardinality: zero or one
+    parentCardinality: zero or one
+    def: logical path sidecar
+  - table: conflicts
+    columns:
+      - path
+    parentTable: files
+    parentColumns:
+      - path
+    cardinality: zero or one
+    parentCardinality: zero or one
+    def: logical path sidecar
+  - table: blacklist
+    columns:
+      - path
+    parentTable: files
+    parentColumns:
+      - path
+    cardinality: zero or one
+    parentCardinality: zero or one
+    def: logical path sidecar
+
+comments:
+  - table: files
+    tableComment: Central sync state for each path under the sync root.
+    columnComments:
+      path: Sync-root-relative path; primary key.
+      is_dir: Whether the entry is a directory.
+      inode: Local filesystem inode.
+      local_mtime: Local mtime (unix seconds).
+      local_size: Local file size in bytes.
+      remote_etag: Remote ETag seen during discovery.
+      remote_fileid: Remote file ID seen during discovery.
+      remote_size: Remote size seen during discovery.
+      state: Sync state enum.
+      pin_state: Pin state enum (online-only/always-local/etc).
+      type: Item type enum (file/symlink/dir/virtual file variants).
+      remote_modtime: Remote modification time.
+      local_type: Local filesystem layer classification.
+      last_synced_perm: Remote permissions at last successful sync.
+      remote_perm: Remote permissions seen during discovery.
+      content_checksum: Content checksum value.
+      content_checksum_type: Checksum type name (logical checksumtype.name).
+      dirty: Local changes not yet synced.
+      sync_error: Last sync error string.
+      last_synced_etag: Remote ETag at last successful sync.
+      last_synced_fileid: Remote file ID at last successful sync.
+      last_synced_size: Remote size at last successful sync.
+      last_synced_local_mtime: Local mtime at last successful sync.
+      last_synced_local_size: Local size at last successful sync.
+      remote_seen: Remote scan generation when last seen.
+      ignored_children_remote: Directory has ignored remote children.
+      has_dirty_placeholder: Placeholder has dirty local content.
+      local_seen: Local scan timestamp/generation marker.
+  - table: meta
+    tableComment: Key/value journal metadata (e.g. remote_scan_gen).
+  - table: version
+    tableComment: Journal schema/application version record (single row).
+  - table: checksumtype
+    tableComment: Lookup table for checksum type names.
+  - table: downloadinfo
+    tableComment: In-flight download sidecar keyed by path.
+  - table: uploadinfo
+    tableComment: In-flight upload sidecar keyed by path.
+  - table: conflicts
+    tableComment: Conflict sidecar keyed by path.
+  - table: blacklist
+    tableComment: Error/retry blacklist sidecar keyed by path.
+  - table: selectivesync
+    tableComment: Selective sync rules (blacklist/whitelist paths).
+    columnComments:
+      path: Path pattern/rule target.
+      type: "1=blacklist, 2=whitelist."
