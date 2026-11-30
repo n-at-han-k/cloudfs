@@ -96,6 +96,24 @@ module Main
             return err
           end
 
+          pollFlag, err = cmd2.Flags().GetString("poll-interval")
+          if err
+            return err
+          end
+
+          pollInterval = 30 * time.Second
+          pollFlag = strings.TrimSpace(pollFlag)
+          if pollFlag != ""
+            parsed, parseErr = time.ParseDuration(pollFlag)
+            if parseErr != nil
+              return parseErr
+            end
+            if parsed <= 0
+              return errors.New("--poll-interval must be positive")
+            end
+            pollInterval = parsed
+          end
+
           if logFile == "" && name != ""
             logFile = mounts.MountLogPath(name)
           end
@@ -119,7 +137,7 @@ module Main
             RemoteURL:      remoteURL,
             RemoteInsecure: remoteInsecure,
 
-            PollInterval:     30 * time.Second,
+            PollInterval:     pollInterval,
             DownloadTimeout: 300 * time.Second
           )
 

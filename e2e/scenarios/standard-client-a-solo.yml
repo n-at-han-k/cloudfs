@@ -1,0 +1,4 @@
+# Initial state for the single-client test. The mount is added by the test.
+state:
+  server: {}
+  client: {}

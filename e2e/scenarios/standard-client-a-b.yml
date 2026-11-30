@@ -1,0 +1,4 @@
+# Initial state for the two-client test. Mounts are added by the test.
+state:
+  server: {}
+  client: {}

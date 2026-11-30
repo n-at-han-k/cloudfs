@@ -1,24 +1,28 @@
-# Two mounts of the same remote, driven one step at a time.
+# Two clients of the same remote, the second one added late.
+#
+# The difference from standard-client-a-b is when mount B appears: here A is
+# brought up alone, a file is created on it and allowed to settle on the
+# server, and only then is B added. So B's first sync is a discovery of a
+# remote tree that already has content, rather than a mount that watched the
+# content arrive.
 #
 # Every step is tagged, and tag selection stops the play wherever you like, so
 # a stage can be inspected with both sides still up and the scratch tree still
 # there. Tasks are selected in order, so name every tag up to the one you want:
 #
-#   ansible-playbook tests/two-mount-full-sync.yml                   # all of it
-#   ansible-playbook tests/two-mount-full-sync.yml \
-#     --tags setup,step-1,step-2                                     # pause after step 2
-#   ansible-playbook tests/two-mount-full-sync.yml --tags teardown   # clean up afterwards
+#   ansible-playbook tests/standard-client-delayed-b.yml                  # all of it
+#   ansible-playbook tests/standard-client-delayed-b.yml \
+#     --tags setup,step-1,step-2                                          # pause before B exists
+#   ansible-playbook tests/standard-client-delayed-b.yml --tags teardown   # clean up afterwards
 #
-# Paused like that, nothing is torn down: both daemons are still running, the
+# Paused like that, nothing is torn down: the daemons are still running, the
 # server is still up, and {{ scratch }}/snapshots holds one file per stage.
-# Each stage's snapshot is the whole state of both sides at that point, so a
-# stage that does not hold is read, not debugged.
-- name: Two mounts full sync end-to-end
-  hosts: two-mount-full-sync
+- name: Second client added after the first has synced
+  hosts: standard-client-delayed-b
   gather_facts: false
   environment: "{{ test_env }}"
   vars:
-    scenario: two-mount-full-sync
+    scenario: standard-client-delayed-b
     mount_a: ta
     mount_b: tb
     mnt_a: "{{ scratch }}/mnt-a"
@@ -68,38 +72,15 @@
               - --remote-insecure
               - --remote-user
               - "{{ dav_user }}"
-            stdin: "{{ dav_pass }}"
-          changed_when: true
-          tags: [setup]
-
-        - name: Add mount B
-          ansible.builtin.command:
-            argv:
-              - "{{ openvfs }}"
-              - mount
-              - add
-              - "{{ mount_b }}"
-              - "{{ root_b }}"
-              - "{{ mnt_b }}"
-              - --force
-              - --remote
-              - "{{ dav_url }}"
-              - --remote-insecure
-              - --remote-user
-              - "{{ dav_user }}"
+              - --poll-interval
+              - "{{ poll_interval }}"
             stdin: "{{ dav_pass }}"
           changed_when: true
           tags: [setup]
 
         - name: Bring mount A up
           ansible.builtin.command:
-            argv: ["{{ openvfs }}", mount, up, "{{ mount_a }}", -v]
-          changed_when: true
-          tags: [setup]
-
-        - name: Bring mount B up
-          ansible.builtin.command:
-            argv: ["{{ openvfs }}", mount, up, "{{ mount_b }}", -v]
+            argv: ["{{ openvfs }}", mount, up, "{{ mount_a }}"]
           changed_when: true
           tags: [setup]
 
@@ -112,23 +93,14 @@
           changed_when: false
           tags: [setup]
 
-        - name: Wait for mount B
-          ansible.builtin.shell: "grep -q ' {{ mnt_b }} ' /proc/mounts"
-          register: mounted_b
-          until: mounted_b.rc == 0
-          retries: 30
-          delay: 1
-          changed_when: false
-          tags: [setup]
-
-        - name: "Step 1: both mounts start empty and synced"
+        - name: "Step 1: mount A starts empty and synced"
           ansible.builtin.include_tasks:
             file: "{{ inventory_dir }}/roles/verify_tasks_main.yml"
             apply:
               tags: [step-1]
           tags: [step-1]
           vars:
-            snapshot: step-1-both-mounts-start-empty-and-synced
+            snapshot: step-1-mount-a-starts-empty-and-synced
             mount: "{{ mount_a }}"
             mnt: "{{ mnt_a }}"
             verify:
@@ -137,20 +109,6 @@
               server:
                 files: []
                 absent: []
-
-        - name: "Step 1b: mount B empty and synced"
-          ansible.builtin.include_tasks:
-            file: "{{ inventory_dir }}/roles/verify_tasks_main.yml"
-            apply:
-              tags: [step-1]
-          tags: [step-1]
-          vars:
-            snapshot: step-1b-mount-b-empty-and-synced
-            mount: "{{ mount_b }}"
-            mnt: "{{ mnt_b }}"
-            verify:
-              client:
-                mounted: true
 
         - name: "Step 2: create file on mount A"
           ansible.builtin.include_tasks:
@@ -166,14 +124,14 @@
                 files:
                   from-a.txt: "hello-from-a\n"
 
-        - name: "Step 2 verify: mount A sees file"
+        - name: "Step 2 verify: mount A and the server agree before B exists"
           ansible.builtin.include_tasks:
             file: "{{ inventory_dir }}/roles/verify_tasks_main.yml"
             apply:
               tags: [step-2]
           tags: [step-2]
           vars:
-            snapshot: step-2-verify-mount-a-sees-file
+            snapshot: step-2-verify-mount-a-and-server-agree-before-b-exists
             mount: "{{ mount_a }}"
             mnt: "{{ mnt_a }}"
             verify:
@@ -184,36 +142,103 @@
                 database:
                   files:
                     - path: from-a.txt
+                      where:
+                        remote_etag: non_empty
+                        last_synced_etag: non_empty
+                        dirty: zero
+                        sync_error: empty
               server:
                 files: [from-a.txt]
                 content:
                   from-a.txt: "hello-from-a\n"
 
-        - name: "Step 2 verify: mount B receives file"
+        # Only now does the second client exist. Everything it is about to
+        # learn, it has to learn from the server.
+        - name: Add mount B
+          ansible.builtin.command:
+            argv:
+              - "{{ openvfs }}"
+              - mount
+              - add
+              - "{{ mount_b }}"
+              - "{{ root_b }}"
+              - "{{ mnt_b }}"
+              - --force
+              - --remote
+              - "{{ dav_url }}"
+              - --remote-insecure
+              - --remote-user
+              - "{{ dav_user }}"
+              - --poll-interval
+              - "{{ poll_interval }}"
+            stdin: "{{ dav_pass }}"
+          changed_when: true
+          tags: [step-3]
+
+        - name: Bring mount B up
+          ansible.builtin.command:
+            argv: ["{{ openvfs }}", mount, up, "{{ mount_b }}"]
+          changed_when: true
+          tags: [step-3]
+
+        - name: Wait for mount B
+          ansible.builtin.shell: "grep -q ' {{ mnt_b }} ' /proc/mounts"
+          register: mounted_b
+          until: mounted_b.rc == 0
+          retries: 30
+          delay: 1
+          changed_when: false
+          tags: [step-3]
+
+        - name: "Step 3 verify: mount B discovers the existing file"
           ansible.builtin.include_tasks:
             file: "{{ inventory_dir }}/roles/verify_tasks_main.yml"
             apply:
-              tags: [step-2]
-          tags: [step-2]
+              tags: [step-3]
+          tags: [step-3]
           vars:
-            snapshot: step-2-verify-mount-b-receives-file
+            snapshot: step-3-verify-mount-b-discovers-the-existing-file
             mount: "{{ mount_b }}"
             mnt: "{{ mnt_b }}"
             verify:
               client:
+                mounted: true
                 files: [from-a.txt]
                 content:
                   from-a.txt: "hello-from-a\n"
                 database:
                   files:
                     - path: from-a.txt
+                      where:
+                        remote_etag: non_empty
+              server:
+                files: [from-a.txt]
 
-        - name: "Step 3: modify file on server"
+        - name: "Step 3 verify: mount A still has the file"
           ansible.builtin.include_tasks:
-            file: "{{ inventory_dir }}/roles/state_tasks_main.yml"
+            file: "{{ inventory_dir }}/roles/verify_tasks_main.yml"
             apply:
               tags: [step-3]
           tags: [step-3]
+          vars:
+            snapshot: step-3-verify-mount-a-still-has-the-file
+            mount: "{{ mount_a }}"
+            mnt: "{{ mnt_a }}"
+            verify:
+              client:
+                mounted: true
+                files: [from-a.txt]
+                content:
+                  from-a.txt: "hello-from-a\n"
+              server:
+                files: [from-a.txt]
+
+        - name: "Step 4: modify file on server"
+          ansible.builtin.include_tasks:
+            file: "{{ inventory_dir }}/roles/state_tasks_main.yml"
+            apply:
+              tags: [step-4]
+          tags: [step-4]
           vars:
             mount: "{{ mount_a }}"
             mnt: "{{ mnt_a }}"
@@ -222,14 +247,14 @@
                 files:
                   from-a.txt: "hello-from-server-v2\n"
 
-        - name: "Step 3 verify: mount A receives server change"
+        - name: "Step 4 verify: mount A receives the server change"
           ansible.builtin.include_tasks:
             file: "{{ inventory_dir }}/roles/verify_tasks_main.yml"
             apply:
-              tags: [step-3]
-          tags: [step-3]
+              tags: [step-4]
+          tags: [step-4]
           vars:
-            snapshot: step-3-verify-mount-a-receives-server-change
+            snapshot: step-4-verify-mount-a-receives-the-server-change
             mount: "{{ mount_a }}"
             mnt: "{{ mnt_a }}"
             verify:
@@ -240,14 +265,14 @@
                 content:
                   from-a.txt: "hello-from-server-v2\n"
 
-        - name: "Step 3 verify: mount B receives server change"
+        - name: "Step 4 verify: mount B receives the server change"
           ansible.builtin.include_tasks:
             file: "{{ inventory_dir }}/roles/verify_tasks_main.yml"
             apply:
-              tags: [step-3]
-          tags: [step-3]
+              tags: [step-4]
+          tags: [step-4]
           vars:
-            snapshot: step-3-verify-mount-b-receives-server-change
+            snapshot: step-4-verify-mount-b-receives-the-server-change
             mount: "{{ mount_b }}"
             mnt: "{{ mnt_b }}"
             verify:
@@ -255,12 +280,12 @@
                 content:
                   from-a.txt: "hello-from-server-v2\n"
 
-        - name: "Step 4: create file on mount B"
+        - name: "Step 5: create file on mount B"
           ansible.builtin.include_tasks:
             file: "{{ inventory_dir }}/roles/state_tasks_main.yml"
             apply:
-              tags: [step-4]
-          tags: [step-4]
+              tags: [step-5]
+          tags: [step-5]
           vars:
             mount: "{{ mount_b }}"
             mnt: "{{ mnt_b }}"
@@ -269,14 +294,14 @@
                 files:
                   from-b.txt: "hello-from-b\n"
 
-        - name: "Step 4 verify: server and mount A receive B file"
+        - name: "Step 5 verify: server and mount A receive B's file"
           ansible.builtin.include_tasks:
             file: "{{ inventory_dir }}/roles/verify_tasks_main.yml"
             apply:
-              tags: [step-4]
-          tags: [step-4]
+              tags: [step-5]
+          tags: [step-5]
           vars:
-            snapshot: step-4-verify-server-and-mount-a-receive-b-file
+            snapshot: step-5-verify-server-and-mount-a-receive-b-file
             mount: "{{ mount_a }}"
             mnt: "{{ mnt_a }}"
             verify:
@@ -289,37 +314,20 @@
                 content:
                   from-b.txt: "hello-from-b\n"
 
-        - name: "Step 4 verify: mount B has both files"
-          ansible.builtin.include_tasks:
-            file: "{{ inventory_dir }}/roles/verify_tasks_main.yml"
-            apply:
-              tags: [step-4]
-          tags: [step-4]
-          vars:
-            snapshot: step-4-verify-mount-b-has-both-files
-            mount: "{{ mount_b }}"
-            mnt: "{{ mnt_b }}"
-            verify:
-              client:
-                files: [from-a.txt, from-b.txt]
-                content:
-                  from-a.txt: "hello-from-server-v2\n"
-                  from-b.txt: "hello-from-b\n"
-
-        - name: "Step 5: delete file on mount A"
+        - name: "Step 6: delete B's file on mount A"
           ansible.builtin.file:
             path: "{{ mnt_a }}/from-b.txt"
             state: absent
-          tags: [step-5]
+          tags: [step-6]
 
-        - name: "Step 5 verify: deletion propagates to server and mount B"
+        - name: "Step 6 verify: the deletion reaches the server and mount B"
           ansible.builtin.include_tasks:
             file: "{{ inventory_dir }}/roles/verify_tasks_main.yml"
             apply:
-              tags: [step-5]
-          tags: [step-5]
+              tags: [step-6]
+          tags: [step-6]
           vars:
-            snapshot: step-5-delete-file-on-mount-a
+            snapshot: step-6-verify-deletion-reaches-server-and-mount-b
             mount: "{{ mount_b }}"
             mnt: "{{ mnt_b }}"
             verify:
@@ -330,27 +338,12 @@
                 files: [from-a.txt]
                 absent: [from-b.txt]
 
-        - name: "Step 5 verify: mount A reflects deletion"
-          ansible.builtin.include_tasks:
-            file: "{{ inventory_dir }}/roles/verify_tasks_main.yml"
-            apply:
-              tags: [step-5]
-          tags: [step-5]
-          vars:
-            snapshot: step-5-verify-mount-a-reflects-deletion
-            mount: "{{ mount_a }}"
-            mnt: "{{ mnt_a }}"
-            verify:
-              client:
-                files: [from-a.txt]
-                absent: [from-b.txt]
-
-        - name: "Step 6: modify same file on mount A and server (conflict)"
+        - name: "Step 7: modify the same file on mount A and the server"
           ansible.builtin.include_tasks:
             file: "{{ inventory_dir }}/roles/state_tasks_main.yml"
             apply:
-              tags: [step-6]
-          tags: [step-6]
+              tags: [step-7]
+          tags: [step-7]
           vars:
             mount: "{{ mount_a }}"
             mnt: "{{ mnt_a }}"
@@ -362,14 +355,14 @@
                 files:
                   from-a.txt: "edited-on-server\n"
 
-        - name: "Step 6 verify: mount A records conflict or converges"
+        - name: "Step 7 verify: mount A records a conflict or converges"
           ansible.builtin.include_tasks:
             file: "{{ inventory_dir }}/roles/verify_tasks_main.yml"
             apply:
-              tags: [step-6]
-          tags: [step-6]
+              tags: [step-7]
+          tags: [step-7]
           vars:
-            snapshot: step-6-verify-mount-a-records-conflict-or-converges
+            snapshot: step-7-verify-mount-a-records-conflict-or-converges
             mount: "{{ mount_a }}"
             mnt: "{{ mnt_a }}"
             verify:
@@ -379,14 +372,14 @@
               server:
                 files: [from-a.txt]
 
-        - name: "Step 6 verify: mount B remains mounted and has file"
+        - name: "Step 7 verify: mount B remains mounted and has the file"
           ansible.builtin.include_tasks:
             file: "{{ inventory_dir }}/roles/verify_tasks_main.yml"
             apply:
-              tags: [step-6]
-          tags: [step-6]
+              tags: [step-7]
+          tags: [step-7]
           vars:
-            snapshot: step-6-verify-mount-b-remains-mounted-and-has-file
+            snapshot: step-7-verify-mount-b-remains-mounted-and-has-file
             mount: "{{ mount_b }}"
             mnt: "{{ mnt_b }}"
             verify:

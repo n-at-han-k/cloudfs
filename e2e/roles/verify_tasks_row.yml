@@ -1,0 +1,37 @@
+# Asserts one row spec against the row it matched, for any table.
+#
+#   spec   {path|key|id, set: {column: value}, where: {column: predicate}}
+#   row    the matching row, or {} when there was none
+#   label  how to name it in a failure
+#
+# Every `that` here is a literal expression that ansible evaluates once with
+# the values bound. It must not be a template that renders to "True"/"False":
+# ansible refuses to evaluate expression text built out of values that came
+# from a command's output, which is what every row value here is.
+- name: "{{ label }} holds the expected values"
+  ansible.builtin.assert:
+    that:
+      - value | string == item.value | string
+    fail_msg: "{{ label }}: {{ item.key }} is {{ value | to_json }}, expected {{ item.value | to_json }}"
+  vars:
+    value: "{{ row[item.key] if (item.key in row and row[item.key] is not none) else '' }}"
+  loop: "{{ spec.set | default({}) | dict2items }}"
+  loop_control: { label: "{{ item.key }}" }
+
+- name: "{{ label }} satisfies its predicates"
+  ansible.builtin.assert:
+    that:
+      - >-
+        (value | string | length > 0) if pred == 'non_empty'
+        else (value | string | length == 0) if pred == 'empty'
+        else (value | int != 0) if pred == 'non_zero'
+        else (value | int == 0) if pred == 'zero'
+        else (value | string == pred.eq | string) if (pred is mapping and pred.eq is defined)
+        else (value | string != pred.ne | string) if (pred is mapping and pred.ne is defined)
+        else (value | string == pred | string)
+    fail_msg: "{{ label }}: {{ item.key }} is {{ value | to_json }}, expected {{ pred | to_json }}"
+  vars:
+    value: "{{ row[item.key] if (item.key in row and row[item.key] is not none) else '' }}"
+    pred: "{{ item.value }}"
+  loop: "{{ spec.where | default({}) | dict2items }}"
+  loop_control: { label: "{{ item.key }}" }

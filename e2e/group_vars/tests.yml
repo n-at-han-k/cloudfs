@@ -8,6 +8,18 @@ project: ovfs-{{ inventory_hostname }}
 mount: t
 mnt: "{{ scratch }}/mnt"
 
+# How often a mount rescans the remote. The daemon's own default is 30s, which
+# paces a whole test run at one stage per half minute; tests pass this to
+# `mount add` instead and wait in multiples of it.
+poll_interval: 2s
+poll_seconds: 2
+
+# How long a polling assertion waits for the two sides to agree before it
+# fails: several sync cycles, but short enough that a stage which does not
+# hold says so quickly.
+verify_retries: 20
+verify_delay: 1
+
 dav_url: https://127.0.0.1:{{ oc_port }}/remote.php/dav/files/admin/
 dav_user: admin
 dav_pass: admin

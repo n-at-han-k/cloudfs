@@ -4,4 +4,6 @@ tests:
     server-new-file: { oc_port: 18501 }
     cli-mount-lifecycle: { oc_port: 18502 }
     cli-commands: { oc_port: 18503 }
-    two-mount-full-sync: { oc_port: 18504 }
+    standard-client-a-b: { oc_port: 18504 }
+    standard-client-delayed-b: { oc_port: 18505 }
+    standard-client-a-solo: { oc_port: 18506 }

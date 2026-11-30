@@ -177,6 +177,11 @@ module Mounts
       args = append(args, cfg.Owner)
     end
 
+    if cfg.PollInterval != ""
+      args = append(args, "--poll-interval")
+      args = append(args, cfg.PollInterval)
+    end
+
     c = exec.Command(exe, *args)
     c.Stdout = logFile
     c.Stderr = logFile

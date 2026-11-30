@@ -6,6 +6,11 @@
 # keeps every bit of node metadata in user.oc.* xattrs, so without `attr`
 # there is no way to see a file id, a blob, a checksum, or the
 # tmtime/treesize/propagation that makes a parent's etag change.
+#
+# python3 and py3-msgpack are for the space indexes under
+# storage/*/indexes/*/*.mpk: spaceidindex writes them as msgpack
+# map[string]string (see reva decomposedfs/spaceidindex), so they cannot be
+# read with jq or any text tool.
 FROM opencloudeu/opencloud-rolling:9.0.0
 
 USER root
@@ -14,6 +19,8 @@ RUN apk add --no-cache \
       coreutils \
       findutils \
       jq \
+      python3 \
+      py3-msgpack \
       sqlite
 
 USER opencloud-user

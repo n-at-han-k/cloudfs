@@ -1,0 +1,4 @@
+# Initial state for the delayed-second-client test. Mounts are added by the test.
+state:
+  server: {}
+  client: {}
