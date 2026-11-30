@@ -92,21 +92,21 @@
 - name: Read each mount's database tables
   ansible.builtin.shell:
     cmd: |
-      python3 - <<'PY'
-      import sqlite3, json, os, sys
-      db = sys.argv[1]
-      out = {}
-      if os.path.isfile(db):
-          c = sqlite3.connect(db)
-          c.row_factory = sqlite3.Row
-          tables = [r[0] for r in c.execute("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name").fetchall()]
-          for t in tables:
-              rows = c.execute(f'SELECT * FROM "{t}"').fetchall()
-              out[t] = [dict(r) for r in rows]
-          c.close()
-      print(json.dumps(out))
-      PY
-      {{ data_home }}/mounts/{{ item.name }}/journal.db
+      db="{{ data_home }}/mounts/{{ item.name }}/journal.db"
+      if [ ! -f "$db" ]; then
+        echo '{}'
+        exit 0
+      fi
+      printf '{'
+      first=1
+      for t in $(sqlite3 "$db" "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name"); do
+        if [ "$first" -eq 0 ]; then printf ','; fi
+        first=0
+        printf '"%s":' "$t"
+        out=$(sqlite3 -json "$db" "SELECT * FROM \"$t\"")
+        printf '%s' "${out:-[]}"
+      done
+      printf '}'
   loop: "{{ cfgs }}"
   changed_when: false
   register: db_tables
@@ -157,3 +157,22 @@
   ansible.builtin.set_fact:
     server_state:
       paths: "{{ propfind.content | regex_findall('<[dD]:href>([^<]+)</[dD]:href>') | sort }}"
+
+- name: Ensure snapshot directory exists
+  ansible.builtin.file:
+    path: "{{ scratch }}/snapshots"
+    state: directory
+    mode: "0755"
+
+- name: Snapshot latest full state
+  ansible.builtin.copy:
+    dest: "{{ scratch }}/snapshots/latest.json"
+    content: "{{ {'snapshot': snapshot | default('latest'), 'cli': cli, 'client_state': client_state | default({}), 'server_state': server_state} | to_nice_json }}\n"
+    mode: "0644"
+
+- name: Snapshot named full state
+  ansible.builtin.copy:
+    dest: "{{ scratch }}/snapshots/{{ snapshot }}.json"
+    content: "{{ {'snapshot': snapshot, 'cli': cli, 'client_state': client_state | default({}), 'server_state': server_state} | to_nice_json }}\n"
+    mode: "0644"
+  when: snapshot is defined

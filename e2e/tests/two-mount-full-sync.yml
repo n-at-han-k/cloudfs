@@ -94,6 +94,7 @@
         - name: "Step 1: both mounts start empty and synced"
           ansible.builtin.include_tasks: "{{ inventory_dir }}/roles/verify_tasks_main.yml"
           vars:
+            snapshot: step-1-both-mounts-start-empty-and-synced
             mount: "{{ mount_a }}"
             mnt: "{{ mnt_a }}"
             verify:
@@ -106,6 +107,7 @@
         - name: "Step 1b: mount B empty and synced"
           ansible.builtin.include_tasks: "{{ inventory_dir }}/roles/verify_tasks_main.yml"
           vars:
+            snapshot: step-1b-mount-b-empty-and-synced
             mount: "{{ mount_b }}"
             mnt: "{{ mnt_b }}"
             verify:
@@ -143,6 +145,7 @@
         - name: "Step 2 verify: mount B receives file"
           ansible.builtin.include_tasks: "{{ inventory_dir }}/roles/verify_tasks_main.yml"
           vars:
+            snapshot: step-2-verify-mount-b-receives-file
             mount: "{{ mount_b }}"
             mnt: "{{ mnt_b }}"
             verify:
@@ -180,6 +183,7 @@
         - name: "Step 3 verify: mount B receives server change"
           ansible.builtin.include_tasks: "{{ inventory_dir }}/roles/verify_tasks_main.yml"
           vars:
+            snapshot: step-3-verify-mount-b-receives-server-change
             mount: "{{ mount_b }}"
             mnt: "{{ mnt_b }}"
             verify:
@@ -215,6 +219,7 @@
         - name: "Step 4 verify: mount B has both files"
           ansible.builtin.include_tasks: "{{ inventory_dir }}/roles/verify_tasks_main.yml"
           vars:
+            snapshot: step-4-verify-mount-b-has-both-files
             mount: "{{ mount_b }}"
             mnt: "{{ mnt_b }}"
             verify:
@@ -232,6 +237,7 @@
         - name: "Step 5 verify: deletion propagates to server and mount B"
           ansible.builtin.include_tasks: "{{ inventory_dir }}/roles/verify_tasks_main.yml"
           vars:
+            snapshot: step-5-delete-file-on-mount-a
             mount: "{{ mount_b }}"
             mnt: "{{ mnt_b }}"
             verify:
@@ -245,6 +251,7 @@
         - name: "Step 5 verify: mount A reflects deletion"
           ansible.builtin.include_tasks: "{{ inventory_dir }}/roles/verify_tasks_main.yml"
           vars:
+            snapshot: step-5-verify-mount-a-reflects-deletion
             mount: "{{ mount_a }}"
             mnt: "{{ mnt_a }}"
             verify:
@@ -280,6 +287,7 @@
         - name: "Step 6 verify: mount B remains mounted and has file"
           ansible.builtin.include_tasks: "{{ inventory_dir }}/roles/verify_tasks_main.yml"
           vars:
+            snapshot: step-6-verify-mount-b-remains-mounted-and-has-file
             mount: "{{ mount_b }}"
             mnt: "{{ mnt_b }}"
             verify:
@@ -296,27 +304,32 @@
           changed_when: true
 
         - name: Stop mount B
+          tags: [always, teardown]
           ansible.builtin.command: "{{ openvfs }} mount down {{ mount_b }}"
           failed_when: false
           changed_when: true
 
         - name: Force-unmount A
+          tags: [always, teardown]
           ansible.builtin.command: "fusermount3 -uz {{ mnt_a }}"
           failed_when: false
           changed_when: true
 
         - name: Force-unmount B
+          tags: [always, teardown]
           ansible.builtin.command: "fusermount3 -uz {{ mnt_b }}"
           failed_when: false
           changed_when: true
 
         - name: Stop opencloud
+          tags: [always, teardown]
           ansible.builtin.command:
             cmd: docker compose -f docker-compose.yml -f e2e/compose.test.yml down -v
             chdir: "{{ repo }}"
           changed_when: true
 
         - name: Remove scratch tree
+          tags: [always, teardown]
           ansible.builtin.file:
             path: "{{ scratch }}"
             state: absent
