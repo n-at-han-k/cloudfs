@@ -14,12 +14,6 @@ mnt: "{{ scratch }}/mnt"
 poll_interval: 2s
 poll_seconds: 2
 
-# How long a polling assertion waits for the two sides to agree before it
-# fails: several sync cycles, but short enough that a stage which does not
-# hold says so quickly.
-verify_retries: 20
-verify_delay: 1
-
 dav_url: https://127.0.0.1:{{ oc_port }}/remote.php/dav/files/admin/
 dav_user: admin
 dav_pass: admin

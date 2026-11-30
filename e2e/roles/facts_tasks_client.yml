@@ -1,0 +1,234 @@
+# Gathers the client's state into two facts, and asserts nothing.
+#
+#   cli          the CLI's own view: `status`, `mount ls` and its config dir
+#   client_state per registered mount: its config, `mount status`, `auth
+#                status`, upload and download queues, whether the kernel has it
+#                mounted, its journal/conflicts/blacklist/selectivesync rows,
+#                its local tree, what the mountpoint holds — paths, types and
+#                content — and its log
+#
+# Every step is best-effort, because this runs *because* something is wrong as
+# often as it runs when everything is right, and a catalog that aborts half way
+# tells you nothing. A stage asserts against these facts and probes nothing
+# itself; see verify_tasks_assert.yml.
+- name: Find registered mount configs
+  ansible.builtin.find:
+    paths: "{{ config_home }}/mounts"
+    patterns: "*.json"
+  register: config_files
+
+- name: List everything in the CLI's config directory
+  ansible.builtin.find:
+    paths: "{{ config_home }}"
+    recurse: true
+    file_type: any
+  register: config_tree
+
+- name: Read registered mount configs
+  ansible.builtin.slurp:
+    src: "{{ item }}"
+  loop: "{{ config_files.files | map(attribute='path') | sort }}"
+  register: config_blobs
+
+- name: Decode mount configs and read the kernel mount table
+  ansible.builtin.set_fact:
+    cfgs: "{{ config_blobs.results | map(attribute='content') | map('b64decode') | map('from_json') | list }}"
+    mounted: "{{ lookup('file', '/proc/mounts') | regex_findall('^\\S+ (\\S+)', multiline=True) }}"
+
+- name: Ask the CLI for overall status
+  ansible.builtin.command: "{{ openvfs }} status"
+  changed_when: false
+  failed_when: false
+  register: cli_status
+
+- name: Ask the CLI to list mounts
+  ansible.builtin.command: "{{ openvfs }} mount ls"
+  changed_when: false
+  failed_when: false
+  register: cli_ls
+
+# `status` and `mount ls` print the same tabwriter table — NAME STATUS PID
+# MOUNTPOINT REMOTE — and `status` follows it with an "n/m mounts running"
+# summary. The names are the first column of every line after the header,
+# which is the only part a stage asserts; the raw output is kept beside them
+# so a snapshot still shows the rest.
+- name: Parse the CLI's own view
+  ansible.builtin.set_fact:
+    cli:
+      status:
+        names: "{{ cli_status.stdout_lines[1:] | select('search', '^\\S')
+                   | reject('search', 'mounts running')
+                   | map('regex_replace', '^(\\S+).*$', '\\1') | sort }}"
+        running: "{{ (cli_status.stdout | regex_search('(\\d+)/(\\d+) mounts running', '\\1') | default([0], true) | first) | int }}"
+        configured: "{{ (cli_status.stdout | regex_search('(\\d+)/(\\d+) mounts running', '\\2') | default([0], true) | first) | int }}"
+        stdout: "{{ cli_status.stdout }}"
+      ls:
+        names: "{{ cli_ls.stdout_lines[1:] | select('search', '^\\S')
+                   | map('regex_replace', '^(\\S+).*$', '\\1') | sort }}"
+        stdout: "{{ cli_ls.stdout }}"
+      config:
+        dir: "{{ config_home }}"
+        paths: "{{ config_tree.files | map(attribute='path')
+                   | map('relpath', config_home) | sort }}"
+        mounts: "{{ dict(cfgs | map(attribute='name') | zip(cfgs)) }}"
+
+- name: Ask the CLI for each mount's status
+  ansible.builtin.command:
+    cmd: "{{ openvfs }} mount status {{ item.name }}"
+  loop: "{{ cfgs }}"
+  changed_when: false
+  failed_when: false
+  register: statuses
+
+- name: Ask the CLI for each mount's credentials
+  ansible.builtin.command:
+    cmd: "{{ openvfs }} auth status {{ item.name }}"
+  loop: "{{ cfgs }}"
+  changed_when: false
+  failed_when: false          # no credentials stored is a legitimate state
+  register: auths
+
+- name: Ask each running mount for its upload queue
+  ansible.builtin.command:
+    cmd: "{{ openvfs }} uploads ls --mount {{ item.0.name }}"
+  loop: "{{ cfgs | zip(statuses.results) | list }}"
+  loop_control: { label: "{{ item.0.name }}" }
+  when: (item.1.stdout | default('') | from_yaml | default({}, true)).running | default(false)
+  changed_when: false
+  failed_when: false
+  register: uploads
+
+- name: Ask each running mount for its download queue
+  ansible.builtin.command:
+    cmd: "{{ openvfs }} downloads ls --mount {{ item.0.name }}"
+  loop: "{{ cfgs | zip(statuses.results) | list }}"
+  loop_control: { label: "{{ item.0.name }}" }
+  when: (item.1.stdout | default('') | from_yaml | default({}, true)).running | default(false)
+  changed_when: false
+  failed_when: false
+  register: downloads
+
+- name: Read each mount's database tables
+  ansible.builtin.shell:
+    cmd: |
+      db="{{ data_home }}/mounts/{{ item.name }}/journal.db"
+      if [ ! -f "$db" ]; then
+        echo '{}'
+        exit 0
+      fi
+      printf '{'
+      first=1
+      for t in $(sqlite3 "$db" "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name"); do
+        if [ "$first" -eq 0 ]; then printf ','; fi
+        first=0
+        printf '"%s":' "$t"
+        out=$(sqlite3 -json "$db" "SELECT * FROM \"$t\"")
+        printf '%s' "${out:-[]}"
+      done
+      printf '}'
+  loop: "{{ cfgs }}"
+  changed_when: false
+  failed_when: false
+  register: db_tables
+
+- name: List each mount's local tree
+  ansible.builtin.find:
+    paths: "{{ item.root }}"
+    recurse: true
+    file_type: any
+  loop: "{{ cfgs }}"
+  register: trees
+
+# What the kernel shows through FUSE, which is what the test actually looks at
+# and the one thing the catalog never recorded. A wedged mount makes any
+# listing hang, so it is on a timeout and a non-zero rc is itself a data point.
+- name: List what each mountpoint shows
+  ansible.builtin.shell:
+    cmd: timeout 15 ls -lAR {{ item.mountpoint | quote }} 2>&1; echo "rc=$?"
+  loop: "{{ cfgs }}"
+  loop_control: { label: "{{ item.name }}" }
+  changed_when: false
+  failed_when: false
+  register: mountpoints
+
+# What the mountpoint holds, as data rather than as `ls` text: presence,
+# absence and content are all asserted off this, so no stage does a stat or a
+# slurp of its own.
+- name: Find what each mountpoint holds
+  ansible.builtin.find:
+    paths: "{{ item.mountpoint }}"
+    recurse: true
+    file_type: any
+  loop: "{{ cfgs }}"
+  loop_control: { label: "{{ item.name }}" }
+  failed_when: false
+  register: mount_trees
+
+- name: Read what each mountpoint holds
+  ansible.builtin.slurp:
+    src: "{{ item.1.path }}"
+  loop: "{{ mount_trees.results | subelements('files', skip_missing=true) }}"
+  loop_control: { label: "{{ item.1.path }}" }
+  when: item.1.isreg | default(false)
+  failed_when: false
+  register: mount_reads
+
+- name: Collect what each mountpoint holds
+  ansible.builtin.set_fact:
+    mount_content: "{{ mount_content | default({}) | combine({item.name:
+      dict(reads | map(attribute='item.1.path') | map('relpath', item.mountpoint)
+           | zip(reads | map(attribute='content') | map('b64decode'))) }) }}"
+  vars:
+    reads: "{{ mount_reads.results | default([])
+               | selectattr('content', 'defined')
+               | selectattr('item.0.item.name', 'equalto', item.name) | list }}"
+  loop: "{{ cfgs }}"
+  loop_control: { label: "{{ item.name }}" }
+
+# The daemon's own account of what it did: every sync cycle, every action it
+# took and every warning, which is what names the step that went wrong. The
+# colour escapes are stripped so the snapshot stays greppable.
+- name: Read each mount's log
+  ansible.builtin.shell:
+    cmd: |
+      log="{{ data_home }}/mounts/{{ item.name }}/openvfs.log"
+      [ -f "$log" ] || exit 0
+      sed 's/\x1b\[[0-9;]*m//g' "$log"
+  loop: "{{ cfgs }}"
+  loop_control: { label: "{{ item.name }}" }
+  changed_when: false
+  failed_when: false
+  register: logs
+
+- name: Assemble client state
+  ansible.builtin.set_fact:
+    client_state: "{{ client_state | default({}) | combine({item.0.name: {
+      'config': item.0,
+      'status': item.1.stdout | default('', true) | from_yaml | default({}, true),
+      'auth': item.2.stdout | default('', true) | from_yaml,
+      'uploads': item.3.stdout | default('null', true) | from_json,
+      'downloads': item.4.stdout | default('null', true) | from_json,
+      'mounted': item.0.mountpoint in mounted,
+      'db': (item.5.stdout | default('{}', true) | from_json),
+      'journal': ((item.5.stdout | default('{}', true) | from_json).files | default([])),
+      'conflicts': ((item.5.stdout | default('{}', true) | from_json).conflicts | default([])),
+      'blacklist': ((item.5.stdout | default('{}', true) | from_json).blacklist | default([])),
+      'selectivesync': ((item.5.stdout | default('{}', true) | from_json).selectivesync | default([])),
+      'paths': item.6.files | default([], true) | map(attribute='path') | sort,
+      'mountpoint': item.7.stdout_lines | default([], true),
+      'tree': dict(item.9.files | default([], true) | map(attribute='path')
+                   | map('relpath', item.0.mountpoint)
+                   | zip(item.9.files | default([], true))),
+      'files': item.9.files | default([], true) | selectattr('isreg')
+               | map(attribute='path') | map('relpath', item.0.mountpoint) | sort,
+      'dirs': item.9.files | default([], true) | selectattr('isdir')
+              | map(attribute='path') | map('relpath', item.0.mountpoint) | sort,
+      'content': mount_content[item.0.name] | default({}),
+      'log': item.8.stdout_lines | default([], true),
+      'warnings': item.8.stdout_lines | default([], true)
+                  | select('search', '(?i)\\b(WRN|ERR|FTL|warn|error)\\b') | list }}) }}"
+  loop: "{{ cfgs | zip(statuses.results, auths.results, uploads.results,
+                       downloads.results, db_tables.results, trees.results,
+                       mountpoints.results, logs.results, mount_trees.results) | list }}"
+  loop_control:
+    label: "{{ item.0.name }}"
