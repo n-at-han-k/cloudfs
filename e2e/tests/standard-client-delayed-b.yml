@@ -98,6 +98,7 @@
             file: "{{ inventory_dir }}/roles/verify_tasks_main.yml"
             apply:
               tags: [step-1]
+          timeout: 20
           tags: [step-1]
           vars:
             snapshot: step-1-mount-a-starts-empty-and-synced
@@ -115,6 +116,7 @@
             file: "{{ inventory_dir }}/roles/state_tasks_main.yml"
             apply:
               tags: [step-2]
+          timeout: 20
           tags: [step-2]
           vars:
             mount: "{{ mount_a }}"
@@ -129,6 +131,7 @@
             file: "{{ inventory_dir }}/roles/verify_tasks_main.yml"
             apply:
               tags: [step-2]
+          timeout: 20
           tags: [step-2]
           vars:
             snapshot: step-2-verify-mount-a-and-server-agree-before-b-exists
@@ -173,12 +176,14 @@
               - "{{ poll_interval }}"
             stdin: "{{ dav_pass }}"
           changed_when: true
+          timeout: 20
           tags: [step-3]
 
         - name: Bring mount B up
           ansible.builtin.command:
             argv: ["{{ openvfs }}", mount, up, "{{ mount_b }}"]
           changed_when: true
+          timeout: 20
           tags: [step-3]
 
         - name: Wait for mount B
@@ -188,6 +193,7 @@
           retries: 30
           delay: 1
           changed_when: false
+          timeout: 20
           tags: [step-3]
 
         - name: "Step 3 verify: mount B discovers the existing file"
@@ -195,6 +201,7 @@
             file: "{{ inventory_dir }}/roles/verify_tasks_main.yml"
             apply:
               tags: [step-3]
+          timeout: 20
           tags: [step-3]
           vars:
             snapshot: step-3-verify-mount-b-discovers-the-existing-file
@@ -219,6 +226,7 @@
             file: "{{ inventory_dir }}/roles/verify_tasks_main.yml"
             apply:
               tags: [step-3]
+          timeout: 20
           tags: [step-3]
           vars:
             snapshot: step-3-verify-mount-a-still-has-the-file
@@ -238,6 +246,7 @@
             file: "{{ inventory_dir }}/roles/state_tasks_main.yml"
             apply:
               tags: [step-4]
+          timeout: 20
           tags: [step-4]
           vars:
             mount: "{{ mount_a }}"
@@ -252,6 +261,7 @@
             file: "{{ inventory_dir }}/roles/verify_tasks_main.yml"
             apply:
               tags: [step-4]
+          timeout: 20
           tags: [step-4]
           vars:
             snapshot: step-4-verify-mount-a-receives-the-server-change
@@ -270,6 +280,7 @@
             file: "{{ inventory_dir }}/roles/verify_tasks_main.yml"
             apply:
               tags: [step-4]
+          timeout: 20
           tags: [step-4]
           vars:
             snapshot: step-4-verify-mount-b-receives-the-server-change
@@ -285,6 +296,7 @@
             file: "{{ inventory_dir }}/roles/state_tasks_main.yml"
             apply:
               tags: [step-5]
+          timeout: 20
           tags: [step-5]
           vars:
             mount: "{{ mount_b }}"
@@ -299,6 +311,7 @@
             file: "{{ inventory_dir }}/roles/verify_tasks_main.yml"
             apply:
               tags: [step-5]
+          timeout: 20
           tags: [step-5]
           vars:
             snapshot: step-5-verify-server-and-mount-a-receive-b-file
@@ -318,6 +331,7 @@
           ansible.builtin.file:
             path: "{{ mnt_a }}/from-b.txt"
             state: absent
+          timeout: 20
           tags: [step-6]
 
         - name: "Step 6 verify: the deletion reaches the server and mount B"
@@ -325,6 +339,7 @@
             file: "{{ inventory_dir }}/roles/verify_tasks_main.yml"
             apply:
               tags: [step-6]
+          timeout: 20
           tags: [step-6]
           vars:
             snapshot: step-6-verify-deletion-reaches-server-and-mount-b
@@ -343,6 +358,7 @@
             file: "{{ inventory_dir }}/roles/state_tasks_main.yml"
             apply:
               tags: [step-7]
+          timeout: 20
           tags: [step-7]
           vars:
             mount: "{{ mount_a }}"
@@ -360,6 +376,7 @@
             file: "{{ inventory_dir }}/roles/verify_tasks_main.yml"
             apply:
               tags: [step-7]
+          timeout: 20
           tags: [step-7]
           vars:
             snapshot: step-7-verify-mount-a-records-conflict-or-converges
@@ -377,6 +394,7 @@
             file: "{{ inventory_dir }}/roles/verify_tasks_main.yml"
             apply:
               tags: [step-7]
+          timeout: 20
           tags: [step-7]
           vars:
             snapshot: step-7-verify-mount-b-remains-mounted-and-has-file

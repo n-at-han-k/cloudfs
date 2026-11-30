@@ -130,6 +130,7 @@
             file: "{{ inventory_dir }}/roles/verify_tasks_main.yml"
             apply:
               tags: [step-1]
+          timeout: 20
           tags: [step-1]
           vars:
             snapshot: step-1-both-mounts-start-empty-and-synced
@@ -147,6 +148,7 @@
             file: "{{ inventory_dir }}/roles/verify_tasks_main.yml"
             apply:
               tags: [step-1]
+          timeout: 20
           tags: [step-1]
           vars:
             snapshot: step-1b-mount-b-empty-and-synced
@@ -161,6 +163,7 @@
             file: "{{ inventory_dir }}/roles/state_tasks_main.yml"
             apply:
               tags: [step-2]
+          timeout: 20
           tags: [step-2]
           vars:
             mount: "{{ mount_a }}"
@@ -175,6 +178,7 @@
             file: "{{ inventory_dir }}/roles/verify_tasks_main.yml"
             apply:
               tags: [step-2]
+          timeout: 20
           tags: [step-2]
           vars:
             snapshot: step-2-verify-mount-a-sees-file
@@ -198,6 +202,7 @@
             file: "{{ inventory_dir }}/roles/verify_tasks_main.yml"
             apply:
               tags: [step-2]
+          timeout: 20
           tags: [step-2]
           vars:
             snapshot: step-2-verify-mount-b-receives-file
@@ -217,6 +222,7 @@
             file: "{{ inventory_dir }}/roles/state_tasks_main.yml"
             apply:
               tags: [step-3]
+          timeout: 20
           tags: [step-3]
           vars:
             mount: "{{ mount_a }}"
@@ -231,6 +237,7 @@
             file: "{{ inventory_dir }}/roles/verify_tasks_main.yml"
             apply:
               tags: [step-3]
+          timeout: 20
           tags: [step-3]
           vars:
             snapshot: step-3-verify-mount-a-receives-server-change
@@ -249,6 +256,7 @@
             file: "{{ inventory_dir }}/roles/verify_tasks_main.yml"
             apply:
               tags: [step-3]
+          timeout: 20
           tags: [step-3]
           vars:
             snapshot: step-3-verify-mount-b-receives-server-change
@@ -264,6 +272,7 @@
             file: "{{ inventory_dir }}/roles/state_tasks_main.yml"
             apply:
               tags: [step-4]
+          timeout: 20
           tags: [step-4]
           vars:
             mount: "{{ mount_b }}"
@@ -278,6 +287,7 @@
             file: "{{ inventory_dir }}/roles/verify_tasks_main.yml"
             apply:
               tags: [step-4]
+          timeout: 20
           tags: [step-4]
           vars:
             snapshot: step-4-verify-server-and-mount-a-receive-b-file
@@ -298,6 +308,7 @@
             file: "{{ inventory_dir }}/roles/verify_tasks_main.yml"
             apply:
               tags: [step-4]
+          timeout: 20
           tags: [step-4]
           vars:
             snapshot: step-4-verify-mount-b-has-both-files
@@ -314,6 +325,7 @@
           ansible.builtin.file:
             path: "{{ mnt_a }}/from-b.txt"
             state: absent
+          timeout: 20
           tags: [step-5]
 
         - name: "Step 5 verify: deletion propagates to server and mount B"
@@ -321,6 +333,7 @@
             file: "{{ inventory_dir }}/roles/verify_tasks_main.yml"
             apply:
               tags: [step-5]
+          timeout: 20
           tags: [step-5]
           vars:
             snapshot: step-5-delete-file-on-mount-a
@@ -339,6 +352,7 @@
             file: "{{ inventory_dir }}/roles/verify_tasks_main.yml"
             apply:
               tags: [step-5]
+          timeout: 20
           tags: [step-5]
           vars:
             snapshot: step-5-verify-mount-a-reflects-deletion
@@ -354,6 +368,7 @@
             file: "{{ inventory_dir }}/roles/state_tasks_main.yml"
             apply:
               tags: [step-6]
+          timeout: 20
           tags: [step-6]
           vars:
             mount: "{{ mount_a }}"
@@ -371,6 +386,7 @@
             file: "{{ inventory_dir }}/roles/verify_tasks_main.yml"
             apply:
               tags: [step-6]
+          timeout: 20
           tags: [step-6]
           vars:
             snapshot: step-6-verify-mount-a-records-conflict-or-converges
@@ -388,6 +404,7 @@
             file: "{{ inventory_dir }}/roles/verify_tasks_main.yml"
             apply:
               tags: [step-6]
+          timeout: 20
           tags: [step-6]
           vars:
             snapshot: step-6-verify-mount-b-remains-mounted-and-has-file
