@@ -31,6 +31,10 @@ module Directory
       return p[strings.LastIndex(p, "/")+1...]
     end
 
+    protected def BasenameLength # () -> int
+      return len(self.Base())
+    end
+
     protected def Rel(root) # (string) -> (Path, error)
       abs = string(self)
       if abs == root

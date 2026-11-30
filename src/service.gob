@@ -68,7 +68,7 @@ module Main
 
       log.Info().Str("db", self.DBPath).Msg("journal ready")
 
-      scanner = directory.NewScanner(self.Mountpoint, nil, self.journal)
+      scanner = directory.NewScanner(self.Mountpoint, self.journal)
 
       if self.RemoteURL == ""
         return errors.New("--remote is required")

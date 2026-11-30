@@ -126,8 +126,7 @@ module Main
           return false
         end
 
-        base = rel.Base()
-        if len(base) > directory.MaxBasenameLength
+        if rel.BasenameLength() > directory.MaxBasenameLength
           ignErr = f.Ignore("the file name is too long")
           if ignErr != nil
             log.Warn().Err(ignErr).Str("path", string(rel)).Msg("sync: ignore")
@@ -143,14 +142,6 @@ module Main
           return false
         end
 
-        ignore = self.scanner.Ignore
-        if ignore != nil && ignore(string(rel), d.IsDir(), rel.IsHidden())
-          ignErr = f.Ignore("the file is on the ignore list")
-          if ignErr != nil
-            log.Warn().Err(ignErr).Str("path", string(rel)).Msg("sync: ignore")
-          end
-          return false
-        end
 
         if self.journal.SelectiveSync.IsBlacklisted(string(rel))
           return false
@@ -241,8 +232,7 @@ module Main
 
         if self.scanner != nil
           dp = directory.Path(p)
-          base = dp.Base()
-          if len(base) > directory.MaxBasenameLength
+          if dp.BasenameLength() > directory.MaxBasenameLength
             ignErr = f.Ignore("the file name is too long")
             if ignErr != nil
               log.Warn().Err(ignErr).Str("path", p).Msg("sync: ignore")
@@ -252,15 +242,6 @@ module Main
 
           if dp.IsConflictFile()
             ignErr = f.Ignore("conflict copies are not synchronized")
-            if ignErr != nil
-              log.Warn().Err(ignErr).Str("path", p).Msg("sync: ignore")
-            end
-            return false
-          end
-
-          ignore = self.scanner.Ignore
-          if ignore != nil && ignore(p, entry.IsDir, dp.IsHidden())
-            ignErr = f.Ignore("the file is on the ignore list")
             if ignErr != nil
               log.Warn().Err(ignErr).Str("path", p).Msg("sync: ignore")
             end

@@ -13,7 +13,6 @@ require "github.com/rs/zerolog/log"
 module Directory
   class Scanner
     attr_accessor :root, string
-    attr_accessor :Ignore, Proc[string, bool, bool, [bool]]
     attr_accessor :journal, @@journal.Journal
     attr_accessor :unreadable, Hash[string, string]
 
@@ -137,11 +136,11 @@ module Directory
         return fmt.Errorf("walk %s: %w", self.root, err)
       end
 
-      return self.journal.Files.ForgetUnseenLocalOnly(since, self.Ignore, self.unreadable, self.journal)
+      return self.journal.Files.ForgetUnseenLocalOnly(since, self.unreadable, self.journal)
     end
   end
 
-  def NewScanner(root, ignore, db) # (string, func(string, bool, bool) bool, *journal.Journal) -> *Scanner
-    return @Scanner.new(root: root, Ignore: ignore, journal: db, unreadable: make(Hash[string, string]))
+  def NewScanner(root, db) # (string, *journal.Journal) -> *Scanner
+    return @Scanner.new(root: root, journal: db, unreadable: make(Hash[string, string]))
   end
 end

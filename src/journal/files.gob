@@ -703,7 +703,7 @@ module Journal
       return nil
     end
 
-    def ForgetUnseenLocalOnly(since, ignore, unreadable, jnl) # (int64, func(string, bool, bool) bool, map[string]string, *Journal) -> error
+    def ForgetUnseenLocalOnly(since, unreadable, jnl) # (int64, map[string]string, *Journal) -> error
       paths, err = self.Paths(since)
       if err
         return err
@@ -725,11 +725,6 @@ module Journal
         end
 
         if strings.Contains(base, "_conflict-") || strings.Contains(base, "(conflicted copy")
-          next
-        end
-
-        hidden = strings.HasPrefix(p, ".") || strings.Contains(p, "/.")
-        if ignore != nil && ignore(p, false, hidden)
           next
         end
 
