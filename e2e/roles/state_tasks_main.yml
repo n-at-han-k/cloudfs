@@ -13,7 +13,7 @@
 #   state.server.config           opencloud env values (applied by server_tasks_main.yml)
 - name: Client directories
   ansible.builtin.file:
-    path: "{{ scratch }}/mnt/{{ item.path | default(item) }}"
+    path: "{{ mnt }}/{{ item.path | default(item) }}"
     state: directory
     mode: "{{ item.mode | default('0755') }}"
   loop: "{{ state.client.dirs | default([]) }}"
@@ -22,7 +22,7 @@
 
 - name: Client files
   ansible.builtin.copy:
-    dest: "{{ scratch }}/mnt/{{ item.key }}"
+    dest: "{{ mnt }}/{{ item.key }}"
     content: "{{ item.value.content | default(item.value) if item.value.src is not defined else omit }}"
     src: "{{ item.value.src | default(omit) }}"
     mode: "{{ item.value.mode | default('0644') }}"
@@ -32,7 +32,7 @@
 
 - name: Client files of a given size
   ansible.builtin.command:
-    cmd: "truncate -s {{ item.value.size }} {{ scratch }}/mnt/{{ item.key }}"
+    cmd: "truncate -s {{ item.value.size }} {{ mnt }}/{{ item.key }}"
   loop: "{{ state.client.files | default({}) | dict2items }}"
   loop_control: { label: "{{ item.key }}" }
   when: item.value.size is defined
@@ -40,7 +40,7 @@
 
 - name: Client file properties
   ansible.builtin.command:
-    cmd: "touch -d {{ item.value.mtime }} {{ scratch }}/mnt/{{ item.key }}"
+    cmd: "touch -d {{ item.value.mtime }} {{ mnt }}/{{ item.key }}"
   loop: "{{ state.client.files | default({}) | dict2items }}"
   loop_control: { label: "{{ item.key }}" }
   when: item.value.mtime is defined
@@ -49,7 +49,7 @@
 - name: Client symlinks
   ansible.builtin.file:
     src: "{{ item.target }}"
-    dest: "{{ scratch }}/mnt/{{ item.path }}"
+    dest: "{{ mnt }}/{{ item.path }}"
     state: link
     force: true
   loop: "{{ state.client.special | default([]) | selectattr('type', 'equalto', 'symlink') | list }}"
@@ -57,7 +57,7 @@
 
 - name: Client fifos
   ansible.builtin.command:
-    cmd: "mkfifo {{ scratch }}/mnt/{{ item.path }}"
+    cmd: "mkfifo {{ mnt }}/{{ item.path }}"
   loop: "{{ state.client.special | default([]) | selectattr('type', 'equalto', 'fifo') | list }}"
   loop_control: { label: "{{ item.path }}" }
   changed_when: true

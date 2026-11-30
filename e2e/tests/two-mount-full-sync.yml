@@ -1,0 +1,323 @@
+- name: Two mounts full sync end-to-end
+  hosts: two-mount-full-sync
+  gather_facts: false
+  environment: "{{ test_env }}"
+  vars:
+    scenario: two-mount-full-sync
+    mount_a: ta
+    mount_b: tb
+    mnt_a: "{{ scratch }}/mnt-a"
+    mnt_b: "{{ scratch }}/mnt-b"
+    root_a: "{{ scratch }}/root-a"
+    root_b: "{{ scratch }}/root-b"
+  tasks:
+    - block:
+        - name: Reset environment and start server
+          ansible.builtin.include_tasks: "{{ inventory_dir }}/roles/env_tasks_main.yml"
+
+        - name: Create mount directories
+          ansible.builtin.file:
+            path: "{{ item }}"
+            state: directory
+            mode: "0755"
+          loop:
+            - "{{ root_a }}"
+            - "{{ root_b }}"
+            - "{{ mnt_a }}"
+            - "{{ mnt_b }}"
+
+        - name: Start server
+          ansible.builtin.include_tasks: "{{ inventory_dir }}/roles/server_tasks_main.yml"
+
+        - name: Add mount A
+          ansible.builtin.command:
+            argv:
+              - "{{ openvfs }}"
+              - mount
+              - add
+              - "{{ mount_a }}"
+              - "{{ root_a }}"
+              - "{{ mnt_a }}"
+              - --force
+              - --remote
+              - "{{ dav_url }}"
+              - --remote-insecure
+              - --remote-user
+              - "{{ dav_user }}"
+            stdin: "{{ dav_pass }}"
+          changed_when: true
+
+        - name: Add mount B
+          ansible.builtin.command:
+            argv:
+              - "{{ openvfs }}"
+              - mount
+              - add
+              - "{{ mount_b }}"
+              - "{{ root_b }}"
+              - "{{ mnt_b }}"
+              - --force
+              - --remote
+              - "{{ dav_url }}"
+              - --remote-insecure
+              - --remote-user
+              - "{{ dav_user }}"
+            stdin: "{{ dav_pass }}"
+          changed_when: true
+
+        - name: Bring mount A up
+          ansible.builtin.command:
+            argv: ["{{ openvfs }}", mount, up, "{{ mount_a }}"]
+          changed_when: true
+
+        - name: Bring mount B up
+          ansible.builtin.command:
+            argv: ["{{ openvfs }}", mount, up, "{{ mount_b }}"]
+          changed_when: true
+
+        - name: Wait for mount A
+          ansible.builtin.shell: "grep -q ' {{ mnt_a }} ' /proc/mounts"
+          register: mounted_a
+          until: mounted_a.rc == 0
+          retries: 30
+          delay: 1
+          changed_when: false
+
+        - name: Wait for mount B
+          ansible.builtin.shell: "grep -q ' {{ mnt_b }} ' /proc/mounts"
+          register: mounted_b
+          until: mounted_b.rc == 0
+          retries: 30
+          delay: 1
+          changed_when: false
+
+        - name: "Step 1: both mounts start empty and synced"
+          ansible.builtin.include_tasks: "{{ inventory_dir }}/roles/verify_tasks_main.yml"
+          vars:
+            mount: "{{ mount_a }}"
+            mnt: "{{ mnt_a }}"
+            verify:
+              client:
+                mounted: true
+              server:
+                files: []
+                absent: []
+
+        - name: "Step 1b: mount B empty and synced"
+          ansible.builtin.include_tasks: "{{ inventory_dir }}/roles/verify_tasks_main.yml"
+          vars:
+            mount: "{{ mount_b }}"
+            mnt: "{{ mnt_b }}"
+            verify:
+              client:
+                mounted: true
+
+        - name: "Step 2: create file on mount A"
+          ansible.builtin.include_tasks: "{{ inventory_dir }}/roles/state_tasks_main.yml"
+          vars:
+            mount: "{{ mount_a }}"
+            mnt: "{{ mnt_a }}"
+            state:
+              client:
+                files:
+                  from-a.txt: "hello-from-a\n"
+
+        - name: "Step 2 verify: mount A sees file"
+          ansible.builtin.include_tasks: "{{ inventory_dir }}/roles/verify_tasks_main.yml"
+          vars:
+            mount: "{{ mount_a }}"
+            mnt: "{{ mnt_a }}"
+            verify:
+              client:
+                files: [from-a.txt]
+                content:
+                  from-a.txt: "hello-from-a\n"
+                database:
+                  files:
+                    - path: from-a.txt
+              server:
+                files: [from-a.txt]
+                content:
+                  from-a.txt: "hello-from-a\n"
+
+        - name: "Step 2 verify: mount B receives file"
+          ansible.builtin.include_tasks: "{{ inventory_dir }}/roles/verify_tasks_main.yml"
+          vars:
+            mount: "{{ mount_b }}"
+            mnt: "{{ mnt_b }}"
+            verify:
+              client:
+                files: [from-a.txt]
+                content:
+                  from-a.txt: "hello-from-a\n"
+                database:
+                  files:
+                    - path: from-a.txt
+
+        - name: "Step 3: modify file on server"
+          ansible.builtin.include_tasks: "{{ inventory_dir }}/roles/state_tasks_main.yml"
+          vars:
+            mount: "{{ mount_a }}"
+            mnt: "{{ mnt_a }}"
+            state:
+              server:
+                files:
+                  from-a.txt: "hello-from-server-v2\n"
+
+        - name: "Step 3 verify: mount A receives server change"
+          ansible.builtin.include_tasks: "{{ inventory_dir }}/roles/verify_tasks_main.yml"
+          vars:
+            mount: "{{ mount_a }}"
+            mnt: "{{ mnt_a }}"
+            verify:
+              client:
+                content:
+                  from-a.txt: "hello-from-server-v2\n"
+              server:
+                content:
+                  from-a.txt: "hello-from-server-v2\n"
+
+        - name: "Step 3 verify: mount B receives server change"
+          ansible.builtin.include_tasks: "{{ inventory_dir }}/roles/verify_tasks_main.yml"
+          vars:
+            mount: "{{ mount_b }}"
+            mnt: "{{ mnt_b }}"
+            verify:
+              client:
+                content:
+                  from-a.txt: "hello-from-server-v2\n"
+
+        - name: "Step 4: create file on mount B"
+          ansible.builtin.include_tasks: "{{ inventory_dir }}/roles/state_tasks_main.yml"
+          vars:
+            mount: "{{ mount_b }}"
+            mnt: "{{ mnt_b }}"
+            state:
+              client:
+                files:
+                  from-b.txt: "hello-from-b\n"
+
+        - name: "Step 4 verify: server and mount A receive B file"
+          ansible.builtin.include_tasks: "{{ inventory_dir }}/roles/verify_tasks_main.yml"
+          vars:
+            mount: "{{ mount_a }}"
+            mnt: "{{ mnt_a }}"
+            verify:
+              client:
+                files: [from-a.txt, from-b.txt]
+                content:
+                  from-b.txt: "hello-from-b\n"
+              server:
+                files: [from-a.txt, from-b.txt]
+                content:
+                  from-b.txt: "hello-from-b\n"
+
+        - name: "Step 4 verify: mount B has both files"
+          ansible.builtin.include_tasks: "{{ inventory_dir }}/roles/verify_tasks_main.yml"
+          vars:
+            mount: "{{ mount_b }}"
+            mnt: "{{ mnt_b }}"
+            verify:
+              client:
+                files: [from-a.txt, from-b.txt]
+                content:
+                  from-a.txt: "hello-from-server-v2\n"
+                  from-b.txt: "hello-from-b\n"
+
+        - name: "Step 5: delete file on mount A"
+          ansible.builtin.file:
+            path: "{{ mnt_a }}/from-b.txt"
+            state: absent
+
+        - name: "Step 5 verify: deletion propagates to server and mount B"
+          ansible.builtin.include_tasks: "{{ inventory_dir }}/roles/verify_tasks_main.yml"
+          vars:
+            mount: "{{ mount_b }}"
+            mnt: "{{ mnt_b }}"
+            verify:
+              client:
+                files: [from-a.txt]
+                absent: [from-b.txt]
+              server:
+                files: [from-a.txt]
+                absent: [from-b.txt]
+
+        - name: "Step 5 verify: mount A reflects deletion"
+          ansible.builtin.include_tasks: "{{ inventory_dir }}/roles/verify_tasks_main.yml"
+          vars:
+            mount: "{{ mount_a }}"
+            mnt: "{{ mnt_a }}"
+            verify:
+              client:
+                files: [from-a.txt]
+                absent: [from-b.txt]
+
+        - name: "Step 6: modify same file on mount A and server (conflict)"
+          ansible.builtin.include_tasks: "{{ inventory_dir }}/roles/state_tasks_main.yml"
+          vars:
+            mount: "{{ mount_a }}"
+            mnt: "{{ mnt_a }}"
+            state:
+              client:
+                files:
+                  from-a.txt: "edited-on-a\n"
+              server:
+                files:
+                  from-a.txt: "edited-on-server\n"
+
+        - name: "Step 6 verify: mount A records conflict or converges"
+          ansible.builtin.include_tasks: "{{ inventory_dir }}/roles/verify_tasks_main.yml"
+          vars:
+            mount: "{{ mount_a }}"
+            mnt: "{{ mnt_a }}"
+            verify:
+              client:
+                mounted: true
+                files: [from-a.txt]
+              server:
+                files: [from-a.txt]
+
+        - name: "Step 6 verify: mount B remains mounted and has file"
+          ansible.builtin.include_tasks: "{{ inventory_dir }}/roles/verify_tasks_main.yml"
+          vars:
+            mount: "{{ mount_b }}"
+            mnt: "{{ mnt_b }}"
+            verify:
+              client:
+                mounted: true
+                files: [from-a.txt]
+              server:
+                files: [from-a.txt]
+
+      always:
+        - name: Stop mount A
+          ansible.builtin.command: "{{ openvfs }} mount down {{ mount_a }}"
+          failed_when: false
+          changed_when: true
+
+        - name: Stop mount B
+          ansible.builtin.command: "{{ openvfs }} mount down {{ mount_b }}"
+          failed_when: false
+          changed_when: true
+
+        - name: Force-unmount A
+          ansible.builtin.command: "fusermount3 -uz {{ mnt_a }}"
+          failed_when: false
+          changed_when: true
+
+        - name: Force-unmount B
+          ansible.builtin.command: "fusermount3 -uz {{ mnt_b }}"
+          failed_when: false
+          changed_when: true
+
+        - name: Stop opencloud
+          ansible.builtin.command:
+            cmd: docker compose -f docker-compose.yml -f e2e/compose.test.yml down -v
+            chdir: "{{ repo }}"
+          changed_when: true
+
+        - name: Remove scratch tree
+          ansible.builtin.file:
+            path: "{{ scratch }}"
+            state: absent
+          when: not keep_scratch | default(false) | bool

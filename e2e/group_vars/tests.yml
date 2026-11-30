@@ -6,6 +6,7 @@ openvfs: "{{ inventory_dir }}/../build/openvfs"
 scratch: /tmp/ovfs/{{ inventory_hostname }}
 project: ovfs-{{ inventory_hostname }}
 mount: t
+mnt: "{{ scratch }}/mnt"
 
 dav_url: https://127.0.0.1:{{ oc_port }}/remote.php/dav/files/admin/
 dav_user: admin

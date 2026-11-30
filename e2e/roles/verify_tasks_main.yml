@@ -44,7 +44,7 @@
 
 - name: Client has the expected files
   ansible.builtin.stat:
-    path: "{{ scratch }}/mnt/{{ item }}"
+    path: "{{ mnt }}/{{ item }}"
   register: client_present
   until: client_present.stat.exists
   retries: "{{ verify_retries | default(30) }}"
@@ -53,14 +53,14 @@
 
 - name: Client does not have the unexpected files
   ansible.builtin.stat:
-    path: "{{ scratch }}/mnt/{{ item }}"
+    path: "{{ mnt }}/{{ item }}"
   register: client_absent
   failed_when: client_absent.stat.exists
   loop: "{{ verify.client.absent | default([]) }}"
 
 - name: Client has the expected content
   ansible.builtin.slurp:
-    src: "{{ scratch }}/mnt/{{ item.key }}"
+    src: "{{ mnt }}/{{ item.key }}"
   register: client_content
   until: (client_content.content | default('') | b64decode) == item.value
   retries: "{{ verify_retries | default(30) }}"
@@ -69,7 +69,7 @@
   loop_control: { label: "{{ item.key }}" }
 
 - name: The kernel agrees about whether the mount is mounted
-  ansible.builtin.shell: "grep -q ' {{ scratch }}/mnt ' /proc/mounts"
+  ansible.builtin.shell: "grep -q ' {{ mnt }} ' /proc/mounts"
   register: mounted_now
   until: (mounted_now.rc == 0) == (verify.client.mounted | bool)
   retries: "{{ verify_retries | default(30) }}"
@@ -81,7 +81,7 @@
 - name: The kernel's view was the expected one
   ansible.builtin.assert:
     that: "(mounted_now.rc == 0) == (verify.client.mounted | bool)"
-    fail_msg: "{{ scratch }}/mnt mounted={{ mounted_now.rc == 0 }}, expected {{ verify.client.mounted }}"
+    fail_msg: "{{ mnt }} mounted={{ mounted_now.rc == 0 }}, expected {{ verify.client.mounted }}"
   when: verify.client.mounted is defined
 
 - ansible.builtin.include_tasks: facts_tasks_main.yml

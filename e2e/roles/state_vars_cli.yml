@@ -24,28 +24,28 @@ cli_commands:
     argv:
     - downloads
     - cancel
-    - <id>
-    - --mount
+    - "<id>"
+    - "--mount"
     - t
   downloads.ls:
     argv:
     - downloads
     - ls
-    - --mount
+    - "--mount"
     - t
   downloads.pause:
     argv:
     - downloads
     - pause
-    - <id>
-    - --mount
+    - "<id>"
+    - "--mount"
     - t
   downloads.resume:
     argv:
     - downloads
     - resume
-    - <id>
-    - --mount
+    - "<id>"
+    - "--mount"
     - t
   logs:
     argv:
@@ -56,8 +56,8 @@ cli_commands:
     - mount
     - add
     - t
-    - <root>
-    - <mountpoint>
+    - "<root>"
+    - "<mountpoint>"
     stdin: password
   mount.down:
     argv:
@@ -77,9 +77,9 @@ cli_commands:
     argv:
     - mount
     - run
-    - <root>
-    - <mountpoint>
-    - --name
+    - "<root>"
+    - "<mountpoint>"
+    - "--name"
     - t
   mount.status:
     argv:
@@ -91,6 +91,9 @@ cli_commands:
     - mount
     - up
     - t
+  schema:
+    argv:
+    - schema
   status:
     argv:
     - status
@@ -98,26 +101,26 @@ cli_commands:
     argv:
     - uploads
     - cancel
-    - <id>
-    - --mount
+    - "<id>"
+    - "--mount"
     - t
   uploads.ls:
     argv:
     - uploads
     - ls
-    - --mount
+    - "--mount"
     - t
   uploads.pause:
     argv:
     - uploads
     - pause
-    - <id>
-    - --mount
+    - "<id>"
+    - "--mount"
     - t
   uploads.resume:
     argv:
     - uploads
     - resume
-    - <id>
-    - --mount
+    - "<id>"
+    - "--mount"
     - t

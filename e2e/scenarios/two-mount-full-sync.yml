@@ -1,0 +1,4 @@
+# Initial state for two-mount full sync test. Mounts are added by the test.
+state:
+  server: {}
+  client: {}
