@@ -55,12 +55,26 @@ module Cmd
       Example: "  echo 'secret' | openvfs mount add work ~/OpenCloud ~/mnt/work --remote https://cloud.example.com/remote.php/dav/files/admin/ --remote-user admin\n  openvfs auth set work --username admin < password.txt",
       Args: cobra.ExactArgs(3),
       RunE: lambda { |c, args| # (*cobra.Command, []string) -> error
-        remote, _ = c.Flags().GetString("remote")
-        remoteUser, _ = c.Flags().GetString("remote-user")
-        remoteInsecure, _ = c.Flags().GetBool("remote-insecure")
-        owner, _ = c.Flags().GetString("owner")
-        force, _ = c.Flags().GetBool("force")
-
+        remote, err = c.Flags().GetString("remote")
+        if err
+          return err
+        end
+        remoteUser, err = c.Flags().GetString("remote-user")
+        if err
+          return err
+        end
+        remoteInsecure, err = c.Flags().GetBool("remote-insecure")
+        if err
+          return err
+        end
+        owner, err = c.Flags().GetString("owner")
+        if err
+          return err
+        end
+        force, err = c.Flags().GetBool("force")
+        if err
+          return err
+        end
         if remote == ""
           return fmt.Errorf("--remote is required")
         end
@@ -172,7 +186,10 @@ module Cmd
       Short: "Remove a mount configuration",
       Args: cobra.ExactArgs(1),
       RunE: lambda { |c, args| # (*cobra.Command, []string) -> error
-        force, _ = c.Flags().GetBool("force")
+        force, err = c.Flags().GetBool("force")
+        if err
+          return err
+        end
         st = mounts.GetStatus(args[0])
         if st.Running && !force
           return fmt.Errorf("mount %s is running (use --force to remove config anyway)", args[0])
@@ -204,7 +221,13 @@ module Cmd
           return err
         end
 
-        verbose, _ = c.Root().PersistentFlags().GetBool("verbose")
+        verbose, err = c.Root().PersistentFlags().GetBool("verbose")
+
+        if err
+
+          return err
+
+        end
         if (err = mounts.Up(args[0], exe, verbose))
           return err
         end

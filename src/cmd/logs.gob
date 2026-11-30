@@ -14,8 +14,14 @@ module Cmd
       Short: "Show mount logs",
       Args: cobra.ExactArgs(1),
       RunE: lambda { |c, args| # (*cobra.Command, []string) -> error
-        stream, _ = c.Flags().GetBool("stream")
-        lines, _ = c.Flags().GetInt("lines")
+        stream, err = c.Flags().GetBool("stream")
+        if err
+          return err
+        end
+        lines, err = c.Flags().GetInt("lines")
+        if err
+          return err
+        end
         return runLogs(args[0], lines, stream)
       }
     )

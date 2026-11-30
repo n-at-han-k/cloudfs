@@ -30,9 +30,16 @@ module Main
     mountCommand.Commands().each do |_, c|
       if strings.HasPrefix(c.Use, "run ")
         c.RunE = lambda { |cmd2, args| # (*cobra.Command, []string) -> error
-          verbose, _ = cmd2.Flags().GetBool("verbose")
+          verbose, err = cmd2.Flags().GetBool("verbose")
+          if err
+            return err
+          end
+
           if !verbose
-            verbose, _ = cmd2.Root().PersistentFlags().GetBool("verbose")
+            verbose, err = cmd2.Root().PersistentFlags().GetBool("verbose")
+            if err
+              return err
+            end
           end
 
           root, err = filepath.Abs(args[0])
@@ -45,7 +52,11 @@ module Main
             return err
           end
 
-          dbPath, _ = cmd2.Flags().GetString("db")
+          dbPath, err = cmd2.Flags().GetString("db")
+          if err
+            return err
+          end
+
           if dbPath == ""
             return errors.New("--db is required: the journal cannot live under the synced root")
           end
@@ -55,12 +66,36 @@ module Main
             return err
           end
 
-          name, _ = cmd2.Flags().GetString("name")
-          owner, _ = cmd2.Flags().GetString("owner")
-          socketPath, _ = cmd2.Flags().GetString("socket")
-          remoteURL, _ = cmd2.Flags().GetString("remote")
-          remoteInsecure, _ = cmd2.Flags().GetBool("remote-insecure")
-          logFile, _ = cmd2.Flags().GetString("log-file")
+          name, err = cmd2.Flags().GetString("name")
+          if err
+            return err
+          end
+
+          owner, err = cmd2.Flags().GetString("owner")
+          if err
+            return err
+          end
+
+          socketPath, err = cmd2.Flags().GetString("socket")
+          if err
+            return err
+          end
+
+          remoteURL, err = cmd2.Flags().GetString("remote")
+          if err
+            return err
+          end
+
+          remoteInsecure, err = cmd2.Flags().GetBool("remote-insecure")
+          if err
+            return err
+          end
+
+          logFile, err = cmd2.Flags().GetString("log-file")
+          if err
+            return err
+          end
+
           if logFile == "" && name != ""
             logFile = mounts.MountLogPath(name)
           end

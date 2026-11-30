@@ -31,7 +31,7 @@ module Remote
         self.root = selfEntry
         self.rootOK = true
         if onEntry != nil
-          _ = onEntry(dir, selfEntry)
+          onEntry(dir, selfEntry)
         end
       else
         log.Warn().Err(selfErr).Str("path", dir).Msg("remote scan: no properties for the scan root")

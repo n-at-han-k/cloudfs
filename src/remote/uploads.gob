@@ -233,7 +233,10 @@ module Remote
             resumed = true
             log.Debug().Str("path", rel).Str("location", up.Location).Int64("offset", up.RemoteOffset).Msg("upload: resume")
           else
-            _ = prev.Delete()
+            if (err = prev.Delete())
+              log.Warn().Err(err).Str("path", rel).Msg("upload: drop stale uploadinfo")
+            end
+
             log.Debug().Err(getErr).Str("path", rel).Msg("upload: stale uploadinfo, recreating")
           end
         end
@@ -254,13 +257,19 @@ module Remote
       end
 
       if self.journal != nil
-        info, _, _ = self.journal.UploadInfo.FindByPath(rel)
-        _ = info.Update(lambda { |row| # (*journal.UploadInfo)
+        info, _, err = self.journal.UploadInfo.FindByPath(rel)
+        if err
+          return err
+        end
+
+        if (err = info.Update(lambda { |row| # (*journal.UploadInfo)
           row.Size = st.Size()
           row.ModTime = st.ModTime().Unix()
           row.ContentChecksum = ""
           row.URL = up.Location
-        })
+        }))
+          return err
+        end
       end
 
       stream, err = tusgo.NewStream(cl, up)
@@ -300,16 +309,26 @@ module Remote
       end
 
       log.Debug().Str("path", rel).Msg("upload: record")
-      self.recordRemoteSynced(ctx, rel, st)
-      if self.journal != nil
-        info, _, _ = self.journal.UploadInfo.FindByPath(rel)
-        _ = info.Delete()
+      if (err = self.recordRemoteSynced(ctx, rel, st))
+        return err
       end
+
+      if self.journal != nil
+        info, _, err = self.journal.UploadInfo.FindByPath(rel)
+        if err
+          return err
+        end
+
+        if (err = info.Delete())
+          return err
+        end
+      end
+
       log.Debug().Str("path", rel).Msg("upload: done")
       return nil
     end
 
-    def recordRemoteSynced(ctx, rel, st) # (context.Context, string, os.FileInfo)
+    def recordRemoteSynced(ctx, rel, st) # (context.Context, string, os.FileInfo) -> error
       e = journal.File.new(
         Path: rel,
         State: vfs.StateDownloaded,
@@ -329,9 +348,11 @@ module Remote
         e.LastSyncedEtag = entry.ETag
         e.LastSyncedFileID = entry.FileID
         e.LastSyncedSize = entry.Size
-        _ = self.journal.Files.RecordRemote(e)
-        _ = self.journal.SetSynced(e)
-        return
+        if (err = self.journal.Files.RecordRemote(e))
+          return err
+        end
+
+        return self.journal.SetSynced(e)
       end
 
       # Fallback to plain webdav stat if custom PROPFIND parsing fails.
@@ -342,13 +363,15 @@ module Remote
         e.RemoteSize = info.Size
         e.LastSyncedEtag = info.ETag
         e.LastSyncedSize = info.Size
-        _ = self.journal.Files.RecordRemote(e)
-        _ = self.journal.SetSynced(e)
-        return
+        if (err = self.journal.Files.RecordRemote(e))
+          return err
+        end
+
+        return self.journal.SetSynced(e)
       end
 
       e.LastSyncedSize = st.Size()
-      _ = self.journal.SetSynced(e)
+      return self.journal.SetSynced(e)
     end
 
     def markSynced(rel, st) # (string, os.FileInfo) -> error
@@ -359,7 +382,7 @@ module Remote
         size = st.Size()
       end
 
-      _ = self.journal.SetSynced(journal.File.new(
+      return self.journal.SetSynced(journal.File.new(
         Path: rel,
         State: vfs.StateDownloaded,
         PinState: vfs.PinInherited,
@@ -367,7 +390,6 @@ module Remote
         LastSyncedLocalMTime: mtime,
         LastSyncedLocalSize: size
       ))
-      return nil
     end
 
     def setState(job, state) # (*UploadJob, UploadState)

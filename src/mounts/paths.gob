@@ -1,11 +1,17 @@
 require "os"
 require "path/filepath"
 
+require "github.com/rs/zerolog/log"
+
 module Mounts
   def ConfigHome # () -> string
     dir = os.Getenv("XDG_CONFIG_HOME")
     if dir == ""
-      home, _ = os.UserHomeDir()
+      home, homeErr = os.UserHomeDir()
+      if homeErr != nil
+        log.Warn().Err(homeErr).Msg("mounts: no home directory, paths will be relative")
+      end
+
       dir = filepath.Join(home, ".config")
     end
 
@@ -15,7 +21,11 @@ module Mounts
   def StateHome # () -> string
     dir = os.Getenv("XDG_STATE_HOME")
     if dir == ""
-      home, _ = os.UserHomeDir()
+      home, homeErr = os.UserHomeDir()
+      if homeErr != nil
+        log.Warn().Err(homeErr).Msg("mounts: no home directory, paths will be relative")
+      end
+
       dir = filepath.Join(home, ".local", "state")
     end
 
@@ -25,7 +35,11 @@ module Mounts
   def DataHome # () -> string
     dir = os.Getenv("XDG_DATA_HOME")
     if dir == ""
-      home, _ = os.UserHomeDir()
+      home, homeErr = os.UserHomeDir()
+      if homeErr != nil
+        log.Warn().Err(homeErr).Msg("mounts: no home directory, paths will be relative")
+      end
+
       dir = filepath.Join(home, ".local", "share")
     end
 

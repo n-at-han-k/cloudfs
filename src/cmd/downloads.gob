@@ -25,9 +25,15 @@ module Cmd
       Aliases: Array[string].new("list"),
       Short: "List downloads",
       RunE: lambda { |c, args| # (*cobra.Command, []string) -> error
-        mount, _ = c.Flags().GetString("mount")
+        mount, err = c.Flags().GetString("mount")
+        if err
+          return err
+        end
         if mount == ""
-          mount, _ = c.Parent().PersistentFlags().GetString("mount")
+          mount, err = c.Parent().PersistentFlags().GetString("mount")
+          if err
+            return err
+          end
         end
 
         res, err = socket.ControlCall(mount, "downloads.ls", make(Hash[string, any]))
@@ -48,7 +54,10 @@ module Cmd
       Short: "Pause a download",
       Args: cobra.ExactArgs(1),
       RunE: lambda { |c, args| # (*cobra.Command, []string) -> error
-        mount, _ = c.Parent().PersistentFlags().GetString("mount")
+        mount, err = c.Parent().PersistentFlags().GetString("mount")
+        if err
+          return err
+        end
         id, err = strconv.ParseInt(args[0], 10, 64)
         if err
           return err
@@ -72,7 +81,10 @@ module Cmd
       Short: "Resume a download",
       Args: cobra.ExactArgs(1),
       RunE: lambda { |c, args| # (*cobra.Command, []string) -> error
-        mount, _ = c.Parent().PersistentFlags().GetString("mount")
+        mount, err = c.Parent().PersistentFlags().GetString("mount")
+        if err
+          return err
+        end
         id, err = strconv.ParseInt(args[0], 10, 64)
         if err
           return err
@@ -96,7 +108,10 @@ module Cmd
       Short: "Cancel a download",
       Args: cobra.ExactArgs(1),
       RunE: lambda { |c, args| # (*cobra.Command, []string) -> error
-        mount, _ = c.Parent().PersistentFlags().GetString("mount")
+        mount, err = c.Parent().PersistentFlags().GetString("mount")
+        if err
+          return err
+        end
         id, err = strconv.ParseInt(args[0], 10, 64)
         if err
           return err

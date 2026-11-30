@@ -7,6 +7,8 @@ require "strings"
 require "syscall"
 require "time"
 
+require "github.com/rs/zerolog/log"
+
 module Mounts
   var Status = Struct.new(
     Name: string,
@@ -97,14 +99,27 @@ module Mounts
       )
     end
 
-    pid, _ = ReadPID(name)
+    pid, pidErr = ReadPID(name)
+    if pidErr != nil && !os.IsNotExist(pidErr)
+      return Status.new(
+        Name: name,
+        Socket: sock,
+        PIDPath: pidPath,
+        Error: pidErr.Error()
+      )
+    end
+
     running = ProcessAlive(pid)
     sockAlive = SocketAlive(sock)
 
     if !running
       if pid > 0
-        _ = os.Remove(pidPath)
+        rmErr = os.Remove(pidPath)
+        if rmErr != nil && !os.IsNotExist(rmErr)
+          log.Warn().Err(rmErr).Str("path", pidPath).Msg("mount: remove stale pid file")
+        end
       end
+
       pid = 0
     end
 
@@ -172,7 +187,10 @@ module Mounts
     end
 
     pid = c.Process.Pid
-    _ = c.Process.Release()
+    if (err = c.Process.Release())
+      log.Warn().Err(err).Int("pid", pid).Msg("mount: release child")
+    end
+
     logFile.Close()
 
     if (err = WritePID(name, pid))
@@ -208,7 +226,11 @@ module Mounts
     end
 
     if !ProcessAlive(pid)
-      _ = os.Remove(MountPIDPath(name))
+      rmErr = os.Remove(MountPIDPath(name))
+      if rmErr != nil && !os.IsNotExist(rmErr)
+        return rmErr
+      end
+
       return nil
     end
 
@@ -232,10 +254,16 @@ module Mounts
     end
 
     if ProcessAlive(pid)
-      _ = syscall.Kill(pid, syscall.SIGKILL)
+      if (err = syscall.Kill(pid, syscall.SIGKILL))
+        return err
+      end
     end
 
-    _ = os.Remove(MountPIDPath(name))
+    rmErr = os.Remove(MountPIDPath(name))
+    if rmErr != nil && !os.IsNotExist(rmErr)
+      return rmErr
+    end
+
     return nil
   end
 end

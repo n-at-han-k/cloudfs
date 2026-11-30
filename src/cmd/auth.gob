@@ -28,7 +28,10 @@ module Cmd
       Short: "Set credentials for a mount (password read from stdin)",
       Args: cobra.ExactArgs(1),
       RunE: lambda { |c, args| # (*cobra.Command, []string) -> error
-        username, _ = c.Flags().GetString("username")
+        username, err = c.Flags().GetString("username")
+        if err
+          return err
+        end
         username = strings.TrimSpace(username)
         if username == ""
           return fmt.Errorf("--username is required")

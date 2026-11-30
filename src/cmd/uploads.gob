@@ -27,9 +27,15 @@ module Cmd
       Aliases: Array[string].new("list"),
       Short: "List uploads",
       RunE: lambda { |c, args| # (*cobra.Command, []string) -> error
-        mount, _ = c.Flags().GetString("mount")
+        mount, err = c.Flags().GetString("mount")
+        if err
+          return err
+        end
         if mount == ""
-          mount, _ = c.Parent().PersistentFlags().GetString("mount")
+          mount, err = c.Parent().PersistentFlags().GetString("mount")
+          if err
+            return err
+          end
         end
 
         res, err = socket.ControlCall(mount, "uploads.ls", make(Hash[string, any]))
@@ -50,7 +56,10 @@ module Cmd
       Short: "Pause an upload",
       Args: cobra.ExactArgs(1),
       RunE: lambda { |c, args| # (*cobra.Command, []string) -> error
-        mount, _ = c.Parent().PersistentFlags().GetString("mount")
+        mount, err = c.Parent().PersistentFlags().GetString("mount")
+        if err
+          return err
+        end
         id, err = strconv.ParseInt(args[0], 10, 64)
         if err
           return err
@@ -74,7 +83,10 @@ module Cmd
       Short: "Resume an upload",
       Args: cobra.ExactArgs(1),
       RunE: lambda { |c, args| # (*cobra.Command, []string) -> error
-        mount, _ = c.Parent().PersistentFlags().GetString("mount")
+        mount, err = c.Parent().PersistentFlags().GetString("mount")
+        if err
+          return err
+        end
         id, err = strconv.ParseInt(args[0], 10, 64)
         if err
           return err
@@ -98,7 +110,10 @@ module Cmd
       Short: "Cancel an upload",
       Args: cobra.ExactArgs(1),
       RunE: lambda { |c, args| # (*cobra.Command, []string) -> error
-        mount, _ = c.Parent().PersistentFlags().GetString("mount")
+        mount, err = c.Parent().PersistentFlags().GetString("mount")
+        if err
+          return err
+        end
         id, err = strconv.ParseInt(args[0], 10, 64)
         if err
           return err
@@ -117,10 +132,14 @@ module Cmd
   end
 
   def printControlResponse(res) # (map[string]any) -> error
-    ok, _ = res["ok"].(bool)
+    ok, okPresent = res["ok"].(bool)
+    unless okPresent
+      return fmt.Errorf("malformed reply: no ok field")
+    end
+
     unless ok
-      msg, _ = res["error"].(string)
-      if msg == ""
+      msg, msgPresent = res["error"].(string)
+      unless msgPresent && msg != ""
         msg = "unknown error"
       end
 

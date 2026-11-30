@@ -31,8 +31,8 @@ module Service
 
       closer = f
 
-      fi, _ = os.Stderr.Stat()
-      stderrIsTTY = fi != nil && (fi.Mode() & os.ModeCharDevice) != 0
+      fi, fiErr = os.Stderr.Stat()
+      stderrIsTTY = fiErr == nil && (fi.Mode() & os.ModeCharDevice) != 0
       if stderrIsTTY
         writers = append(writers, f)
       end
