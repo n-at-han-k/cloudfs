@@ -33,6 +33,26 @@ module Remote
     protected def IsVaultFile # () -> bool
       return self.VaultIntegrityID != ""
     end
+
+    # SyncSize is the content size used for sync. Collections have no content
+    # length of their own, and some servers report a negative length.
+    protected def SyncSize # () -> int64
+      if self.IsDir || self.Size < 0
+        return int64(0)
+      end
+
+      return self.Size
+    end
+
+    # SyncModTime is the remote modification time as a unix timestamp, or 0
+    # when the server did not report one.
+    protected def SyncModTime # () -> int64
+      if self.ModTime.IsZero()
+        return int64(0)
+      end
+
+      return self.ModTime.Unix()
+    end
   end
 
   # HTTPError carries the status the server answered with, so a caller can

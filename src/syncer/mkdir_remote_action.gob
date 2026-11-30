@@ -45,7 +45,7 @@ module Syncer
       if statErr == nil
         e.RemoteEtag = entry.ETag
         e.RemoteFileID = entry.FileID
-        e.RemoteSize = entry.Size
+        e.RemoteSize = entry.SyncSize()
         e.RemotePerm = entry.Perm
         e.ContentChecksum = entry.Checksum
         e.ContentChecksumType = entry.ChecksumType
@@ -55,7 +55,7 @@ module Syncer
 
         e.LastSyncedEtag = entry.ETag
         e.LastSyncedFileID = entry.FileID
-        e.LastSyncedSize = entry.Size
+        e.LastSyncedSize = entry.SyncSize()
       end
 
       return j.SetSynced(e)

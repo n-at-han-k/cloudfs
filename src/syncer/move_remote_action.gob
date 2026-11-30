@@ -36,7 +36,7 @@ module Syncer
           PinState: self.Entry.PinState,
           RemoteEtag: entry.ETag,
           RemoteFileID: entry.FileID,
-          RemoteSize: entry.Size,
+          RemoteSize: entry.SyncSize(),
           RemotePerm: entry.Perm,
           ContentChecksum: entry.Checksum,
           ContentChecksumType: entry.ChecksumType,
@@ -58,7 +58,7 @@ module Syncer
 
         e.LastSyncedEtag = entry.ETag
         e.LastSyncedFileID = entry.FileID
-        e.LastSyncedSize = entry.Size
+        e.LastSyncedSize = entry.SyncSize()
         e.LastSyncedLocalMTime = mtime
         e.LastSyncedLocalSize = size
         return j.SetSynced(e)

@@ -254,19 +254,8 @@ module Main
           return false
         end
 
-        size = entry.Size
-        if entry.IsDir
-          # A collection has no content length of its own.
-          size = int64(0)
-        elsif size < 0
-          # Some servers report a negative length; treat it as unknown.
-          size = int64(0)
-        end
-
-        mtime = int64(0)
-        unless entry.ModTime.IsZero()
-          mtime = entry.ModTime.Unix()
-        end
+        size = entry.SyncSize()
+        mtime = entry.SyncModTime()
 
         if entry.IsDir
           if ok && f.RemoteUnchangedFrom(entry.ETag, entry.Perm, entry.FileID)

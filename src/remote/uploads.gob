@@ -341,13 +341,13 @@ module Remote
       if statErr == nil
         e.RemoteEtag = entry.ETag
         e.RemoteFileID = entry.FileID
-        e.RemoteSize = entry.Size
+        e.RemoteSize = entry.SyncSize()
         e.RemotePerm = entry.Perm
         e.ContentChecksum = entry.Checksum
         e.ContentChecksumType = entry.ChecksumType
         e.LastSyncedEtag = entry.ETag
         e.LastSyncedFileID = entry.FileID
-        e.LastSyncedSize = entry.Size
+        e.LastSyncedSize = entry.SyncSize()
         if (err = self.journal.Files.RecordRemote(e))
           return err
         end
