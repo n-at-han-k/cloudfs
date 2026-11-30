@@ -90,10 +90,36 @@ cleanup() {
 trap cleanup EXIT
 
 nix develop --command rake build >/dev/null
-mkdir -p "$DIR_A" "$DIR_B" "$MNT_A" "$MNT_B"
+
+conflicts="$("$BIN" mount ls 2>/dev/null | awk -v remote="$REMOTE" -v a="$NAME_A" -v b="$NAME_B" '
+  NR > 1 && $2 == "running" && $NF == remote && $1 != a && $1 != b { print $1 }
+')"
+if [ -n "$conflicts" ]; then
+  echo "Stopping conflicting mounts using same remote ($REMOTE):" >&2
+  while IFS= read -r name; do
+    [ -n "$name" ] || continue
+    echo "  - $BIN mount down $name" >&2
+    "$BIN" mount down "$name" || true
+  done <<< "$conflicts"
+fi
+
+purge_mount() {
+  local name="$1"
+  local state="${XDG_STATE_HOME:-$HOME/.local/state}/openvfs/mounts/$name"
+  local data="${XDG_DATA_HOME:-$HOME/.local/share}/openvfs/mounts/$name"
+  local runtime="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/openvfs/mounts/$name"
+  rm -rf "$state" "$data" "$runtime"
+}
 
 "$BIN" mount down "$NAME_A" >/dev/null 2>&1 || true
 "$BIN" mount down "$NAME_B" >/dev/null 2>&1 || true
+fusermount3 -uz "$MNT_A" >/dev/null 2>&1 || true
+fusermount3 -uz "$MNT_B" >/dev/null 2>&1 || true
+purge_mount "$NAME_A"
+purge_mount "$NAME_B"
+
+rm -rf "$DIR_A" "$DIR_B"
+mkdir -p "$DIR_A" "$DIR_B" "$MNT_A" "$MNT_B"
 
 echo "$REMOTE_PASS" | "$BIN" mount add "$NAME_A" "$DIR_A" "$MNT_A" \
   --remote "$REMOTE" --remote-user "$REMOTE_USER" --remote-insecure --force >/dev/null
