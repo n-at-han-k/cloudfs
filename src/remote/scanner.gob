@@ -3,6 +3,7 @@ require "errors"
 require "path"
 require "strings"
 
+require "example.com/project/src/directory"
 require "github.com/rs/zerolog/log"
 
 module Remote
@@ -19,7 +20,7 @@ module Remote
     # A directory we could not read is recorded in Failed rather than reported
     # as empty: an unreadable directory must never look like one the server
     # deleted, or its whole subtree gets removed locally.
-    def Scan(ctx, dir, onEntry) # (context.Context, string, func(string, Entry) bool) -> error
+    def Scan(ctx, dir, onEntry) # (context.Context, string, func(directory.Path, Entry) bool) -> error
       self.failed = make(Hash[string, string])
 
       rootRel = strings.TrimLeft(dir, "/")
@@ -37,7 +38,7 @@ module Remote
         self.root = selfEntry
         self.rootOK = true
         if onEntry != nil
-          onEntry(rootRel, selfEntry)
+          onEntry(directory.Path(rootRel), selfEntry)
         end
       else
         log.Warn().Err(selfErr).Str("path", dir).Msg("remote scan: no properties for the scan root")
@@ -101,7 +102,7 @@ module Remote
       return false
     end
 
-    def walk(ctx, dir, onEntry) # (context.Context, string, func(string, Entry) bool) -> error
+    def walk(ctx, dir, onEntry) # (context.Context, string, func(directory.Path, Entry) bool) -> error
       entries, err = self.client.List(ctx, dir)
       if err
         return err
@@ -120,7 +121,7 @@ module Remote
 
         descend = true
         if onEntry != nil
-          descend = onEntry(rel, entry)
+          descend = onEntry(directory.Path(rel), entry)
         end
 
         unless entry.IsDir

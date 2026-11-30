@@ -197,8 +197,8 @@ module Main
         return nil
       end
 
-      return self.remote.Scan(ctx, "", lambda { |p, entry| # (string, remote.Entry) -> bool
-        if p == ""
+      return self.remote.Scan(ctx, "", lambda { |rel, entry| # (directory.Path, remote.Entry) -> bool
+        if string(rel) == ""
           # The sync root itself. Its etag and permissions are worth keeping,
           # but it is never a candidate for any action, so record and move on.
           rootErr = self.journal.Files.RecordRemote(journal.File.new(
@@ -217,26 +217,25 @@ module Main
           return true
         end
 
-        f, ok, findErr = self.journal.Files.FindByPath(p)
+        f, ok, findErr = self.journal.Files.FindByPath(string(rel))
         if findErr != nil
-          log.Warn().Err(findErr).Str("path", p).Msg("sync: discover remote: find")
+          log.Warn().Err(findErr).Str("path", string(rel)).Msg("sync: discover remote: find")
           return true
         end
 
         if self.scanner != nil
-          dp = directory.Path(p)
-          if dp.BasenameLength() > directory.MaxBasenameLength
+          if rel.BasenameLength() > directory.MaxBasenameLength
             ignErr = f.Ignore("the file name is too long")
             if ignErr != nil
-              log.Warn().Err(ignErr).Str("path", p).Msg("sync: ignore")
+              log.Warn().Err(ignErr).Str("path", string(rel)).Msg("sync: ignore")
             end
             return false
           end
 
-          if dp.IsConflictFile()
+          if rel.IsConflictFile()
             ignErr = f.Ignore("conflict copies are not synchronized")
             if ignErr != nil
-              log.Warn().Err(ignErr).Str("path", p).Msg("sync: ignore")
+              log.Warn().Err(ignErr).Str("path", string(rel)).Msg("sync: ignore")
             end
             return false
           end
@@ -245,12 +244,12 @@ module Main
         if entry.IsVaultFile()
           ignErr = f.Ignore("encrypted vault files are not synchronized")
           if ignErr != nil
-            log.Warn().Err(ignErr).Str("path", p).Msg("sync: ignore")
+            log.Warn().Err(ignErr).Str("path", string(rel)).Msg("sync: ignore")
           end
           return false
         end
 
-        if self.journal.SelectiveSync.IsBlacklisted(p)
+        if self.journal.SelectiveSync.IsBlacklisted(string(rel))
           return false
         end
 
@@ -263,7 +262,7 @@ module Main
             # It still has to be marked as seen in this generation, or the
             # missing sightings read as the server having deleted it all.
             seenErr = self.journal.Files.RecordRemote(journal.File.new(
-              Path: p,
+              Path: string(rel),
               IsDir: true,
               RemoteEtag: entry.ETag,
               RemoteFileID: entry.FileID,
@@ -276,16 +275,16 @@ module Main
               seenErr = f.MarkSubtreeSeen(scanGen)
             end
             if seenErr != nil
-              log.Warn().Err(seenErr).Str("path", p).Msg("sync: discover remote mark subtree seen")
+              log.Warn().Err(seenErr).Str("path", string(rel)).Msg("sync: discover remote mark subtree seen")
             end
 
-            log.Debug().Str("path", p).Msg("sync: discover remote: unchanged, subtree not listed")
+            log.Debug().Str("path", string(rel)).Msg("sync: discover remote: unchanged, subtree not listed")
             return false
           end
         end
 
         recErr = self.journal.Files.RecordRemote(journal.File.new(
-          Path: p,
+          Path: string(rel),
           IsDir: entry.IsDir,
           RemoteEtag: entry.ETag,
           RemoteFileID: entry.FileID,
@@ -297,22 +296,22 @@ module Main
           RemoteSeen: scanGen
         ))
         if recErr != nil
-          log.Warn().Err(recErr).Str("path", p).Msg("sync: discover remote record")
+          log.Warn().Err(recErr).Str("path", string(rel)).Msg("sync: discover remote record")
         end
 
         # Attach the reason after the row exists, so a brand new entry keeps it.
         reason = self.remoteEntryError(entry, size)
         if reason != ""
-          f2, _, reasonErr = self.journal.Files.FindByPath(p)
+          f2, _, reasonErr = self.journal.Files.FindByPath(string(rel))
           if reasonErr == nil
             reasonErr = f2.Update(lambda { |row| # (*journal.File)
               row.SyncError = reason
             })
           end
           if reasonErr != nil
-            log.Warn().Err(reasonErr).Str("path", p).Msg("sync: discover remote set error")
+            log.Warn().Err(reasonErr).Str("path", string(rel)).Msg("sync: discover remote set error")
           end
-          log.Warn().Str("path", p).Str("reason", reason).Msg("sync: discover remote: incomplete entry")
+          log.Warn().Str("path", string(rel)).Str("reason", reason).Msg("sync: discover remote: incomplete entry")
         end
 
         return true
@@ -360,7 +359,7 @@ module Main
       # Local move detection: same inode, old synced path missing locally, new path exists locally.
       localByInode = make(Hash[uint64, journal.File])
       entries.each do |_, e|
-        if e.Inode != 0 && self.tree.Join(e.Path).Exists()
+        if e.Inod:1e != 0 && self.tree.Join(e.Path).Exists()
           localByInode[e.Inode] = e
         end
       end
