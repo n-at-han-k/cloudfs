@@ -745,4 +745,4 @@ module Main
       requests: make(Chan[SyncRequest], 128)
     )
   end
-  T
+end
