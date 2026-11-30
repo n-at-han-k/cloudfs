@@ -2,7 +2,6 @@ require "context"
 require "fmt"
 require "io/fs"
 require "os"
-require "path/filepath"
 require "sort"
 require "strings"
 require "time"
@@ -198,13 +197,7 @@ module Main
         return nil
       end
 
-      return self.remote.Scan(ctx, "", lambda { |path, entry| # (string, remote.Entry) -> bool
-        p = strings.TrimLeft(path, "/")
-        p = filepath.ToSlash(p)
-        if p == "."
-          p = ""
-        end
-
+      return self.remote.Scan(ctx, "", lambda { |p, entry| # (string, remote.Entry) -> bool
         if p == ""
           # The sync root itself. Its etag and permissions are worth keeping,
           # but it is never a candidate for any action, so record and move on.

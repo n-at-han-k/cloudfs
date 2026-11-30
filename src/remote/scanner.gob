@@ -22,6 +22,12 @@ module Remote
     def Scan(ctx, dir, onEntry) # (context.Context, string, func(string, Entry) bool) -> error
       self.failed = make(Hash[string, string])
 
+      rootRel = strings.TrimLeft(dir, "/")
+      rootRel = path.Clean(rootRel)
+      if rootRel == "."
+        rootRel = ""
+      end
+
       # A directory's own etag and permissions come from its parent's
       # listing, so the directory we start at has to be asked for directly or
       # its own properties are never seen.
@@ -31,7 +37,7 @@ module Remote
         self.root = selfEntry
         self.rootOK = true
         if onEntry != nil
-          onEntry(dir, selfEntry)
+          onEntry(rootRel, selfEntry)
         end
       else
         log.Warn().Err(selfErr).Str("path", dir).Msg("remote scan: no properties for the scan root")
