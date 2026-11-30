@@ -196,7 +196,7 @@ module Main
         if string(rel) == ""
           # The sync root itself. Its etag and permissions are worth keeping,
           # but it is never a candidate for any action, so record and move on.
-          rootErr = self.journal.Files.RecordRemote(journal.File.new(
+          _, rootErr = self.journal.Files.RecordRemote(journal.File.new(
             Path: "",
             IsDir: true,
             RemoteEtag: entry.ETag,
@@ -254,7 +254,7 @@ module Main
             # Nothing inside can have changed, so the subtree is not listed.
             # It still has to be marked as seen in this generation, or the
             # missing sightings read as the server having deleted it all.
-            seenErr = self.journal.Files.RecordRemote(journal.File.new(
+            _, seenErr = self.journal.Files.RecordRemote(journal.File.new(
               Path: string(rel),
               IsDir: true,
               RemoteEtag: entry.ETag,
@@ -276,7 +276,7 @@ module Main
           end
         end
 
-        recErr = self.journal.Files.RecordRemote(journal.File.new(
+        f, recErr = self.journal.Files.RecordRemote(journal.File.new(
           Path: string(rel),
           IsDir: entry.IsDir,
           RemoteEtag: entry.ETag,
@@ -310,12 +310,9 @@ module Main
         if reason != ""
           reason = "server reported no" + reason
 
-          f2, _, reasonErr = self.journal.Files.FindByPath(string(rel))
-          if reasonErr == nil
-            reasonErr = f2.Update(lambda { |row| # (*journal.File)
-              row.SyncError = reason
-            })
-          end
+          reasonErr = f.Update(lambda { |row| # (*journal.File)
+            row.SyncError = reason
+          })
           if reasonErr != nil
             log.Warn().Err(reasonErr).Str("path", string(rel)).Msg("sync: discover remote set error")
           end
@@ -748,4 +745,4 @@ module Main
       requests: make(Chan[SyncRequest], 128)
     )
   end
-end
+  T

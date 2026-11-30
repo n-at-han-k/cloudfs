@@ -535,7 +535,9 @@ module Journal
       return File.new(files: self, Path: path), false, nil
     end
 
-    def RecordRemote(e) # (File) -> error
+    def RecordRemote(e) # (File) -> (File, error)
+      e.files = self
+
       dir = 0
       if e.IsDir
         dir = 1
@@ -544,16 +546,16 @@ module Journal
       if e.ContentChecksumType != ""
         _, err = self.Exec(INSERT_CHECKSUMTYPE_QUERY, e.ContentChecksumType)
         if err
-          return err
+          return e, err
         end
       end
 
       _, err = self.Exec(RECORD_REMOTE_QUERY, e.Path, dir, e.RemoteEtag, e.RemoteFileID, e.RemoteSize, e.RemotePerm, e.ContentChecksum, e.ContentChecksumType, e.RemoteSeen, e.RemoteModTime)
       if err
-        return fmt.Errorf("journal: record remote %s: %w", e.Path, err)
+        return e, fmt.Errorf("journal: record remote %s: %w", e.Path, err)
       end
 
-      return nil
+      return e, nil
     end
 
     def SetSynced(e) # (File) -> error

@@ -49,7 +49,8 @@ module Syncer
         e.RemotePerm = entry.Perm
         e.ContentChecksum = entry.Checksum
         e.ContentChecksumType = entry.ChecksumType
-        if (err = j.Files.RecordRemote(e))
+        _, err = j.Files.RecordRemote(e)
+        if err != nil
           return err
         end
 
