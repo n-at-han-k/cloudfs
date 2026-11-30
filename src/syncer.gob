@@ -132,11 +132,7 @@ module Main
           if ignErr != nil
             log.Warn().Err(ignErr).Str("path", string(rel)).Msg("sync: ignore")
           end
-          if d.IsDir()
-            return false
-          end
-
-          return true
+          return false
         end
 
         if rel.IsConflictFile()
@@ -144,11 +140,7 @@ module Main
           if ignErr != nil
             log.Warn().Err(ignErr).Str("path", string(rel)).Msg("sync: ignore")
           end
-          if d.IsDir()
-            return false
-          end
-
-          return true
+          return false
         end
 
         ignore = self.scanner.Ignore
@@ -157,19 +149,11 @@ module Main
           if ignErr != nil
             log.Warn().Err(ignErr).Str("path", string(rel)).Msg("sync: ignore")
           end
-          if d.IsDir()
-            return false
-          end
-
-          return true
+          return false
         end
 
         if self.journal.SelectiveSync.IsBlacklisted(string(rel))
-          if d.IsDir()
-            return false
-          end
-
-          return true
+          return false
         end
 
         typ = directory.ItemTypeOfMode(info.Mode())
@@ -183,27 +167,25 @@ module Main
           if ignErr != nil
             log.Warn().Err(ignErr).Str("path", string(rel)).Msg("sync: ignore")
           end
-          return true
+          return false
         when journal.ItemTypeUnsupported
           log.Debug().Str("path", string(rel)).Msg("sync: discover local: unsupported entry")
-          return true
+          return false
         when journal.ItemTypeDirectory
           inode = directory.InodeOf(info)
           recErr = f.RecordDir(inode, info.ModTime().Unix())
           if recErr != nil
             log.Warn().Err(recErr).Str("path", string(rel)).Msg("sync: discover local record dir")
           end
-
-          return true
         else
           inode = directory.InodeOf(info)
           recErr = f.Record(inode, info.ModTime().Unix(), info.Size(), typ)
           if recErr != nil
             log.Warn().Err(recErr).Str("path", string(rel)).Msg("sync: discover local record")
           end
-
-          return true
         end
+
+        return true
       })
 
       if err
