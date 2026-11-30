@@ -14,6 +14,8 @@ require "github.com/migadu/go-webdav"
 require "github.com/rs/zerolog/log"
 
 module Remote
+  CHECKSUM_ALGORITHMS = "SHA3-256 SHA256 SHA1 MD5 ADLER32"
+
   var Entry = Struct.new(
     Path: string,
     IsDir: bool,
@@ -23,8 +25,26 @@ module Remote
     ModTime: time.Time,
     Perm: string,
     Checksum: string,
-    ChecksumType: string
-  )
+    ChecksumType: string,
+    VaultIntegrityID: string
+  ) do
+    # IsVaultFile reports whether the server marked this entry as part of an
+    # encrypted vault. Vault content cannot be synced.
+    protected def IsVaultFile # () -> bool
+      return self.VaultIntegrityID != ""
+    end
+  end
+
+  # HTTPError carries the status the server answered with, so a caller can
+  # tell a refusal it should step around from a failure it must not.
+  class HTTPError
+    attr_accessor :Status, int
+    attr_accessor :Message, string
+
+    protected def Error # () -> string
+      return fmt.Sprintf("webdav: %d: %s", self.Status, self.Message)
+    end
+  end
 
   # Client wraps a WebDAV client for remote operations.
   class Client
@@ -42,7 +62,8 @@ module Remote
       return base + "/" + clean
     end
 
-    # List returns entries in dir (Depth 1) including oc:fileid.
+    # List returns the entries inside dir (Depth 1). The directory's own
+    # properties are not among them; use Stat for those.
     def List(ctx, dir) # (context.Context, string) -> ([]Entry, error)
       return self.propfind(ctx, dir, "1")
     end
@@ -142,7 +163,8 @@ module Remote
       target = self.urlFor(dir)
       body = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>" +
         "<d:propfind xmlns:d=\"DAV:\" xmlns:oc=\"http://owncloud.org/ns\">" +
-        "<d:prop><d:resourcetype/><d:getetag/><d:getcontentlength/><d:getlastmodified/><oc:fileid/><oc:permissions/><oc:checksums/></d:prop>" +
+        "<d:prop><d:resourcetype/><d:getetag/><d:getcontentlength/><d:getlastmodified/><oc:fileid/><oc:permissions/><oc:checksums/>" +
+        "<integrity-id xmlns=\"ocrclone\"/></d:prop>" +
         "</d:propfind>"
 
       req, err = http.NewRequestWithContext(ctx, "PROPFIND", target, strings.NewReader(body))
@@ -162,7 +184,7 @@ module Remote
 
       if res.StatusCode != 207
         b, _ = io.ReadAll(res.Body)
-        return nil, fmt.Errorf("webdav PROPFIND %s: %s: %s", dir, res.Status, string(b))
+        return nil, @HTTPError.new(Status: res.StatusCode, Message: fmt.Sprintf("PROPFIND %s: %s: %s", dir, res.Status, string(b)))
       end
 
       var :ms, MultiStatus
@@ -217,18 +239,83 @@ module Remote
           end
         end
 
+        csumType, csum = self.bestChecksum(strings.Join(prop.Checksums.Checksum, " "))
+
         entries = append(entries, Entry.new(
           Path: rel,
           IsDir: isDir,
           Size: size,
-          ETag: strings.Trim(prop.ETag, "\""),
+          ETag: self.normalizeEtag(prop.ETag),
           FileID: strings.TrimSpace(prop.FileID),
           ModTime: mt,
-          Perm: strings.TrimSpace(prop.Permissions)
+          Perm: strings.TrimSpace(prop.Permissions),
+          Checksum: csum,
+          ChecksumType: csumType,
+          VaultIntegrityID: strings.TrimSpace(prop.IntegrityID)
         ))
       end
 
       return entries, nil
+    end
+
+    # normalizeEtag strips the decoration a server may put around an etag, so
+    # that the same version of a file always compares equal. A weak etag and a
+    # "-gzip" suffix both appear when compression is on.
+    protected def normalizeEtag(etag) # (string) -> string
+      e = strings.TrimSpace(etag)
+      if e == ""
+        return ""
+      end
+
+      e = strings.TrimPrefix(e, "W/")
+      e = self.unquote(e)
+      e = strings.TrimSuffix(e, "-gzip")
+
+      return self.unquote(e)
+    end
+
+    protected def unquote(s) # (string) -> string
+      if len(s) >= 2 && s[0] == '"' && s[len(s)-1] == '"'
+        return s[1...len(s)-1]
+      end
+
+      return s
+    end
+
+    # CHECKSUM_ALGORITHMS is the server checksum algorithms we understand, in
+    # preference order: the first one the server offers is the one we keep.
+    # bestChecksum picks the strongest checksum out of an oc:checksums value
+    # such as "SHA1:abc MD5:def" and returns its type and value. Both are ""
+    # when the server offered nothing we recognise.
+    protected def bestChecksum(checksums) # (string) -> (string, string)
+      if strings.TrimSpace(checksums) == ""
+        return "", ""
+      end
+
+      upper = strings.ToUpper(checksums)
+
+      strings.Split(checksumAlgorithms, " ").each do |_, algo|
+        i = strings.Index(upper, algo + ":")
+        if i < 0
+          next
+        end
+
+        # Take the value up to the next space, or to the end.
+        rest = checksums[i+len(algo)+1...]
+        j = strings.IndexAny(rest, " \t\r\n")
+        if j >= 0
+          rest = rest[0...j]
+        end
+
+        value = strings.TrimSpace(rest)
+        if value == ""
+          next
+        end
+
+        return algo, value
+      end
+
+      return "", ""
     end
 
     def endpointPath # () -> string
@@ -254,6 +341,10 @@ module Remote
   class CollectionElem
   end
 
+  class ChecksumsElem
+    attr_accessor :Checksum, Array[string] # `xml:"http://owncloud.org/ns checksum"`
+  end
+
   class Prop
     attr_accessor :ResourceType,  ResourceType # `xml:"DAV: resourcetype"`
     attr_accessor :ETag,          string # `xml:"DAV: getetag"`
@@ -261,6 +352,8 @@ module Remote
     attr_accessor :LastModified,  string # `xml:"DAV: getlastmodified"`
     attr_accessor :FileID,        string # `xml:"http://owncloud.org/ns fileid"`
     attr_accessor :Permissions,   string # `xml:"http://owncloud.org/ns permissions"`
+    attr_accessor :Checksums,     ChecksumsElem # `xml:"http://owncloud.org/ns checksums"`
+    attr_accessor :IntegrityID,   string # `xml:"ocrclone integrity-id"`
   end
 
   class Propstat

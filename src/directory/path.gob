@@ -1,7 +1,22 @@
 require "os"
 require "path/filepath"
+require "strings"
+require "syscall"
+require "time"
+
+require "example.com/project/src/journal"
+require "example.com/project/src/vfs"
 
 module Directory
+  # MAX_BASENAME_LENGTH is the longest basename we sync. Whenever this
+  # changes the download temp-file name has to be rechecked too.
+  const :MaxBasenameLength, 254
+
+  CONFLICT_MARKER_OLD = "_conflict-"
+  CONFLICT_MARKER_NEW = "(conflicted copy"
+
+  CONFLICT_TIME_LAYOUT = "2006-01-02 150405"
+
   var Path = Class.new(string) do
     protected def String # () -> string
       return string(self)
@@ -9,6 +24,25 @@ module Directory
 
     protected def Dir # () -> Path
       return Path(filepath.Dir(string(self)))
+    end
+
+    protected def Base # () -> string
+      p = string(self)
+      return p[strings.LastIndex(p, "/")+1...]
+    end
+
+    protected def Rel(root) # (string) -> (Path, error)
+      abs = string(self)
+      if abs == root
+        return Path(""), nil
+      end
+
+      rel, err = filepath.Rel(root, abs)
+      if err
+        return Path(""), err
+      end
+
+      return Path(filepath.ToSlash(rel)), nil
     end
 
     protected def Stat # () -> (os.FileInfo, error)
@@ -49,5 +83,121 @@ module Directory
     protected def RenameTo(dst) # (Path) -> error
       return os.Rename(string(self), string(dst))
     end
+
+    # IsConflictFile reports whether the path carries a conflict tag. A conflict
+    # copy is a local artefact and is not itself synced.
+    protected def IsConflictFile # () -> bool
+      base = self.Base()
+
+      if strings.Contains(base, conflictMarkerOld)
+        return true
+      end
+
+      return strings.Contains(base, conflictMarkerNew)
+    end
+
+    # IsHidden reports whether any component of the path is hidden. On this
+    # platform that means a leading dot.
+    protected def IsHidden # () -> bool
+      rel = string(self)
+      if strings.HasPrefix(rel, ".")
+        return true
+      end
+
+      return strings.Contains(rel, "/.")
+    end
+
+
+
+    # ConflictFileName builds the name for a conflict copy of the path, tagged
+    # so that IsConflictFile recognises it and so that the base name can be
+    # recovered from it.
+    #
+    # The tag goes before the extension. A path whose last dot belongs to a
+    # directory, or which has no dot at all, gets the tag at the end.
+    protected def ConflictFileName(at) # (time.Time) -> string
+      rel = string(self)
+      dot = strings.LastIndex(rel, ".")
+      if dot <= strings.LastIndex(rel, "/") + 1
+        dot = len(rel)
+      end
+
+      marker = " " + conflictMarkerNew + " " + at.Format(conflictTimeLayout) + ")"
+
+      return rel[0...dot] + marker + rel[dot...]
+    end
+  end
+
+  # ItemTypeOfMode classifies a path by its file mode alone. A regular file
+  # comes back as ItemTypeFile; what kind of file it really is depends on its
+  # placeholder metadata, which LocalTypeOf reads.
+  def ItemTypeOfMode(mode) # (os.FileMode) -> int
+    if mode&os.ModeSymlink != 0
+      return journal.ItemTypeSymLink
+    end
+
+    if mode.IsDir()
+      return journal.ItemTypeDirectory
+    end
+
+    unless mode.IsRegular()
+      # Sockets, fifos and devices are not files we can sync.
+      return journal.ItemTypeUnsupported
+    end
+
+    return journal.ItemTypeFile
+  end
+
+  # LocalType classifies abs the way the filesystem layer sees it. A
+  # dehydrated placeholder is a virtual file; a pin state that disagrees with
+  # the current state is a standing request to fetch the content or to give it
+  # back.
+  def LocalType(abs) # (string) -> int
+    st, err = os.Lstat(abs)
+    if err != nil
+      return journal.ItemTypeUnsupported
+    end
+
+    typ = ItemTypeOfMode(st.Mode())
+    if typ != journal.ItemTypeFile
+      return typ
+    end
+
+    return LocalTypeOf(abs)
+  end
+
+  # LocalTypeOf classifies a regular file by its placeholder state and pin
+  # state. A file with no placeholder metadata is a plain file.
+  def LocalTypeOf(abs) # (string) -> int
+    attr, ok = vfs.RemoteFileInfoFromAttributes(abs)
+    unless ok && attr.IsOK()
+      return journal.ItemTypeFile
+    end
+
+    if attr.State == vfs.StatePlaceholder
+      if attr.PinState == vfs.PinAlwaysLocal
+        # Pinned local but still dehydrated: the content is wanted.
+        return journal.ItemTypeVirtualFileDownload
+      end
+
+      return journal.ItemTypeVirtualFile
+    end
+
+    if attr.PinState == vfs.PinOnlineOnly
+      # Pinned online-only but hydrated: the content should be given back.
+      return journal.ItemTypeVirtualFileDehydration
+    end
+
+    return journal.ItemTypeFile
+  end
+
+  # InodeOf is the file's inode, or 0 where the platform does not report one.
+  def InodeOf(st) # (os.FileInfo) -> uint64
+    sys, ok = st.Sys().(@@syscall.Stat_t)
+    if ok
+      return uint64(sys.Ino)
+    end
+
+    return 0
   end
 end

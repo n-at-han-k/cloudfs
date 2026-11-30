@@ -4,7 +4,9 @@
 require "database/sql"
 require "os"
 require "path/filepath"
+require "strings"
 
+require "github.com/rs/zerolog/log"
 require "modernc.org/sqlite", _
 
 module Journal
@@ -60,11 +62,59 @@ module Journal
     # Forget drops the path from every table.
     def Forget(path) # (string) -> error
       err = self.Files.Forget(path)
+      self.forgetSidecars(path)
+      return err
+    end
+
+    # ForgetSubtree drops path and every record below it. A directory record
+    # cannot be dropped on its own: its children would linger as stale rows
+    # that the next discovery reads as local deletions.
+    def ForgetSubtree(path) # (string) -> error
+      if path == ""
+        # The sync root; it has no record worth dropping and cascading from
+        # here would empty the journal.
+        return nil
+      end
+
+      kids, kidsErr = self.Files.Children(path)
+      if kidsErr == nil
+        kids.each do |_, k|
+          self.forgetSidecars(k.Path)
+        end
+      end
+
+      err = self.Files.ForgetSubtree(path)
+      self.forgetSidecars(path)
+      return err
+    end
+
+    # Ignore records rel as ignored and marks its ancestors as having ignored
+    # remote children, so reconcile does not read them as remote deletions.
+    def Ignore(rel, reason) # (string, string)
+      if reason != ""
+        _ = self.Files.SetError(rel, reason)
+      end
+
+      p = rel
+      loop do
+        i = strings.LastIndex(p, "/")
+        if i < 0
+          break
+        end
+
+        p = p[0...i]
+        _ = self.Files.SetIgnoredChildrenRemote(p, 1)
+      end
+
+      log.Debug().Str("path", rel).Str("reason", reason).Msg("sync: ignored")
+    end
+
+    # forgetSidecars drops the per-path rows that hang off a file record.
+    def forgetSidecars(path) # (string)
       _ = self.UploadInfo.Delete(path)
       _ = self.DownloadInfo.Delete(path)
       _ = self.Conflicts.Delete(path)
       _ = self.Blacklist.Delete(path)
-      return err
     end
 
     def Close # () -> error

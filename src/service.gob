@@ -35,6 +35,59 @@ module Main
 
     attr_accessor :journal, @@journal.Journal
 
+    protected def applyLocalEvent(scanner, event) # (*directory.Scanner, directory.Event)
+      log.Info().Str("kind", event.Kind.String()).Str("path", event.Path).Msg("change")
+
+      if event.Path != ""
+        scanner.AddTouchedPath(directory.Path(event.Path))
+      end
+
+      if event.Kind == directory.Rescan
+        return
+      end
+
+      if event.Kind == directory.Remove || event.Kind == directory.Rename
+        e, ok, _ = self.journal.Files.Get(event.Path)
+        if ok && (e.RemoteEtag != "" || e.RemoteFileID != "" || e.LastSyncedEtag != "" || e.LastSyncedFileID != "")
+          _ = self.journal.Files.SetDirty(event.Path)
+        else
+          if (err = self.journal.Forget(event.Path))
+            log.Warn().Err(err).Str("path", event.Path).Msg("forget")
+          end
+        end
+
+        return
+      end
+
+      st, err = os.Stat(filepath.Join(self.Mountpoint, event.Path))
+      if err
+        return
+      end
+
+      if st.IsDir()
+        return
+      end
+
+      inode = directory.InodeOf(st)
+
+      if event.Kind == directory.Create
+        old, ok = self.journal.Files.PathByInode(inode)
+        if ok
+          if old != event.Path
+            if (err = self.journal.Forget(old))
+              log.Warn().Err(err).Str("path", old).Msg("forget")
+            end
+
+            log.Debug().Str("from", old).Str("to", event.Path).Msg("renamed")
+          end
+        end
+      end
+
+      if (err = self.journal.Files.Record(event.Path, inode, st.ModTime().Unix(), st.Size(), directory.LocalType(filepath.Join(self.Mountpoint, event.Path))))
+        log.Warn().Err(err).Str("path", event.Path).Msg("record")
+      end
+    end
+
     def Run(ctx) # (context.Context) -> error
       path = filepath.Join(self.Mountpoint)
       err = os.MkdirAll(path, 0755)
@@ -88,7 +141,7 @@ module Main
       socketRel = relIfInside(self.SocketPath)
       mountRel = relIfInside(self.Mountpoint)
 
-      ignored = lambda { |p| # (string) -> bool
+      ignored = lambda { |p, isDir, hidden| # (string, bool, bool) -> bool
         base = filepath.Base(p)
         if strings.HasPrefix(base, ".openvfs-download-") || strings.HasPrefix(base, ".openvfs-upload-")
           return true
@@ -133,6 +186,10 @@ module Main
       uploader = remote.NewUploader(self.Mountpoint, self.journal, rc)
 
       syncer = NewSyncer(scanner, self.journal, remoteScanner, rc, self.Mountpoint, downloader, uploader)
+
+      # The server tells us whether it accepts conflict copies. Until that
+      # capability is read, assume it does not, which is what a server that
+      # does not advertise it means.
       go syncer.Run(ctx)
 
       # Per-mount control/interface socket.
@@ -177,11 +234,15 @@ module Main
 
       go directory.RunWatcher(ctx, self.Mountpoint, ignored, lambda { |event| # (directory.Event)
         syncer.Request(SyncRequest.new(Cause: event))
-        scanner.Apply(event)
+        self.applyLocalEvent(scanner, event)
       })
 
       go directory.RunPoller(ctx, self.PollInterval, lambda { |event| # (directory.Event)
         log.Info().Str("kind", event.Kind.String()).Msg("change")
+
+        # A poll is not a report of anything in particular, so it has to look
+        # at the whole tree rather than trust the watcher's list.
+        scanner.StartFullDiscovery()
         syncer.Request(SyncRequest.new(Cause: event))
       })
 

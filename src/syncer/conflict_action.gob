@@ -1,8 +1,4 @@
-require "fmt"
 require "os"
-require "path/filepath"
-require "strings"
-require "time"
 
 require "example.com/project/src/directory"
 require "example.com/project/src/journal"
@@ -13,31 +9,43 @@ module Syncer
 
     protected def Run(tree, j) # (*directory.Tree, *journal.Journal) -> error
       p = tree.Join(self.Path)
-      _, serr = p.Stat()
-      if os.IsNotExist(serr)
-        _ = j.Files.SetError(self.Path, "conflict: local missing")
-        return nil
+      st, serr = p.Stat()
+      if serr != nil
+        if os.IsNotExist(serr)
+          _ = j.Files.SetError(self.Path, "conflict: local missing")
+          return nil
+        end
+
+        return serr
       end
 
-      ext = filepath.Ext(self.Path)
-      base = strings.TrimSuffix(self.Path, ext)
-      conflict = fmt.Sprintf("%s (conflict %s)%s", base, time.Now().UTC().Format("20060102-150405"), ext)
+      # The tag carries the modification time of the file being set aside, not
+      # the time we happen to be running, so the copy names the version it holds.
+      conflictModTime = st.ModTime()
+
+      conflict = directory.Path(self.Path).ConflictFileName(conflictModTime)
       cp = tree.Join(conflict)
 
       if (err = p.RenameTo(cp))
+        # If the rename fails, leave the file where it is.
         return err
       end
 
-      _ = j.Conflicts.Set(journal.ConflictRecord.new(Path: self.Path, BaseFileID: self.Entry.LastSyncedFileID, BaseEtag: self.Entry.LastSyncedEtag, BaseModTime: self.Entry.LastSyncedLocalMTime, BasePath: self.Path))
+      # The record is keyed on the copy, since it is what identifies the base
+      # version the copy was taken from. Keying it on the base would also have
+      # it wiped by the Forget below.
+      _ = j.Conflicts.Set(journal.ConflictRecord.new(
+        Path: conflict,
+        BaseFileID: self.Entry.LastSyncedFileID,
+        BaseEtag: self.Entry.LastSyncedEtag,
+        BaseModTime: self.Entry.LastSyncedLocalMTime,
+        BasePath: self.Path
+      ))
+
       _ = j.Forget(self.Path)
 
-      st, stErr = cp.Stat()
-      if stErr == nil
-        _ = j.Files.Record(conflict, directory.InodeOf(st), st.ModTime().Unix(), st.Size())
-        _ = j.Files.SetDirty(conflict)
-      end
-
-      # Remote version is recreated as placeholder or content on the next reconcile.
+      # The server's version is recreated at this path as a placeholder or as
+      # content on the next reconcile.
       return nil
     end
   end

@@ -149,6 +149,40 @@ attr_accessor :Href, string, `xml:"DAV: href"`   # field dropped entirely
 attr_accessor :Href, string # `xml:"DAV: href"`  # correct
 ```
 
+### `x[i].field` silently becomes `nil.field`
+
+Indexing and then selecting a field is parsed but mistranslated — the receiver is
+dropped and replaced with `nil`, so `go build` fails with `use of untyped nil`
+somewhere that looks nothing like the gob source. It applies to slices and maps,
+at any nesting, inside a lambda or not:
+
+```ruby
+return items[i].Name        # -> return nil.Name
+fmt.Println(m["k"].Path)    # -> fmt.Println(nil.Path)
+```
+
+A *method* call on the same receiver is fine, so only field access is affected:
+
+```ruby
+return items[i].Before(items[j])   # correct, emits items[i].Before(items[j])
+```
+
+Bind the element to a local and select from that:
+
+```ruby
+a = items[i]
+b = items[j]
+return a.Name < b.Name
+```
+
+Greppable, and clean on the current tree:
+
+```sh
+grep -rnE '[A-Za-z0-9_)\]]\[[^]]+\]\.[A-Za-z_]' src --include='*.gob' \
+  | grep -vE '(Array|Hash|Chan|Proc|Struct)\[' \
+  | grep -vE '\]\.[A-Za-z_][A-Za-z0-9_]*\('
+```
+
 ### Do not name a local after an imported package
 
 Ordinary Go shadowing, but easy to miss across a long method:

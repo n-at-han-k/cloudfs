@@ -1,7 +1,9 @@
 require "database/sql"
 require "os"
+require "strings"
 
 require "example.com/project/src/vfs"
+require "github.com/rs/zerolog/log"
 
 module Journal
   CREATE_FILES_QUERY = "CREATE TABLE IF NOT EXISTS files (\n  path TEXT PRIMARY KEY,\n  is_dir INTEGER NOT NULL DEFAULT 0,\n  inode INTEGER,\n  local_mtime INTEGER,\n  local_size INTEGER,\n  remote_etag TEXT,\n  remote_fileid TEXT,\n  remote_size INTEGER,\n  state INTEGER NOT NULL DEFAULT 0,\n  pin_state INTEGER NOT NULL DEFAULT 0\n)"
@@ -11,38 +13,41 @@ module Journal
     "COALESCE(content_checksum,''), COALESCE(content_checksum_type,''), COALESCE(state,0), COALESCE(pin_state,0), " +
     "COALESCE(dirty,0), COALESCE(sync_error,''), COALESCE(last_synced_etag,''), COALESCE(last_synced_fileid,''), " +
     "COALESCE(last_synced_size,0), COALESCE(last_synced_local_mtime,0), COALESCE(last_synced_local_size,0), " +
-    "COALESCE(remote_seen,0), COALESCE(ignored_children_remote,0), COALESCE(has_dirty_placeholder,0)"
+    "COALESCE(remote_seen,0), COALESCE(ignored_children_remote,0), COALESCE(has_dirty_placeholder,0), " +
+    "COALESCE(type,0), COALESCE(remote_modtime,0), COALESCE(local_type,0), COALESCE(last_synced_perm,'')"
 
   HAS_REMOTE_IDENTITY = "(COALESCE(last_synced_etag,'') != '' OR COALESCE(last_synced_fileid,'') != '' " +
     "OR COALESCE(remote_etag,'') != '' OR COALESCE(remote_fileid,'') != '')"
 
-  RECORD_LOCAL_QUERY = "INSERT INTO files (path, is_dir, inode, local_mtime, local_size, dirty) VALUES (?, 0, ?, ?, ?, 1) " +
+  RECORD_LOCAL_QUERY = "INSERT INTO files (path, is_dir, inode, local_mtime, local_size, local_type, dirty) VALUES (?, 0, ?, ?, ?, ?, 1) " +
     "ON CONFLICT(path) DO UPDATE SET inode = excluded.inode, " +
-    "local_mtime = excluded.local_mtime, local_size = excluded.local_size, " +
+    "local_mtime = excluded.local_mtime, local_size = excluded.local_size, local_type = excluded.local_type, " +
     "dirty = CASE " +
     "WHEN (COALESCE(files.last_synced_etag,'') = '' AND COALESCE(files.last_synced_fileid,'') = '' AND COALESCE(files.remote_etag,'') = '' AND COALESCE(files.remote_fileid,'') = '') THEN 1 " +
     "WHEN (excluded.local_mtime != COALESCE(files.last_synced_local_mtime,0) OR excluded.local_size != COALESCE(files.last_synced_local_size,0)) THEN 1 " +
     "ELSE 0 END"
 
-  RECORD_LOCAL_DIR_QUERY = "INSERT INTO files (path, is_dir, inode, local_mtime, local_size) VALUES (?, 1, ?, ?, ?) " +
+  RECORD_LOCAL_DIR_QUERY = "INSERT INTO files (path, is_dir, inode, local_mtime, local_size, local_type) VALUES (?, 1, ?, ?, ?, ?) " +
     "ON CONFLICT(path) DO UPDATE SET is_dir = 1, inode = excluded.inode, " +
-    "local_mtime = excluded.local_mtime, local_size = excluded.local_size"
+    "local_mtime = excluded.local_mtime, local_size = excluded.local_size, local_type = excluded.local_type"
 
-  RECORD_REMOTE_QUERY = "INSERT INTO files (path, is_dir, remote_etag, remote_fileid, remote_size, remote_perm, content_checksum, content_checksum_type, remote_seen) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) " +
+  RECORD_REMOTE_QUERY = "INSERT INTO files (path, is_dir, remote_etag, remote_fileid, remote_size, remote_perm, content_checksum, content_checksum_type, remote_seen, remote_modtime) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) " +
     "ON CONFLICT(path) DO UPDATE SET is_dir = excluded.is_dir, remote_etag = excluded.remote_etag, " +
     "remote_fileid = excluded.remote_fileid, remote_size = excluded.remote_size, remote_perm = excluded.remote_perm, " +
-    "content_checksum = excluded.content_checksum, content_checksum_type = excluded.content_checksum_type, remote_seen = excluded.remote_seen"
+    "content_checksum = excluded.content_checksum, content_checksum_type = excluded.content_checksum_type, " +
+    "remote_seen = excluded.remote_seen, remote_modtime = excluded.remote_modtime"
 
   SET_STATE_QUERY = "UPDATE files SET state = ?, pin_state = ? WHERE path = ?"
 
-  SET_SYNCED_QUERY = "INSERT INTO files (path, state, pin_state, dirty, sync_error, last_synced_etag, last_synced_fileid, last_synced_size, remote_perm, content_checksum, content_checksum_type, last_synced_local_mtime, last_synced_local_size, ignored_children_remote, has_dirty_placeholder) " +
-    "VALUES (?, ?, ?, 0, '', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) " +
+  SET_SYNCED_QUERY = "INSERT INTO files (path, state, pin_state, dirty, sync_error, last_synced_etag, last_synced_fileid, last_synced_size, remote_perm, content_checksum, content_checksum_type, last_synced_local_mtime, last_synced_local_size, ignored_children_remote, has_dirty_placeholder, type, is_dir, last_synced_perm) " +
+    "VALUES (?, ?, ?, 0, '', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) " +
     "ON CONFLICT(path) DO UPDATE SET state = excluded.state, pin_state = excluded.pin_state, dirty = 0, sync_error = '', " +
     "last_synced_etag = excluded.last_synced_etag, last_synced_fileid = excluded.last_synced_fileid, " +
     "last_synced_size = excluded.last_synced_size, remote_perm = excluded.remote_perm, " +
     "content_checksum = excluded.content_checksum, content_checksum_type = excluded.content_checksum_type, " +
     "last_synced_local_mtime = excluded.last_synced_local_mtime, last_synced_local_size = excluded.last_synced_local_size, " +
-    "ignored_children_remote = excluded.ignored_children_remote, has_dirty_placeholder = excluded.has_dirty_placeholder"
+    "ignored_children_remote = excluded.ignored_children_remote, has_dirty_placeholder = excluded.has_dirty_placeholder, " +
+    "type = excluded.type, is_dir = excluded.is_dir, last_synced_perm = excluded.last_synced_perm"
 
   SET_DIRTY_QUERY = "UPDATE files SET dirty = 1 WHERE path = ?"
   SET_ERROR_QUERY = "UPDATE files SET sync_error = ? WHERE path = ?"
@@ -54,7 +59,32 @@ module Journal
   REMOTE_UNSEEN_QUERY = "SELECT " + FILE_COLUMNS + " FROM files WHERE " + HAS_REMOTE_IDENTITY + " AND COALESCE(remote_seen,0) != ?"
   ALL_PATHS_QUERY = "SELECT path FROM files ORDER BY path"
   PATH_BY_INODE_QUERY = "SELECT path FROM files WHERE inode = ?"
+  CHILDREN_QUERY = "SELECT " + FILE_COLUMNS + " FROM files WHERE path LIKE ? ESCAPE '\\' ORDER BY path"
   FORGET_FILE_QUERY = "DELETE FROM files WHERE path = ?"
+  FORGET_SUBTREE_QUERY = "DELETE FROM files WHERE path = ? OR path LIKE ? ESCAPE '\\'"
+  SET_IGNORED_CHILDREN_QUERY = "UPDATE files SET ignored_children_remote = ? WHERE path = ?"
+  CLEAR_IGNORED_CHILDREN_QUERY = "UPDATE files SET ignored_children_remote = 0 WHERE COALESCE(ignored_children_remote,0) != 0"
+  MARK_SUBTREE_SEEN_QUERY = "UPDATE files SET remote_seen = ? WHERE path = ? OR path LIKE ? ESCAPE '\\'"
+
+  # Item types, as stored in files.type. The values are persisted, so they
+  # must not be renumbered.
+  const :ItemTypeFile, 0
+  const :ItemTypeSymLink, 1
+  const :ItemTypeDirectory, 2
+  const :ItemTypeUnsupported, 3
+
+  # ItemTypeVirtualFile is a dehydrated placeholder: the name is local, the
+  # content is not.
+  const :ItemTypeVirtualFile, 4
+
+  # ItemTypeVirtualFileDownload is a placeholder that wants hydrating, either
+  # because the local layer marked it so or because its pin state says
+  # AlwaysLocal.
+  const :ItemTypeVirtualFileDownload, 5
+
+  # ItemTypeVirtualFileDehydration is a hydrated file that wants to become a
+  # placeholder, because its pin state says OnlineOnly.
+  const :ItemTypeVirtualFileDehydration, 6
 
   var Entry = Struct.new(
     Path: string,
@@ -79,8 +109,77 @@ module Journal
     LastSyncedLocalSize: int64,
     RemoteSeen: int64,
     IgnoredChildrenRemote: int,
-    HasDirtyPlaceholder: bool
+    HasDirtyPlaceholder: bool,
+    Type: int,
+    RemoteModTime: int64,
+    LocalType: int,
+    LastSyncedPerm: string
   ) do
+    # IsDirType reports whether the last synced type was a directory.
+    protected def IsDirType # () -> bool
+      return self.Type == ItemTypeDirectory
+    end
+
+    # IsFileType reports whether the entry holds real content locally,
+    # including a file awaiting dehydration.
+    protected def IsFileType # () -> bool
+      return self.Type == ItemTypeFile || self.Type == ItemTypeVirtualFileDehydration
+    end
+
+    # IsVirtualType reports whether the entry is a placeholder, including one
+    # awaiting hydration.
+    protected def IsVirtualType # () -> bool
+      return self.Type == ItemTypeVirtualFile || self.Type == ItemTypeVirtualFileDownload
+    end
+
+    # LocalIsVirtual reports whether the local walk found a placeholder.
+    protected def LocalIsVirtual # () -> bool
+      return self.LocalType == ItemTypeVirtualFile || self.LocalType == ItemTypeVirtualFileDownload
+    end
+
+    # LocalWantsDownload reports whether the pin state asks for the content to
+    # be fetched for a placeholder we hold.
+    protected def LocalWantsDownload # () -> bool
+      return self.LocalType == ItemTypeVirtualFileDownload
+    end
+
+    # LocalWantsDehydration reports whether the pin state asks for the content
+    # of a file we hold to be given back.
+    protected def LocalWantsDehydration # () -> bool
+      return self.LocalType == ItemTypeVirtualFileDehydration
+    end
+
+    # ChecksumHeader renders the content checksum the way the server sends it,
+    # as "TYPE:value", or "" when none is known.
+    protected def ChecksumHeader # () -> string
+      if self.ContentChecksumType == "" || self.ContentChecksum == ""
+        return ""
+      end
+
+      return self.ContentChecksumType + ":" + self.ContentChecksum
+    end
+
+    # RemoteUnchangedFrom reports whether the server's description of this
+    # directory is identical to the one recorded at the last sync. When it is,
+    # nothing inside it can have changed, so the subtree need not be listed.
+    protected def RemoteUnchangedFrom(etag, perm, fileID) # (string, string, string) -> bool
+      if etag == "" || self.LastSyncedEtag == ""
+        return false
+      end
+
+      if etag != self.LastSyncedEtag
+        return false
+      end
+
+      if fileID != "" && self.LastSyncedFileID != "" && fileID != self.LastSyncedFileID
+        return false
+      end
+
+      # A permission change carries no etag change, so it has to be compared
+      # separately or it would never be noticed.
+      return perm == self.LastSyncedPerm
+    end
+
     # HasRemote reports whether the entry has any remote identity, either
     # discovered in a scan or recorded at the last sync.
     protected def HasRemote # () -> bool
@@ -119,6 +218,7 @@ module Journal
       self.LastSyncedSize = self.RemoteSize
       self.LastSyncedLocalMTime = mtime
       self.LastSyncedLocalSize = size
+      self.LastSyncedPerm = self.RemotePerm
       return self
     end
 
@@ -171,6 +271,10 @@ module Journal
 
       Array[string].new(
         "ALTER TABLE files ADD COLUMN is_dir INTEGER NOT NULL DEFAULT 0",
+        "ALTER TABLE files ADD COLUMN type INTEGER NOT NULL DEFAULT 0",
+        "ALTER TABLE files ADD COLUMN remote_modtime INTEGER NOT NULL DEFAULT 0",
+        "ALTER TABLE files ADD COLUMN local_type INTEGER NOT NULL DEFAULT 0",
+        "ALTER TABLE files ADD COLUMN last_synced_perm TEXT NOT NULL DEFAULT ''",
         "ALTER TABLE files ADD COLUMN remote_etag TEXT",
         "ALTER TABLE files ADD COLUMN remote_fileid TEXT",
         "ALTER TABLE files ADD COLUMN remote_size INTEGER",
@@ -206,13 +310,17 @@ module Journal
       return nil
     end
 
-    def Record(path, inode, mtime, size) # (string, uint64, int64, int64) -> error
-      _, err = self.Exec(RECORD_LOCAL_QUERY, path, inode, mtime, size)
+    # Record stores what the local walk found for a file. localType is how the
+    # filesystem layer classifies it: a plain file, a dehydrated placeholder,
+    # or a placeholder/file whose pin state asks for the content to be fetched
+    # or given back.
+    def Record(path, inode, mtime, size, localType) # (string, uint64, int64, int64, int) -> error
+      _, err = self.Exec(RECORD_LOCAL_QUERY, path, inode, mtime, size, localType)
       return err
     end
 
     def RecordDir(path, inode, mtime) # (string, uint64, int64) -> error
-      _, err = self.Exec(RECORD_LOCAL_DIR_QUERY, path, inode, mtime, int64(0))
+      _, err = self.Exec(RECORD_LOCAL_DIR_QUERY, path, inode, mtime, int64(0), ItemTypeDirectory)
       return err
     end
 
@@ -226,7 +334,7 @@ module Journal
         _, _ = self.Exec(INSERT_CHECKSUMTYPE_QUERY, e.ContentChecksumType)
       end
 
-      _, err = self.Exec(RECORD_REMOTE_QUERY, e.Path, dir, e.RemoteEtag, e.RemoteFileID, e.RemoteSize, e.RemotePerm, e.ContentChecksum, e.ContentChecksumType, e.RemoteSeen)
+      _, err = self.Exec(RECORD_REMOTE_QUERY, e.Path, dir, e.RemoteEtag, e.RemoteFileID, e.RemoteSize, e.RemotePerm, e.ContentChecksum, e.ContentChecksumType, e.RemoteSeen, e.RemoteModTime)
       return err
     end
 
@@ -245,7 +353,12 @@ module Journal
         _, _ = self.Exec(INSERT_CHECKSUMTYPE_QUERY, e.ContentChecksumType)
       end
 
-      _, err = self.Exec(SET_SYNCED_QUERY, e.Path, e.State, e.PinState, e.LastSyncedEtag, e.LastSyncedFileID, e.LastSyncedSize, e.RemotePerm, e.ContentChecksum, e.ContentChecksumType, e.LastSyncedLocalMTime, e.LastSyncedLocalSize, e.IgnoredChildrenRemote, hdp)
+      dir = 0
+      if e.IsDir || e.Type == ItemTypeDirectory
+        dir = 1
+      end
+
+      _, err = self.Exec(SET_SYNCED_QUERY, e.Path, e.State, e.PinState, e.LastSyncedEtag, e.LastSyncedFileID, e.LastSyncedSize, e.RemotePerm, e.ContentChecksum, e.ContentChecksumType, e.LastSyncedLocalMTime, e.LastSyncedLocalSize, e.IgnoredChildrenRemote, hdp, e.Type, dir, e.LastSyncedPerm)
       return err
     end
 
@@ -283,7 +396,7 @@ module Journal
       var :isDir, int
       var :dirty, int
       var :hasDirtyPlaceholder, int
-      err = s.Scan(@e.Path, @isDir, @e.Inode, @e.LocalMTime, @e.LocalSize, @e.RemoteEtag, @e.RemoteFileID, @e.RemoteSize, @e.RemotePerm, @e.ContentChecksum, @e.ContentChecksumType, @e.State, @e.PinState, @dirty, @e.SyncError, @e.LastSyncedEtag, @e.LastSyncedFileID, @e.LastSyncedSize, @e.LastSyncedLocalMTime, @e.LastSyncedLocalSize, @e.RemoteSeen, @e.IgnoredChildrenRemote, @hasDirtyPlaceholder)
+      err = s.Scan(@e.Path, @isDir, @e.Inode, @e.LocalMTime, @e.LocalSize, @e.RemoteEtag, @e.RemoteFileID, @e.RemoteSize, @e.RemotePerm, @e.ContentChecksum, @e.ContentChecksumType, @e.State, @e.PinState, @dirty, @e.SyncError, @e.LastSyncedEtag, @e.LastSyncedFileID, @e.LastSyncedSize, @e.LastSyncedLocalMTime, @e.LastSyncedLocalSize, @e.RemoteSeen, @e.IgnoredChildrenRemote, @hasDirtyPlaceholder, @e.Type, @e.RemoteModTime, @e.LocalType, @e.LastSyncedPerm)
       if err == sql.ErrNoRows
         return Entry.new(), false, nil
       end
@@ -381,9 +494,161 @@ module Journal
       return path, true
     end
 
+    # likePrefix builds the LIKE pattern matching everything below dir, with
+    # the LIKE wildcards in dir itself escaped so a path containing % or _
+    # cannot match siblings.
+    protected def likePrefix(dir) # (string) -> string
+      escaped = strings.ReplaceAll(dir, "\\", "\\\\")
+      escaped = strings.ReplaceAll(escaped, "%", "\\%")
+      escaped = strings.ReplaceAll(escaped, "_", "\\_")
+
+      if escaped == ""
+        return "%"
+      end
+
+      return escaped + "/%"
+    end
+
+    # Children returns every record below dir.
+    def Children(dir) # (string) -> ([]Entry, error)
+      if dir == ""
+        return Array[Entry].new, nil
+      end
+
+      rows, err = self.Query(CHILDREN_QUERY, self.likePrefix(dir))
+      if err
+        return nil, err
+      end
+
+      return self.scanEntries(rows)
+    end
+
+    # MarkSubtreeSeen records path and everything below it as present in this
+    # scan generation. A subtree skipped because its directory etag was
+    # unchanged has to be marked seen, or reconcile reads the absence of a
+    # sighting as the server having deleted it all.
+    def MarkSubtreeSeen(path, scanGen) # (string, int64) -> error
+      _, err = self.Exec(MARK_SUBTREE_SEEN_QUERY, scanGen, path, self.likePrefix(path))
+      return err
+    end
+
+    def SetIgnoredChildrenRemote(path, n) # (string, int) -> error
+      _, err = self.Exec(SET_IGNORED_CHILDREN_QUERY, n, path)
+      return err
+    end
+
+    # ClearIgnoredChildrenRemote resets the flag before a discovery run, so a
+    # directory that no longer holds an ignored entry stops being protected.
+    def ClearIgnoredChildrenRemote # () -> error
+      _, err = self.Exec(CLEAR_IGNORED_CHILDREN_QUERY)
+      return err
+    end
+
     def Forget(path) # (string) -> error
       _, err = self.Exec(FORGET_FILE_QUERY, path)
       return err
+    end
+
+    # ForgetSubtree drops path and everything below it. Removing a directory
+    # record has to take its children with it, or they linger as stale rows
+    # that later look like local deletions.
+    #
+    # The empty path is the sync root. Cascading from there would empty the
+    # table, so it only ever drops its own row.
+    def ForgetSubtree(path) # (string) -> error
+      if path == ""
+        return self.Forget(path)
+      end
+
+      _, err = self.Exec(FORGET_SUBTREE_QUERY, path, self.likePrefix(path))
+      return err
+    end
+
+    def ForgetUnseenLocalOnly(seen, ignore, unreadable, jnl) # (map[string]bool, func(string, bool, bool) bool, map[string]string, *Journal) -> error
+      paths, err = self.Paths()
+      if err
+        return err
+      end
+
+      paths.each do |_, p|
+        if p == ""
+          next
+        end
+
+        if (_, ok = seen[p])
+          next
+        end
+
+        base = p
+        i = strings.LastIndex(p, "/")
+        if i >= 0
+          base = p[i+1...]
+        end
+
+        if len(base) > 254
+          next
+        end
+
+        if strings.Contains(base, "_conflict-") || strings.Contains(base, "(conflicted copy")
+          next
+        end
+
+        hidden = strings.HasPrefix(p, ".") || strings.Contains(p, "/.")
+        if ignore != nil && ignore(p, false, hidden)
+          next
+        end
+
+        if (_, ok = unreadable[p])
+          next
+        end
+
+        unreadableUnder = false
+        if len(unreadable) > 0
+          up = p
+          loop do
+            j = strings.LastIndex(up, "/")
+            if j < 0
+              break
+            end
+
+            up = up[0...j]
+            if (_, ok = unreadable[up])
+              unreadableUnder = true
+              break
+            end
+          end
+
+          if !unreadableUnder
+            if (_, ok = unreadable[""])
+              unreadableUnder = true
+            end
+          end
+        end
+
+        if unreadableUnder
+          next
+        end
+
+        if jnl != nil && jnl.SelectiveSync.IsBlacklisted(p)
+          next
+        end
+
+        e, ok, getErr = self.Get(p)
+        if getErr != nil || !ok
+          next
+        end
+
+        if e.HasRemote()
+          next
+        end
+
+        forgetErr = jnl.ForgetSubtree(p)
+        if forgetErr != nil
+          log.Warn().Err(forgetErr).Str("path", p).Msg("sync: discover local forget")
+        end
+      end
+
+      return nil
     end
   end
 

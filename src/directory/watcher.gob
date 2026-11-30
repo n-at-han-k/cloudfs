@@ -71,7 +71,7 @@ module Directory
   class Watcher
     attr_accessor :root, string
     attr_accessor :w, @@fsnotify.Watcher
-    attr_accessor :ignoredFn, Proc[string, [bool]]
+    attr_accessor :ignoredFn, Proc[string, bool, bool, [bool]]
     attr_accessor :onChange, Proc[Event]
     attr_accessor :watched, Hash[string, Struct[]]
 
@@ -98,20 +98,19 @@ module Directory
     end
 
     def onEvent(ev) # (fsnotify.Event)
-      rel, err = filepath.Rel(self.root, ev.Name)
+      rel, err = Path(ev.Name).Rel(self.root)
       if err
         return
       end
 
-      rel = filepath.ToSlash(rel)
-
-      if self.ignored(rel)
+      relS = string(rel)
+      if self.ignored(relS)
         return
       end
 
       Array[fsnotify.Op].new(fsnotify.Create, fsnotify.Write, fsnotify.Remove, fsnotify.Rename, fsnotify.Chmod).each do |_, op|
         if ev.Op.Has(op)
-          self.onChange(Event.new(Kind: fromFsnotify(op), Path: rel))
+          self.onChange(Event.new(Kind: fromFsnotify(op), Path: relS))
         end
       end
 
@@ -143,12 +142,12 @@ module Directory
           return nil
         end
 
-        rel, err = filepath.Rel(self.root, p)
+        rel, err = Path(p).Rel(self.root)
         if err
           return err
         end
 
-        if p != dir && self.ignored(filepath.ToSlash(rel))
+        if p != dir && self.ignored(string(rel))
           return filepath.SkipDir
         end
 
@@ -182,7 +181,7 @@ module Directory
 
     def ignored(p) # (string) -> bool
       if self.ignoredFn != nil
-        return self.ignoredFn(p)
+        return self.ignoredFn(p, false, Path(p).IsHidden())
       end
 
       return false
@@ -191,7 +190,7 @@ module Directory
 
   # RunWatcher watches root and every directory under it until ctx is
   # cancelled, reporting each change through onChange.
-  def RunWatcher(ctx, root, ignored, onChange) # context.Context, string, func(string) bool, func(Event)
+  def RunWatcher(ctx, root, ignored, onChange) # context.Context, string, func(string, bool, bool) bool, func(Event)
     w, err = fsnotify.NewWatcher()
     if err
       log.Warn().Err(err).Msg("fsnotify")

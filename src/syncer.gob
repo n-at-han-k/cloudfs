@@ -26,6 +26,8 @@ module Main
     attr_accessor :uploader, @@remote.Uploader
     attr_accessor :requests, Chan[SyncRequest]
 
+    attr_accessor :lastSyncOK, bool
+
     def Request(req) # (SyncRequest) -> bool
       case
       when self.requests.←.req
@@ -41,162 +43,270 @@ module Main
         when ←.ctx.Done()
           return
         when req = ←.self.requests
-          self.sync(ctx, req)
+          log.Info().Str("cause", req.Cause.Kind.String()).Str("path", req.Cause.Path).Msg("sync")
+
+          scanGen, err = self.journal.Meta.NextScanGen()
+          if err
+            log.Warn().Err(err).Msg("sync: scan gen")
+            self.lastSyncOK = false
+            if self.scanner != nil
+              self.scanner.SyncFinished(false)
+            end
+            next
+          end
+
+          if self.scanner != nil
+            if self.lastSyncOK
+              self.scanner.StartPartialDiscovery()
+            else
+              self.scanner.StartFullDiscovery()
+            end
+          end
+
+          self.lastSyncOK = false
+
+          err = self.sync(ctx, scanGen)
+          self.lastSyncOK = err == nil
+          if self.scanner != nil
+            self.scanner.SyncFinished(err == nil)
+          end
         end
       end
     end
 
-    def sync(ctx, req) # (context.Context, SyncRequest)
-      log.Info().Str("cause", req.Cause.Kind.String()).Str("path", req.Cause.Path).Msg("sync")
-
-      scanGen, err = self.journal.Meta.NextScanGen()
-      if err
-        log.Warn().Err(err).Msg("sync: scan gen")
-        return
-      end
-
+    def sync(ctx, scanGen) # (context.Context, int64) -> error
       if (err = self.discoverLocalPhase(ctx))
         log.Warn().Err(err).Msg("sync: discover local")
-        return
+        return err
       end
 
       if (err = self.discoverRemotePhase(ctx, scanGen))
         log.Warn().Err(err).Msg("sync: discover remote")
-        return
+        return err
       end
 
       actions, err = self.reconcilePhase(ctx, scanGen)
       if err
         log.Warn().Err(err).Msg("sync: reconcile")
-        return
+        return err
       end
 
       if (err = self.propagatePhase(ctx, actions))
         log.Warn().Err(err).Msg("sync: propagate")
-        return
+        return err
       end
 
       self.refreshDirtyPlaceholdersPhase()
 
       log.Debug().Int("actions", len(actions)).Msg("sync: done")
+      return nil
     end
 
     def discoverLocalPhase(ctx) # (context.Context) -> error
-      root = self.tree.Root()
+      if self.scanner == nil
+        return nil
+      end
+
       seen = make(Hash[string, bool])
 
-      err = filepath.WalkDir(root, lambda { |path, d, err| # (string, fs.DirEntry, error) -> error
-        if err
-          log.Warn().Err(err).Str("path", path).Msg("sync: discover local")
-          return nil
+      _ = self.journal.Files.ClearIgnoredChildrenRemote()
+
+      err = self.scanner.Scan(ctx, seen, lambda { |rel, d, info| # (directory.Path, fs.DirEntry, os.FileInfo) -> bool
+        if info == nil
+          self.markLocalSubtreeSeen(seen, string(rel))
+          return false
         end
 
-        rel, relErr = filepath.Rel(root, path)
-        if relErr != nil
-          return relErr
-        end
-
-        rel = filepath.ToSlash(rel)
-        if rel == "."
-          return nil
-        end
-
-        if self.scanner != nil && self.scanner.Ignored(rel)
+        base = rel.Base()
+        if len(base) > directory.MaxBasenameLength
+          self.journal.Ignore(string(rel), "the file name is too long")
           if d.IsDir()
-            return filepath.SkipDir
+            return false
           end
-          return nil
+
+          return true
         end
 
-        if self.journal.SelectiveSync.IsBlacklisted(rel)
+        if rel.IsConflictFile()
+          self.journal.Ignore(string(rel), "conflict copies are not synchronized")
           if d.IsDir()
-            return filepath.SkipDir
+            return false
           end
-          return nil
+
+          return true
         end
 
-        if d.Type()&fs.ModeSymlink != 0
-          return nil
+        ignore = self.scanner.Ignore
+        if ignore != nil && ignore(string(rel), d.IsDir(), rel.IsHidden())
+          self.journal.Ignore(string(rel), "the file is on the ignore list")
+          if d.IsDir()
+            return false
+          end
+
+          return true
         end
 
-        info, infoErr = d.Info()
-        if infoErr != nil
-          log.Warn().Err(infoErr).Str("path", rel).Msg("sync: discover local stat")
-          return nil
+        if self.journal.SelectiveSync.IsBlacklisted(string(rel))
+          if d.IsDir()
+            return false
+          end
+
+          return true
         end
 
-        seen[rel] = true
-        inode = directory.InodeOf(info)
+        typ = directory.ItemTypeOfMode(info.Mode())
+        if typ == journal.ItemTypeFile
+          typ = directory.LocalTypeOf(string(self.tree.Join(string(rel))))
+        end
 
-        if d.IsDir()
-          recErr = self.journal.Files.RecordDir(rel, inode, info.ModTime().Unix())
+        case typ
+        when journal.ItemTypeSymLink
+          self.journal.Ignore(string(rel), "symbolic links are not supported in syncing")
+          return true
+        when journal.ItemTypeUnsupported
+          log.Debug().Str("path", string(rel)).Msg("sync: discover local: unsupported entry")
+          return true
+        when journal.ItemTypeDirectory
+          seen[string(rel)] = true
+          inode = directory.InodeOf(info)
+          recErr = self.journal.Files.RecordDir(string(rel), inode, info.ModTime().Unix())
           if recErr != nil
-            log.Warn().Err(recErr).Str("path", rel).Msg("sync: discover local record dir")
+            log.Warn().Err(recErr).Str("path", string(rel)).Msg("sync: discover local record dir")
           end
-          return nil
-        end
 
-        recErr = self.journal.Files.Record(rel, inode, info.ModTime().Unix(), info.Size())
-        if recErr != nil
-          log.Warn().Err(recErr).Str("path", rel).Msg("sync: discover local record")
-        end
+          return true
+        else
+          seen[string(rel)] = true
+          inode = directory.InodeOf(info)
+          recErr = self.journal.Files.Record(string(rel), inode, info.ModTime().Unix(), info.Size(), typ)
+          if recErr != nil
+            log.Warn().Err(recErr).Str("path", string(rel)).Msg("sync: discover local record")
+          end
 
-        return nil
+          return true
+        end
       })
 
       if err
         return err
       end
 
-      paths, pathsErr = self.journal.Files.Paths()
-      if pathsErr != nil
-        return pathsErr
-      end
-
-      paths.each do |_, p|
-        if (_, ok = seen[p])
-          next
-        end
-
-        if self.scanner != nil && self.scanner.Ignored(p)
-          next
-        end
-
-        if self.journal.SelectiveSync.IsBlacklisted(p)
-          next
-        end
-
-        e, ok, getErr = self.journal.Files.Get(p)
-        if getErr != nil || !ok
-          next
-        end
-
-        if e.HasRemote()
-          next
-        end
-
-        forgetErr = self.journal.Forget(p)
-        if forgetErr != nil
-          log.Warn().Err(forgetErr).Str("path", p).Msg("sync: discover local forget")
-        end
-      end
-
       return nil
     end
 
+    protected def markLocalSubtreeSeen(seen, rel) # (map[string]bool, string)
+      seen[rel] = true
+
+      kids, err = self.journal.Files.Children(rel)
+      if err
+        log.Warn().Err(err).Str("path", rel).Msg("sync: discover local: children of skipped subtree")
+        return
+      end
+
+      kids.each do |_, k|
+        seen[k.Path] = true
+      end
+    end
+
+    # discoverRemotePhase walks the server and records what it reports: the
+    # etag, file id, size, permissions, modification time and content
+    # checksum of every entry.
+    #
+    # The walk does not descend into excluded or deselected directories, and
+    # an entry the server described incompletely is recorded with the reason
+    # rather than acted on as if the missing fields were empty.
     def discoverRemotePhase(ctx, scanGen) # (context.Context, int64) -> error
       if self.remote == nil
         return nil
       end
 
-      return self.remote.Scan(ctx, "", lambda { |path, entry| # (string, remote.Entry)
+      return self.remote.Scan(ctx, "", lambda { |path, entry| # (string, remote.Entry) -> bool
         p = strings.TrimLeft(path, "/")
         p = filepath.ToSlash(p)
-        if p == "." || p == ""
-          return
+        if p == "."
+          p = ""
         end
+
+        if p == ""
+          # The sync root itself. Its etag and permissions are worth keeping,
+          # but it is never a candidate for any action, so record and move on.
+          _ = self.journal.Files.RecordRemote(journal.Entry.new(
+            Path: "",
+            IsDir: true,
+            RemoteEtag: entry.ETag,
+            RemoteFileID: entry.FileID,
+            RemoteSize: int64(0),
+            RemotePerm: entry.Perm,
+            RemoteSeen: scanGen
+          ))
+
+          return true
+        end
+
+        if self.scanner != nil
+          dp = directory.Path(p)
+          base = dp.Base()
+          if len(base) > directory.MaxBasenameLength
+            self.journal.Ignore(p, "the file name is too long")
+            return false
+          end
+
+          if dp.IsConflictFile()
+            self.journal.Ignore(p, "conflict copies are not synchronized")
+            return false
+          end
+
+          ignore = self.scanner.Ignore
+          if ignore != nil && ignore(p, entry.IsDir, dp.IsHidden())
+            self.journal.Ignore(p, "the file is on the ignore list")
+            return false
+          end
+        end
+
+        if entry.IsVaultFile()
+          self.journal.Ignore(p, "encrypted vault files are not synchronized")
+          return false
+        end
+
         if self.journal.SelectiveSync.IsBlacklisted(p)
-          return
+          return false
+        end
+
+        size = entry.Size
+        if entry.IsDir
+          # A collection has no content length of its own.
+          size = int64(0)
+        elsif size < 0
+          # Some servers report a negative length; treat it as unknown.
+          size = int64(0)
+        end
+
+        mtime = int64(0)
+        unless entry.ModTime.IsZero()
+          mtime = entry.ModTime.Unix()
+        end
+
+        if entry.IsDir
+          prev, prevOK, prevErr = self.journal.Files.Get(p)
+          if prevErr == nil && prevOK && prev.RemoteUnchangedFrom(entry.ETag, entry.Perm, entry.FileID)
+            # Nothing inside can have changed, so the subtree is not listed.
+            # It still has to be marked as seen in this generation, or the
+            # missing sightings read as the server having deleted it all.
+            _ = self.journal.Files.RecordRemote(journal.Entry.new(
+              Path: p,
+              IsDir: true,
+              RemoteEtag: entry.ETag,
+              RemoteFileID: entry.FileID,
+              RemoteSize: int64(0),
+              RemotePerm: entry.Perm,
+              RemoteModTime: mtime,
+              RemoteSeen: scanGen
+            ))
+
+            _ = self.journal.Files.MarkSubtreeSeen(p, scanGen)
+            log.Debug().Str("path", p).Msg("sync: discover remote: unchanged, subtree not listed")
+            return false
+          end
         end
 
         _ = self.journal.Files.RecordRemote(journal.Entry.new(
@@ -204,13 +314,52 @@ module Main
           IsDir: entry.IsDir,
           RemoteEtag: entry.ETag,
           RemoteFileID: entry.FileID,
-          RemoteSize: entry.Size,
+          RemoteSize: size,
           RemotePerm: entry.Perm,
+          RemoteModTime: mtime,
           ContentChecksum: entry.Checksum,
           ContentChecksumType: entry.ChecksumType,
           RemoteSeen: scanGen
         ))
+
+        # Attach the reason after the row exists, so a brand new entry keeps it.
+        reason = self.remoteEntryError(entry, size)
+        if reason != ""
+          _ = self.journal.Files.SetError(p, reason)
+          log.Warn().Str("path", p).Str("reason", reason).Msg("sync: discover remote: incomplete entry")
+        end
+
+        return true
       })
+    end
+
+    # remoteEntryError names the fields the server left out of an entry. An
+    # entry missing its etag, file id, permissions or content checksum cannot
+    # be compared reliably against what we hold.
+    protected def remoteEntryError(entry, size) # (remote.Entry, int64) -> string
+      missing = Array[string].new
+
+      if entry.ETag == ""
+        missing = append(missing, "etag")
+      end
+
+      if entry.FileID == ""
+        missing = append(missing, "id")
+      end
+
+      if size != 0 && entry.Checksum == ""
+        missing = append(missing, "checksum")
+      end
+
+      if entry.Perm == ""
+        missing = append(missing, "permissions")
+      end
+
+      if len(missing) == 0
+        return ""
+      end
+
+      return "server reported no " + strings.Join(missing, ", ")
     end
 
     def reconcilePhase(ctx, scanGen) # (context.Context, int64) -> ([]syncer.Action, error)

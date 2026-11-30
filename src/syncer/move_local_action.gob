@@ -38,7 +38,7 @@ module Syncer
           _ = j.Files.RecordDir(self.Path, directory.InodeOf(st), st.ModTime().Unix())
           _ = j.SetSynced(self.Entry.SyncedAt(self.Path, vfs.StateDownloaded, vfs.PinInherited, int64(0), int64(0)))
         else
-          _ = j.Files.Record(self.Path, directory.InodeOf(st), st.ModTime().Unix(), st.Size())
+          _ = j.Files.Record(self.Path, directory.InodeOf(st), st.ModTime().Unix(), st.Size(), directory.LocalTypeOf(string(dst)))
           state = vfs.StatePlaceholder
           attr, ok = vfs.RemoteFileInfoFromAttributes(string(dst))
           if ok && attr.IsOK() && attr.State == vfs.StateDownloaded

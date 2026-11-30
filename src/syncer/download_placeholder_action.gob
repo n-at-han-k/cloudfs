@@ -14,7 +14,7 @@ module Syncer
 
       st, err = p.Stat()
       if err == nil
-        _ = j.Files.Record(self.Path, directory.InodeOf(st), st.ModTime().Unix(), st.Size())
+        _ = j.Files.Record(self.Path, directory.InodeOf(st), st.ModTime().Unix(), st.Size(), journal.ItemTypeVirtualFile)
       end
 
       _ = j.SetSynced(self.Entry.SyncedAt(self.Path, vfs.StatePlaceholder, vfs.PinInherited, int64(0), int64(0)))

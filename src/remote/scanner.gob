@@ -1,4 +1,5 @@
 require "context"
+require "errors"
 require "path"
 require "strings"
 
@@ -8,32 +9,136 @@ module Remote
   # Scanner lists remote files over WebDAV.
   class Scanner
     attr_accessor :client, @@Client
+    attr_accessor :failed, Hash[string, string]
+    attr_accessor :root, Entry
+    attr_accessor :rootOK, bool
 
     # Scan walks dir recursively and calls onEntry for each entry found.
-    def Scan(ctx, dir, onEntry) # (context.Context, string, func(string, Entry)) -> error
+    # onEntry returns false to stop the walk descending into that entry.
+    #
+    # A directory we could not read is recorded in Failed rather than reported
+    # as empty: an unreadable directory must never look like one the server
+    # deleted, or its whole subtree gets removed locally.
+    def Scan(ctx, dir, onEntry) # (context.Context, string, func(string, Entry) bool) -> error
+      self.failed = make(Hash[string, string])
+
+      # A directory's own etag and permissions come from its parent's
+      # listing, so the directory we start at has to be asked for directly or
+      # its own properties are never seen.
+      self.root, self.rootOK = Entry.new(), false
+      selfEntry, selfErr = self.client.Stat(ctx, dir)
+      if selfErr == nil
+        self.root = selfEntry
+        self.rootOK = true
+        if onEntry != nil
+          _ = onEntry(dir, selfEntry)
+        end
+      else
+        log.Warn().Err(selfErr).Str("path", dir).Msg("remote scan: no properties for the scan root")
+      end
+
+      return self.walk(ctx, dir, onEntry)
+    end
+
+    # Root is the entry for the directory the scan started at, and RootOK
+    # whether the server described it.
+    protected def Root # () -> (Entry, bool)
+      return self.root, self.rootOK
+    end
+
+    # Failed maps each directory the scan could not read to the reason.
+    protected def Failed # () -> map[string]string
+      return self.failed
+    end
+
+    # FailedUnder reports whether rel is a directory the scan could not read,
+    # or lies below one.
+    protected def FailedUnder(rel) # (string) -> bool
+      if len(self.failed) == 0
+        return false
+      end
+
+      if (_, ok = self.failed[rel])
+        return true
+      end
+
+      p = rel
+      loop do
+        i = strings.LastIndex(p, "/")
+        if i < 0
+          break
+        end
+
+        p = p[0...i]
+        if (_, ok = self.failed[p])
+          return true
+        end
+      end
+
+      if (_, ok = self.failed[""])
+        return true
+      end
+
+      return false
+    end
+
+    # ignorable reports whether an error on one directory is the server
+    # refusing or hiding it, which we step around, rather than a transport
+    # failure, which we must not paper over. A file firewall answers 403, a
+    # temporarily unavailable path 503, and a server bug 404 or 50x.
+    protected def ignorable(err) # (error) -> bool
+      var :he, @@HTTPError
+      if errors.As(err, @he)
+        return he.Status >= 403
+      end
+
+      return false
+    end
+
+    def walk(ctx, dir, onEntry) # (context.Context, string, func(string, Entry) bool) -> error
       entries, err = self.client.List(ctx, dir)
       if err
         return err
       end
 
       entries.each do |_, entry|
+        if ctx.Err() != nil
+          return ctx.Err()
+        end
+
         rel = strings.TrimLeft(entry.Path, "/")
         rel = path.Clean(rel)
         if rel == "." || rel == ""
           next
         end
 
+        descend = true
         if onEntry != nil
-          onEntry(rel, entry)
+          descend = onEntry(rel, entry)
         end
 
-        if entry.IsDir
-          log.Debug().Str("path", rel).Msg("remote dir")
-          if (err = self.Scan(ctx, rel, onEntry))
-            log.Warn().Err(err).Str("path", rel).Msg("remote scan")
-          end
-        else
+        unless entry.IsDir
           log.Debug().Str("path", rel).Int64("size", entry.Size).Str("etag", entry.ETag).Msg("remote file")
+          next
+        end
+
+        unless descend
+          next
+        end
+
+        log.Debug().Str("path", rel).Msg("remote dir")
+        if (err = self.walk(ctx, rel, onEntry))
+          unless self.ignorable(err)
+            # Not the server refusing one directory but something wrong with
+            # the connection. Give up rather than report a tree we did not
+            # manage to read.
+            return err
+          end
+
+          # The server will not show us this directory. Remember it, so the
+          # subtree is left alone instead of looking deleted.
+          self.failed[rel] = err.Error()
+          log.Warn().Err(err).Str("path", rel).Msg("remote scan: directory unreadable, skipping subtree")
         end
       end
 
@@ -42,6 +147,6 @@ module Remote
   end
 
   def NewScanner(client) # (*Client) -> *Scanner
-    return @Scanner.new(client: client)
+    return @Scanner.new(client: client, failed: make(Hash[string, string]))
   end
 end
