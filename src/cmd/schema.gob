@@ -1,0 +1,52 @@
+require "fmt"
+require "os"
+require "path/filepath"
+
+require "example.com/project/src/journal"
+require "github.com/spf13/cobra"
+
+module Cmd
+  def Schema # () -> *cobra.Command
+    cmd = @cobra.Command.new(
+      Use: "schema",
+      Short: "Create a temporary journal database with the current schema",
+      Hidden: true,
+      RunE: lambda { |c, args| # (*cobra.Command, []string) -> error
+        output, err = c.Flags().GetString("output")
+        if err
+          return err
+        end
+
+        if output == ""
+          output = filepath.Join("/tmp/opencode", "openvfs-schema.db")
+        end
+
+        if (err = os.MkdirAll(filepath.Dir(output), 0755))
+          return err
+        end
+
+        if (err = os.Remove(output))
+          if !os.IsNotExist(err)
+            return err
+          end
+        end
+
+        j, err = journal.Open(output)
+        if err
+          return err
+        end
+
+        if (err = j.Close())
+          return err
+        end
+
+        fmt.Println(output)
+        return nil
+      }
+    )
+
+    cmd.Flags().StringP("output", "o", "", "output database path (default /tmp/opencode/openvfs-schema.db)")
+
+    return cmd
+  end
+end

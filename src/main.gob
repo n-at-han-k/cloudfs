@@ -137,6 +137,7 @@ module Main
     appCmd.AddCommand(cmd.Uploads())
     appCmd.AddCommand(cmd.Downloads())
     appCmd.AddCommand(cmd.Status())
+    appCmd.AddCommand(cmd.Schema())
     appCmd.AddCommand(cmd.Spec())
 
     if (err = appCmd.Execute())

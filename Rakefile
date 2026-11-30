@@ -144,6 +144,18 @@ task :algebra do
   sh RbConfig.ruby, "hack/file-sync-algebra-pdf.rb", "--open"
 end
 
+namespace :db do
+  desc "Generate the journal schema diagram and open it"
+  task diagram: [:build] do
+    db = "/tmp/opencode/openvfs-schema.db"
+    svg = "/tmp/opencode/openvfs-schema.svg"
+    FileUtils.mkdir_p("/tmp/opencode")
+    sh "./#{BUILD_DIR}/openvfs", "schema", "-o", db
+    sh "tbls", "out", "-t", "svg", "-o", svg, "sqlite://#{db}"
+    sh "xdg-open", svg
+  end
+end
+
 namespace :gob do
   desc "Update gob-lang to latest version, refresh Gemfile.lock/gemset.nix, and write gob-lang.nix"
   task :update do

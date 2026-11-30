@@ -34,6 +34,47 @@
 
         gobPack = (import ./gob-lang.nix).${system};
 
+        tblsVersion = "1.97.0";
+        tblsPack = {
+          x86_64-linux = {
+            asset = "tbls_v${tblsVersion}_linux_amd64.tar.gz";
+            sha256 = "16jfqv35r0l87v6fxlvjw2jw9lf6ayxnwni6s0kbdncmhi01zj23";
+          };
+          aarch64-linux = {
+            asset = "tbls_v${tblsVersion}_linux_arm64.tar.gz";
+            sha256 = "0c8c5jcypcf0nwdm25dpprp8zv38z4y3s6xljrf7i0398syqdjsz";
+          };
+          aarch64-darwin = {
+            asset = "tbls_v${tblsVersion}_darwin_arm64.zip";
+            sha256 = "1ffq1awb99pmm2km68lv43gsd821fnv5mx2640d4512f8wnrhw5h";
+          };
+          x86_64-darwin = {
+            asset = "tbls_v${tblsVersion}_darwin_amd64.zip";
+            sha256 = "1lx2pmbwrgqnv02ay3dgvikl7fsdq88ywk83axayzjx82hz64l18";
+          };
+        }.${system};
+
+        tbls = pkgs.stdenvNoCC.mkDerivation {
+          pname = "tbls";
+          version = tblsVersion;
+          src = pkgs.fetchurl {
+            url = "https://github.com/k1LoW/tbls/releases/download/v${tblsVersion}/${tblsPack.asset}";
+            sha256 = tblsPack.sha256;
+          };
+          nativeBuildInputs = pkgs.lib.optionals pkgs.stdenvNoCC.isDarwin [ pkgs.unzip ];
+          unpackPhase = ''
+            if [[ "$src" == *.zip ]]; then
+              unzip "$src"
+            else
+              tar xzf "$src"
+            fi
+          '';
+          installPhase = ''
+            mkdir -p $out/bin
+            install -m755 tbls $out/bin/tbls
+          '';
+        };
+
         gems = pkgs.bundlerEnv {
           name = "gob-gems";
           ruby = pkgs.ruby_4_0;
@@ -68,6 +109,7 @@
             libxml2
             bat
             sqlite
+            tbls
             tmux
 
             ansible

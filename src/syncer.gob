@@ -101,10 +101,6 @@ module Main
     end
 
     def discoverLocalPhase(ctx) # (context.Context) -> error
-      if self.scanner == nil
-        return nil
-      end
-
       if (err = self.journal.Files.ClearIgnoredChildrenRemote())
         return err
       end
@@ -223,22 +219,20 @@ module Main
           return true
         end
 
-        if self.scanner != nil
-          if rel.BasenameLength() > directory.MaxBasenameLength
-            ignErr = f.Ignore("the file name is too long")
-            if ignErr != nil
-              log.Warn().Err(ignErr).Str("path", string(rel)).Msg("sync: ignore")
-            end
-            return false
+        if rel.BasenameLength() > directory.MaxBasenameLength
+          ignErr = f.Ignore("the file name is too long")
+          if ignErr != nil
+            log.Warn().Err(ignErr).Str("path", string(rel)).Msg("sync: ignore")
           end
+          return false
+        end
 
-          if rel.IsConflictFile()
-            ignErr = f.Ignore("conflict copies are not synchronized")
-            if ignErr != nil
-              log.Warn().Err(ignErr).Str("path", string(rel)).Msg("sync: ignore")
-            end
-            return false
+        if rel.IsConflictFile()
+          ignErr = f.Ignore("conflict copies are not synchronized")
+          if ignErr != nil
+            log.Warn().Err(ignErr).Str("path", string(rel)).Msg("sync: ignore")
           end
+          return false
         end
 
         if entry.IsVaultFile()
@@ -359,7 +353,7 @@ module Main
       # Local move detection: same inode, old synced path missing locally, new path exists locally.
       localByInode = make(Hash[uint64, journal.File])
       entries.each do |_, e|
-        if e.Inod:1e != 0 && self.tree.Join(e.Path).Exists()
+        if e.Inode != 0 && self.tree.Join(e.Path).Exists()
           localByInode[e.Inode] = e
         end
       end
