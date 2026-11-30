@@ -48,15 +48,20 @@ module Syncer
           e.PinState = vfs.PinInherited
         end
 
-        _ = j.Forget(self.From)
-        _ = j.Files.RecordRemote(e)
+        if (err = j.Forget(self.From))
+          return err
+        end
+
+        if (err = j.Files.RecordRemote(e))
+          return err
+        end
 
         e.LastSyncedEtag = entry.ETag
         e.LastSyncedFileID = entry.FileID
         e.LastSyncedSize = entry.Size
         e.LastSyncedLocalMTime = mtime
         e.LastSyncedLocalSize = size
-        _ = j.SetSynced(e)
+        return j.SetSynced(e)
       end
 
       return nil

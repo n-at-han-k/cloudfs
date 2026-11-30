@@ -13,7 +13,11 @@ module Socket
 
   def HandleUploadResume(event, uploader, ctx) # (Event, *remote.Uploader, context.Context) -> (any, error)
     args = event.GetArgs()
-    idf, _ = args["id"].(float64)
+    idf, idOK = args["id"].(float64)
+    unless idOK
+      return nil, fmt.Errorf("invalid upload id")
+    end
+
     ev = UploadResumeEvent.new(Event: event, ID: int64(idf))
     if ev.ID <= 0
       return nil, fmt.Errorf("invalid upload id")

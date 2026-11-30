@@ -12,14 +12,19 @@ module Syncer
         return err
       end
 
-      st, err = p.Stat()
-      if err == nil
-        f, _, _ = j.Files.FindByPath(self.Path)
-        _ = f.Record(directory.InodeOf(st), st.ModTime().Unix(), st.Size(), journal.ItemTypeVirtualFile)
+      st, statErr = p.Stat()
+      if statErr == nil
+        f, _, err = j.Files.FindByPath(self.Path)
+        if err
+          return err
+        end
+
+        if (err = f.Record(directory.InodeOf(st), st.ModTime().Unix(), st.Size(), journal.ItemTypeVirtualFile))
+          return err
+        end
       end
 
-      _ = j.SetSynced(self.Entry.SyncedAt(self.Path, vfs.StatePlaceholder, vfs.PinInherited, int64(0), int64(0)))
-      return nil
+      return j.SetSynced(self.Entry.SyncedAt(self.Path, vfs.StatePlaceholder, vfs.PinInherited, int64(0), int64(0)))
     end
   end
 end

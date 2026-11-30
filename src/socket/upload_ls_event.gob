@@ -8,7 +8,6 @@ module Socket
   end
 
   def HandleUploadLs(event, uploader) # (Event, *remote.Uploader) -> (any, error)
-    _ = UploadLsEvent.new(Event: event)
     entries = uploader.List()
     out = Array[Hash[string, any]].new
     entries.each do |_, e|

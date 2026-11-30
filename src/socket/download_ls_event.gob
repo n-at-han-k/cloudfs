@@ -8,7 +8,6 @@ module Socket
   end
 
   def HandleDownloadLs(event, downloader) # (Event, *remote.Downloader) -> (any, error)
-    _ = DownloadLsEvent.new(Event: event)
     entries = downloader.List()
     out = Array[Hash[string, any]].new
     entries.each do |_, e|

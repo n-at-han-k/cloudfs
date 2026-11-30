@@ -31,25 +31,39 @@ module Syncer
         end
       end
 
-      _ = j.Forget(self.From)
-      st, err = dst.Stat()
-      if err == nil
-        f, _, _ = j.Files.FindByPath(self.Path)
-        if self.Entry.IsDir
-          _ = f.RecordDir(directory.InodeOf(st), st.ModTime().Unix())
-          _ = j.SetSynced(self.Entry.SyncedAt(self.Path, vfs.StateDownloaded, vfs.PinInherited, int64(0), int64(0)))
-        else
-          _ = f.Record(directory.InodeOf(st), st.ModTime().Unix(), st.Size(), directory.LocalTypeOf(string(dst)))
-          state = vfs.StatePlaceholder
-          attr, ok = vfs.RemoteFileInfoFromAttributes(string(dst))
-          if ok && attr.IsOK() && attr.State == vfs.StateDownloaded
-            state = vfs.StateDownloaded
-          end
-          _ = j.SetSynced(self.Entry.SyncedAt(self.Path, state, vfs.PinInherited, st.ModTime().Unix(), st.Size()))
-        end
+      if (err = j.Forget(self.From))
+        return err
       end
 
-      return nil
+      st, statErr = dst.Stat()
+      if statErr != nil
+        return nil
+      end
+
+      f, _, err = j.Files.FindByPath(self.Path)
+      if err
+        return err
+      end
+
+      if self.Entry.IsDir
+        if (err = f.RecordDir(directory.InodeOf(st), st.ModTime().Unix()))
+          return err
+        end
+
+        return j.SetSynced(self.Entry.SyncedAt(self.Path, vfs.StateDownloaded, vfs.PinInherited, int64(0), int64(0)))
+      end
+
+      if (err = f.Record(directory.InodeOf(st), st.ModTime().Unix(), st.Size(), directory.LocalTypeOf(string(dst))))
+        return err
+      end
+
+      state = vfs.StatePlaceholder
+      attr, ok = vfs.RemoteFileInfoFromAttributes(string(dst))
+      if ok && attr.IsOK() && attr.State == vfs.StateDownloaded
+        state = vfs.StateDownloaded
+      end
+
+      return j.SetSynced(self.Entry.SyncedAt(self.Path, state, vfs.PinInherited, st.ModTime().Unix(), st.Size()))
     end
   end
 end

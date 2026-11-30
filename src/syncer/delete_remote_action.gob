@@ -17,8 +17,7 @@ module Syncer
         return err
       end
 
-      _ = j.Forget(self.Path)
-      return nil
+      return j.Forget(self.Path)
     end
   end
 end

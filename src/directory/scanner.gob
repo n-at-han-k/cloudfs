@@ -101,10 +101,14 @@ module Directory
         end
 
         if d.IsDir()
-          f, _, _ = self.journal.Files.FindByPath(string(rel))
+          f, _, findErr = self.journal.Files.FindByPath(string(rel))
+          if findErr != nil
+            return findErr
+          end
+
           unless f.AnyTouchedAt()
             if onEntry != nil
-              _ = onEntry(rel, d, nil)
+              onEntry(rel, d, nil)
             end
 
             return filepath.SkipDir

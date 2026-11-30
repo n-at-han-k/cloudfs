@@ -17,7 +17,11 @@ module Journal
     ETag: string,
     ErrorCount: int
   ) do
-    protected def Save # () -> error
+    # Update hands the record to mutate and writes it back to the row, which
+    # is created if it does not exist yet.
+    def Update(mutate) # (func(*DownloadInfo)) -> error
+      mutate(self)
+
       _, err = self.downloads.Exec(SET_DOWNLOADINFO_QUERY, self.Path, self.TmpFile, self.ETag, self.ErrorCount)
       return err
     end

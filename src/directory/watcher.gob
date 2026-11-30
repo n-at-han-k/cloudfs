@@ -173,7 +173,11 @@ module Directory
     def removeTree(root) # (string)
       self.watched.each do |dir|
         if dir == root || strings.HasPrefix(dir, root + string(os.PathSeparator))
-          _ = self.w.Remove(dir)
+          removeErr = self.w.Remove(dir)
+          if removeErr != nil
+            log.Debug().Err(removeErr).Str("dir", dir).Msg("fsnotify: unwatch")
+          end
+
           delete(self.watched, dir)
         end
       end

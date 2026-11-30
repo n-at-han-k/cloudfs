@@ -12,11 +12,18 @@ module Syncer
 
     protected def Run(ctx, tree, j, downloader) # (context.Context, *directory.Tree, *journal.Journal, *remote.Downloader) -> error
       p = tree.Join(self.Path)
-      di, _, _ = j.DownloadInfo.FindByPath(self.Path)
-      di.TmpFile = ""
-      di.ETag = self.Entry.RemoteEtag
-      di.ErrorCount = 0
-      _ = di.Save()
+      di, _, err = j.DownloadInfo.FindByPath(self.Path)
+      if err
+        return err
+      end
+
+      if (err = di.Update(lambda { |row| # (*journal.DownloadInfo)
+        row.TmpFile = ""
+        row.ETag = self.Entry.RemoteEtag
+        row.ErrorCount = 0
+      }))
+        return err
+      end
 
       event = vfs.MountEvent.new(
         Kind: vfs.Download,
@@ -34,21 +41,28 @@ module Syncer
       case
       when ok = ←.event.Reply
         if !ok
-          _ = di.Delete()
+          if (err = di.Delete())
+            return err
+          end
+
           return fmt.Errorf("download failed")
         end
       when ←.ctx.Done()
-        _ = di.Delete()
+        if (err = di.Delete())
+          return err
+        end
+
         return ctx.Err()
       end
 
-      st, err = p.Stat()
-      if err == nil
-        _ = j.SetSynced(self.Entry.SyncedAt(self.Path, vfs.StateDownloaded, vfs.PinInherited, st.ModTime().Unix(), st.Size()))
+      st, statErr = p.Stat()
+      if statErr == nil
+        if (err = j.SetSynced(self.Entry.SyncedAt(self.Path, vfs.StateDownloaded, vfs.PinInherited, st.ModTime().Unix(), st.Size())))
+          return err
+        end
       end
 
-      _ = di.Delete()
-      return nil
+      return di.Delete()
     end
   end
 end

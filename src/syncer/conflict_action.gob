@@ -12,9 +12,14 @@ module Syncer
       st, serr = p.Stat()
       if serr != nil
         if os.IsNotExist(serr)
-          f, _, _ = j.Files.FindByPath(self.Path)
-          _ = f.SetError("conflict: local missing")
-          return nil
+          f, _, err = j.Files.FindByPath(self.Path)
+          if err
+            return err
+          end
+
+          return f.Update(lambda { |row| # (*journal.File)
+            row.SyncError = "conflict: local missing"
+          })
         end
 
         return serr
@@ -35,18 +40,23 @@ module Syncer
       # The record is keyed on the copy, since it is what identifies the base
       # version the copy was taken from. Keying it on the base would also have
       # it wiped by the Forget below.
-      rec, _, _ = j.Conflicts.FindByPath(conflict)
-      rec.BaseFileID = self.Entry.LastSyncedFileID
-      rec.BaseEtag = self.Entry.LastSyncedEtag
-      rec.BaseModTime = self.Entry.LastSyncedLocalMTime
-      rec.BasePath = self.Path
-      _ = rec.Save()
+      rec, _, err = j.Conflicts.FindByPath(conflict)
+      if err
+        return err
+      end
 
-      _ = j.Forget(self.Path)
+      if (err = rec.Update(lambda { |row| # (*journal.ConflictRecord)
+        row.BaseFileID = self.Entry.LastSyncedFileID
+        row.BaseEtag = self.Entry.LastSyncedEtag
+        row.BaseModTime = self.Entry.LastSyncedLocalMTime
+        row.BasePath = self.Path
+      }))
+        return err
+      end
 
       # The server's version is recreated at this path as a placeholder or as
       # content on the next reconcile.
-      return nil
+      return j.Forget(self.Path)
     end
   end
 end

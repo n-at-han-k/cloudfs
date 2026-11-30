@@ -72,8 +72,12 @@ module Vfs
         return "", 0, err
       end
 
-      owner, _ = m["owner"].(string)
-      ver, _   = m["version"].(uint64)
+      owner, ownerOK = m["owner"].(string)
+      ver, verOK     = m["version"].(uint64)
+      unless ownerOK && verOK
+        return "", 0, fmt.Errorf("registration on %s is malformed", self.Root)
+      end
+
       return owner, int(ver), nil
     end
 
@@ -126,8 +130,13 @@ module Vfs
     var :st, syscall.Stat_t
     if (err = syscall.Stat(mountpoint, @st))
       if err == syscall.ENOTCONN
-        _ = unix.Unmount(mountpoint, unix.MNT_DETACH)
-        _ = exec.Command("fusermount3", "-uz", mountpoint).Run()
+        if (uerr = unix.Unmount(mountpoint, unix.MNT_DETACH))
+          log.Debug().Err(uerr).Str("mountpoint", mountpoint).Msg("mount: unmount stale mountpoint")
+        end
+
+        if (ferr = exec.Command("fusermount3", "-uz", mountpoint).Run())
+          log.Debug().Err(ferr).Str("mountpoint", mountpoint).Msg("mount: fusermount3 stale mountpoint")
+        end
         err = syscall.Stat(mountpoint, @st)
       end
 

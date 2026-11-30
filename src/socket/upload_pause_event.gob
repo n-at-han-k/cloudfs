@@ -12,7 +12,11 @@ module Socket
 
   def HandleUploadPause(event, uploader) # (Event, *remote.Uploader) -> (any, error)
     args = event.GetArgs()
-    idf, _ = args["id"].(float64)
+    idf, idOK = args["id"].(float64)
+    unless idOK
+      return nil, fmt.Errorf("invalid upload id")
+    end
+
     ev = UploadPauseEvent.new(Event: event, ID: int64(idf))
     if ev.ID <= 0
       return nil, fmt.Errorf("invalid upload id")

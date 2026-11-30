@@ -39,7 +39,13 @@ module Journal
     "content_checksum = excluded.content_checksum, content_checksum_type = excluded.content_checksum_type, " +
     "remote_seen = excluded.remote_seen, remote_modtime = excluded.remote_modtime"
 
-  SET_STATE_QUERY = "UPDATE files SET state = ?, pin_state = ? WHERE path = ?"
+  UPDATE_FILE_QUERY = "UPDATE files SET is_dir = ?, inode = ?, local_mtime = ?, local_size = ?, " +
+    "remote_etag = ?, remote_fileid = ?, remote_size = ?, remote_perm = ?, " +
+    "content_checksum = ?, content_checksum_type = ?, state = ?, pin_state = ?, " +
+    "dirty = ?, sync_error = ?, last_synced_etag = ?, last_synced_fileid = ?, last_synced_size = ?, " +
+    "last_synced_local_mtime = ?, last_synced_local_size = ?, remote_seen = ?, " +
+    "ignored_children_remote = ?, has_dirty_placeholder = ?, type = ?, remote_modtime = ?, " +
+    "local_type = ?, last_synced_perm = ? WHERE path = ?"
 
   SET_SYNCED_QUERY = "INSERT INTO files (path, state, pin_state, dirty, sync_error, last_synced_etag, last_synced_fileid, last_synced_size, remote_perm, content_checksum, content_checksum_type, last_synced_local_mtime, last_synced_local_size, ignored_children_remote, has_dirty_placeholder, type, is_dir, last_synced_perm) " +
     "VALUES (?, ?, ?, 0, '', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) " +
@@ -51,9 +57,6 @@ module Journal
     "ignored_children_remote = excluded.ignored_children_remote, has_dirty_placeholder = excluded.has_dirty_placeholder, " +
     "type = excluded.type, is_dir = excluded.is_dir, last_synced_perm = excluded.last_synced_perm"
 
-  SET_DIRTY_QUERY = "UPDATE files SET dirty = 1 WHERE path = ?"
-  SET_ERROR_QUERY = "UPDATE files SET sync_error = ? WHERE path = ?"
-  SET_HAS_DIRTY_PLACEHOLDER_QUERY = "UPDATE files SET has_dirty_placeholder = ? WHERE path = ?"
   DIRTY_PLACEHOLDERS_QUERY = "SELECT " + FILE_COLUMNS + " FROM files WHERE COALESCE(has_dirty_placeholder,0) != 0"
 
   GET_FILE_QUERY = "SELECT " + FILE_COLUMNS + " FROM files WHERE path = ?"
@@ -64,7 +67,6 @@ module Journal
   CHILDREN_QUERY = "SELECT " + FILE_COLUMNS + " FROM files WHERE path LIKE ? ESCAPE '\\' ORDER BY path"
   FORGET_FILE_QUERY = "DELETE FROM files WHERE path = ?"
   FORGET_SUBTREE_QUERY = "DELETE FROM files WHERE path = ? OR path LIKE ? ESCAPE '\\'"
-  SET_IGNORED_CHILDREN_QUERY = "UPDATE files SET ignored_children_remote = ? WHERE path = ?"
   CLEAR_IGNORED_CHILDREN_QUERY = "UPDATE files SET ignored_children_remote = 0 WHERE COALESCE(ignored_children_remote,0) != 0"
   MARK_SUBTREE_SEEN_QUERY = "UPDATE files SET remote_seen = ? WHERE path = ? OR path LIKE ? ESCAPE '\\'"
   MARK_SUBTREE_SEEN_LOCAL_QUERY = "UPDATE files SET local_seen = strftime('%s','now') WHERE path = ? OR path LIKE ? ESCAPE '\\'"
@@ -298,33 +300,35 @@ module Journal
       return err
     end
 
-    protected def SetState(state, pinState) # (int, int) -> error
-      _, err = self.files.Exec(SET_STATE_QUERY, state, pinState, self.Path)
-      return err
-    end
+    # Update hands the record to mutate and writes it back to the row. The
+    # fields the lambda leaves alone are written back as they were read, so
+    # the path's local_seen is the only column Update does not touch.
+    def Update(mutate) # (func(*File)) -> error
+      mutate(self)
 
-    protected def SetDirty # () -> error
-      _, err = self.files.Exec(SET_DIRTY_QUERY, self.Path)
-      return err
-    end
-
-    protected def SetError(msg) # (string) -> error
-      _, err = self.files.Exec(SET_ERROR_QUERY, msg, self.Path)
-      return err
-    end
-
-    protected def SetHasDirtyPlaceholder(dirty) # (bool) -> error
-      v = 0
-      if dirty
-        v = 1
+      isDir = 0
+      if self.IsDir
+        isDir = 1
       end
 
-      _, err = self.files.Exec(SET_HAS_DIRTY_PLACEHOLDER_QUERY, v, self.Path)
-      return err
-    end
+      dirty = 0
+      if self.Dirty
+        dirty = 1
+      end
 
-    protected def SetIgnoredChildrenRemote(n) # (int) -> error
-      _, err = self.files.Exec(SET_IGNORED_CHILDREN_QUERY, n, self.Path)
+      hasDirtyPlaceholder = 0
+      if self.HasDirtyPlaceholder
+        hasDirtyPlaceholder = 1
+      end
+
+      _, err = self.files.Exec(UPDATE_FILE_QUERY,
+        isDir, self.Inode, self.LocalMTime, self.LocalSize,
+        self.RemoteEtag, self.RemoteFileID, self.RemoteSize, self.RemotePerm,
+        self.ContentChecksum, self.ContentChecksumType, self.State, self.PinState,
+        dirty, self.SyncError, self.LastSyncedEtag, self.LastSyncedFileID, self.LastSyncedSize,
+        self.LastSyncedLocalMTime, self.LastSyncedLocalSize, self.RemoteSeen,
+        self.IgnoredChildrenRemote, hasDirtyPlaceholder, self.Type, self.RemoteModTime,
+        self.LocalType, self.LastSyncedPerm, self.Path)
       return err
     end
 
@@ -432,7 +436,12 @@ module Journal
         "ALTER TABLE files ADD COLUMN has_dirty_placeholder INTEGER NOT NULL DEFAULT 0",
         "ALTER TABLE files ADD COLUMN local_seen INTEGER NOT NULL DEFAULT 0"
       ).each do |_, stmt|
-        _, _ = self.Exec(stmt)
+        # A column that is already there fails here, which is how the
+        # migration knows it has already been applied.
+        _, alterErr = self.Exec(stmt)
+        if alterErr != nil
+          log.Debug().Err(alterErr).Str("stmt", stmt).Msg("journal: migration already applied")
+        end
       end
 
       Array[string].new(
@@ -467,7 +476,10 @@ module Journal
       end
 
       if e.ContentChecksumType != ""
-        _, _ = self.Exec(INSERT_CHECKSUMTYPE_QUERY, e.ContentChecksumType)
+        _, err = self.Exec(INSERT_CHECKSUMTYPE_QUERY, e.ContentChecksumType)
+        if err
+          return err
+        end
       end
 
       _, err = self.Exec(RECORD_REMOTE_QUERY, e.Path, dir, e.RemoteEtag, e.RemoteFileID, e.RemoteSize, e.RemotePerm, e.ContentChecksum, e.ContentChecksumType, e.RemoteSeen, e.RemoteModTime)
@@ -481,7 +493,10 @@ module Journal
       end
 
       if e.ContentChecksumType != ""
-        _, _ = self.Exec(INSERT_CHECKSUMTYPE_QUERY, e.ContentChecksumType)
+        _, err = self.Exec(INSERT_CHECKSUMTYPE_QUERY, e.ContentChecksumType)
+        if err
+          return err
+        end
       end
 
       dir = 0

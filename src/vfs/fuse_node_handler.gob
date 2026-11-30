@@ -77,7 +77,12 @@ module Vfs
       sz, err = unix.Lgetxattr(p, attr, dest)
 
       if errors.Is(err, unix.ENODATA) && attr == XAttrData
-        return copyXattr(dest, DefaultPlaceHolderData())
+        data, dataErr = DefaultPlaceHolderData()
+        if dataErr != nil
+          return 0, fs.ToErrno(dataErr)
+        end
+
+        return copyXattr(dest, data)
       end
 
       if err != nil

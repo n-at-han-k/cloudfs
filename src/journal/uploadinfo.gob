@@ -19,7 +19,11 @@ module Journal
     ContentChecksum: string,
     URL: string
   ) do
-    protected def Save # () -> error
+    # Update hands the record to mutate and writes it back to the row, which
+    # is created if it does not exist yet.
+    def Update(mutate) # (func(*UploadInfo)) -> error
+      mutate(self)
+
       _, err = self.uploads.Exec(SET_UPLOADINFO_QUERY, self.Path, self.Size, self.ModTime, self.ContentChecksum, self.URL)
       return err
     end

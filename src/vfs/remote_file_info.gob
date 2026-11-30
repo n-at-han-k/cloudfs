@@ -50,11 +50,15 @@ module Vfs
       return RemoteFileInfo.new(), false
     end
 
-    etag, _   = m["etag"].(string)
-    fileID, _ = m["fileid"].(string)
-    size, _   = m["size"].(uint64)
-    state, _  = m["state"].(uint64)
-    pin, _    = m["pinstate"].(uint64)
+    etag, etagOK     = m["etag"].(string)
+    fileID, fileIDOK = m["fileid"].(string)
+    size, sizeOK     = m["size"].(uint64)
+    state, stateOK   = m["state"].(uint64)
+    pin, pinOK       = m["pinstate"].(uint64)
+
+    unless etagOK && fileIDOK && sizeOK && stateOK && pinOK
+      return RemoteFileInfo.new(), false
+    end
 
     return RemoteFileInfo.new(
       AbsolutePath: path,
@@ -68,29 +72,25 @@ module Vfs
   end
 
   # DefaultPlaceHolderData is returned for files with no user.openvfs.data.
-  def DefaultPlaceHolderData # () -> []byte
-    b, _ = msgpack.Marshal(Hash[string, any].new(
+  def DefaultPlaceHolderData # () -> ([]byte, error)
+    return msgpack.Marshal(Hash[string, any].new(
       "etag" => "",
       "fileid" => "",
       "size" => uint64(0),
       "state" => uint64(StateDownloaded),
       "pinstate" => uint64(PinInherited)
     ))
-
-    return b
   end
 
   # PlaceholderData marshals OpenVFS xattr data for a remote file.
-  def PlaceholderData(etag, fileID, size, state, pinState) # (string, string, int64, int, int) -> []byte
-    b, _ = msgpack.Marshal(Hash[string, any].new(
+  def PlaceholderData(etag, fileID, size, state, pinState) # (string, string, int64, int, int) -> ([]byte, error)
+    return msgpack.Marshal(Hash[string, any].new(
       "etag" => etag,
       "fileid" => fileID,
       "size" => uint64(size),
       "state" => uint64(state),
       "pinstate" => uint64(pinState)
     ))
-
-    return b
   end
 
   # WriteDedownloaddPlaceholder creates or updates a 0-byte placeholder file with
@@ -133,7 +133,11 @@ module Vfs
       f.Close()
     end
 
-    data = PlaceholderData(etag, fileID, size, StatePlaceholder, PinInherited)
+    data, err = PlaceholderData(etag, fileID, size, StatePlaceholder, PinInherited)
+    if err
+      return err
+    end
+
     return LocalPath(path).SetXAttr(XAttrData, data, 0)
   end
 end

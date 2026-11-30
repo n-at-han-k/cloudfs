@@ -177,8 +177,9 @@ module Remote
         if self.journal != nil
           di, _, diErr = self.journal.DownloadInfo.FindByPath(job.Rel)
           if diErr == nil
-            di.ErrorCount = di.ErrorCount + 1
-            _ = di.Save()
+            _ = di.Update(lambda { |row| # (*journal.DownloadInfo)
+              row.ErrorCount = row.ErrorCount + 1
+            })
           end
         end
         log.Warn().Err(err).Str("path", job.Path).Int("id", job.ID).Msg("download")
@@ -230,10 +231,11 @@ module Remote
 
       if self.journal != nil
         di, _, _ = self.journal.DownloadInfo.FindByPath(job.Rel)
-        di.TmpFile = job.TmpName
-        di.ETag = job.FileID
-        di.ErrorCount = errCount
-        _ = di.Save()
+        _ = di.Update(lambda { |row| # (*journal.DownloadInfo)
+          row.TmpFile = job.TmpName
+          row.ETag = job.FileID
+          row.ErrorCount = errCount
+        })
       end
 
       err = self.copyWithControl(ctx, job, tmp)
@@ -284,7 +286,11 @@ module Remote
         end
       end
 
-      data = vfs.PlaceholderData(etag, fileID, size, vfs.StateDownloaded, vfs.PinInherited)
+      data, err = vfs.PlaceholderData(etag, fileID, size, vfs.StateDownloaded, vfs.PinInherited)
+      if err
+        return err
+      end
+
       if (err = vfs.LocalPath(job.Path).SetXAttr(vfs.XAttrData, data, 0))
         return err
       end
@@ -294,7 +300,10 @@ module Remote
         if statErr == nil
           f, _, _ = self.journal.Files.FindByPath(job.Rel)
           _ = f.Record(directory.InodeOf(st), st.ModTime().Unix(), st.Size(), journal.ItemTypeFile)
-          _ = f.SetState(vfs.StateDownloaded, vfs.PinInherited)
+          _ = f.Update(lambda { |row| # (*journal.File)
+            row.State = vfs.StateDownloaded
+            row.PinState = vfs.PinInherited
+          })
         end
         di, _, _ = self.journal.DownloadInfo.FindByPath(job.Rel)
         _ = di.Delete()

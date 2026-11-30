@@ -255,11 +255,12 @@ module Remote
 
       if self.journal != nil
         info, _, _ = self.journal.UploadInfo.FindByPath(rel)
-        info.Size = st.Size()
-        info.ModTime = st.ModTime().Unix()
-        info.ContentChecksum = ""
-        info.URL = up.Location
-        _ = info.Save()
+        _ = info.Update(lambda { |row| # (*journal.UploadInfo)
+          row.Size = st.Size()
+          row.ModTime = st.ModTime().Unix()
+          row.ContentChecksum = ""
+          row.URL = up.Location
+        })
       end
 
       stream, err = tusgo.NewStream(cl, up)

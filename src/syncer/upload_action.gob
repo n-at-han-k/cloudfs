@@ -16,21 +16,31 @@ module Syncer
 
       st, stErr = tree.Join(self.Path).Stat()
       if stErr == nil
-        info, _, _ = j.UploadInfo.FindByPath(self.Path)
-        info.Size = st.Size()
-        info.ModTime = st.ModTime().Unix()
-        info.ContentChecksum = ""
-        info.URL = ""
-        _ = info.Save()
+        info, _, err = j.UploadInfo.FindByPath(self.Path)
+        if err
+          return err
+        end
+
+        if (err = info.Update(lambda { |row| # (*journal.UploadInfo)
+          row.Size = st.Size()
+          row.ModTime = st.ModTime().Unix()
+          row.ContentChecksum = ""
+          row.URL = ""
+        }))
+          return err
+        end
       end
 
       if (err = uploader.UploadNow(ctx, self.Path))
         return err
       end
 
-      info2, _, _ = j.UploadInfo.FindByPath(self.Path)
-      _ = info2.Delete()
-      return nil
+      done, _, err = j.UploadInfo.FindByPath(self.Path)
+      if err
+        return err
+      end
+
+      return done.Delete()
     end
   end
 end

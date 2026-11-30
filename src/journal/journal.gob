@@ -49,25 +49,25 @@ module Journal
     # SetSynced records the entry as synced and drops the transfer state that
     # only exists while a path is in flight.
     def SetSynced(e) # (File) -> error
-      err = self.Files.SetSynced(e)
-      if err == nil
-        up, _, _ = self.UploadInfo.FindByPath(e.Path)
-        _ = up.Delete()
-        down, _, _ = self.DownloadInfo.FindByPath(e.Path)
-        _ = down.Delete()
-        conflict, _, _ = self.Conflicts.FindByPath(e.Path)
-        _ = conflict.Delete()
+      if (err = self.Files.SetSynced(e))
+        return err
       end
 
-      return err
+      return self.forgetTransfers(e.Path)
     end
 
     # Forget drops the path from every table.
     def Forget(path) # (string) -> error
-      f, _, _ = self.Files.FindByPath(path)
-      err = f.Forget()
-      self.forgetSidecars(path)
-      return err
+      f, _, findErr = self.Files.FindByPath(path)
+      if findErr != nil
+        return findErr
+      end
+
+      if (err = f.Forget())
+        return err
+      end
+
+      return self.forgetSidecars(path)
     end
 
     # ForgetSubtree drops path and every record below it. A directory record
@@ -80,26 +80,43 @@ module Journal
         return nil
       end
 
-      f, _, _ = self.Files.FindByPath(path)
+      f, _, findErr = self.Files.FindByPath(path)
+      if findErr != nil
+        return findErr
+      end
 
-      kids, kidsErr = f.Children()
-      if kidsErr == nil
-        kids.each do |_, k|
-          self.forgetSidecars(k.Path)
+      kids, err = f.Children()
+      if err
+        return err
+      end
+
+      kids.each do |_, k|
+        if (err = self.forgetSidecars(k.Path))
+          return err
         end
       end
 
-      err = f.ForgetSubtree()
-      self.forgetSidecars(path)
-      return err
+      if (err = f.ForgetSubtree())
+        return err
+      end
+
+      return self.forgetSidecars(path)
     end
 
     # Ignore records rel as ignored and marks its ancestors as having ignored
     # remote children, so reconcile does not read them as remote deletions.
-    def Ignore(rel, reason) # (string, string)
+    def Ignore(rel, reason) # (string, string) -> error
       if reason != ""
-        f, _, _ = self.Files.FindByPath(rel)
-        _ = f.SetError(reason)
+        f, _, err = self.Files.FindByPath(rel)
+        if err
+          return err
+        end
+
+        if (err = f.Update(lambda { |row| # (*File)
+          row.SyncError = reason
+        }))
+          return err
+        end
       end
 
       p = rel
@@ -110,23 +127,62 @@ module Journal
         end
 
         p = p[0...i]
-        parent, _, _ = self.Files.FindByPath(p)
-        _ = parent.SetIgnoredChildrenRemote(1)
+        parent, _, err = self.Files.FindByPath(p)
+        if err
+          return err
+        end
+
+        if (err = parent.Update(lambda { |row| # (*File)
+          row.IgnoredChildrenRemote = 1
+        }))
+          return err
+        end
       end
 
       log.Debug().Str("path", rel).Str("reason", reason).Msg("sync: ignored")
+      return nil
     end
 
     # forgetSidecars drops the per-path rows that hang off a file record.
-    def forgetSidecars(path) # (string)
-      up, _, _ = self.UploadInfo.FindByPath(path)
-      _ = up.Delete()
-      down, _, _ = self.DownloadInfo.FindByPath(path)
-      _ = down.Delete()
-      conflict, _, _ = self.Conflicts.FindByPath(path)
-      _ = conflict.Delete()
-      bl, _, _ = self.Blacklist.FindByPath(path)
-      _ = bl.Delete()
+    def forgetSidecars(path) # (string) -> error
+      if (err = self.forgetTransfers(path))
+        return err
+      end
+
+      bl, _, err = self.Blacklist.FindByPath(path)
+      if err
+        return err
+      end
+
+      return bl.Delete()
+    end
+
+    # forgetTransfers drops the rows that only exist while a path is in flight.
+    def forgetTransfers(path) # (string) -> error
+      up, _, err = self.UploadInfo.FindByPath(path)
+      if err
+        return err
+      end
+
+      if (err = up.Delete())
+        return err
+      end
+
+      down, _, err = self.DownloadInfo.FindByPath(path)
+      if err
+        return err
+      end
+
+      if (err = down.Delete())
+        return err
+      end
+
+      conflict, _, err = self.Conflicts.FindByPath(path)
+      if err
+        return err
+      end
+
+      return conflict.Delete()
     end
 
     def Close # () -> error

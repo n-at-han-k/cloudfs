@@ -5,8 +5,7 @@ module Syncer
     include Action
 
     protected def Run(j) # (*journal.Journal) -> error
-      _ = j.SetSynced(self.Entry.SyncedAt(self.Path, self.Entry.State, self.Entry.PinState, self.Entry.LocalMTime, self.Entry.LocalSize))
-      return nil
+      return j.SetSynced(self.Entry.SyncedAt(self.Path, self.Entry.State, self.Entry.PinState, self.Entry.LocalMTime, self.Entry.LocalSize))
     end
   end
 end

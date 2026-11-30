@@ -19,7 +19,9 @@ module Socket
     end
     defer c.Close()
 
-    _ = c.SetDeadline(time.Now().Add(10 * time.Second))
+    if (err = c.SetDeadline(time.Now().Add(10 * time.Second)))
+      return nil, err
+    end
 
     req = Hash[string, any].new(
       "id" => 1,

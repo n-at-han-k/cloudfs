@@ -1,5 +1,7 @@
 require "database/sql"
 
+require "github.com/rs/zerolog/log"
+
 module Journal
   CREATE_BLACKLIST_QUERY = "CREATE TABLE IF NOT EXISTS blacklist (path TEXT PRIMARY KEY, lastTryEtag TEXT, lastTryModtime INTEGER, retrycount INTEGER, errorstring TEXT)"
 
@@ -26,7 +28,11 @@ module Journal
     ErrorCategory: int64,
     RequestID: string
   ) do
-    protected def Save # () -> error
+    # Update hands the record to mutate and writes it back to the row, which
+    # is created if it does not exist yet.
+    def Update(mutate) # (func(*BlacklistRecord)) -> error
+      mutate(self)
+
       _, err = self.blacklist.Exec(SET_BLACKLIST_QUERY, self.Path, self.LastTryEtag, self.LastTryModtime, self.RetryCount, self.ErrorString, self.LastTryTime, self.IgnoreDuration, self.RenameTarget, self.ErrorCategory, self.RequestID)
       return err
     end
@@ -52,7 +58,12 @@ module Journal
         "ALTER TABLE blacklist ADD COLUMN errorCategory INTEGER(8)",
         "ALTER TABLE blacklist ADD COLUMN requestId VARCHAR(36)"
       ).each do |_, stmt|
-        _, _ = self.Exec(stmt)
+        # A column that is already there fails here, which is how the
+        # migration knows it has already been applied.
+        _, alterErr = self.Exec(stmt)
+        if alterErr != nil
+          log.Debug().Err(alterErr).Str("stmt", stmt).Msg("journal: migration already applied")
+        end
       end
 
       return nil

@@ -40,8 +40,14 @@ module Main
       if err
         _, serr = os.Stat(path)
         if serr != nil && errors.Is(serr, syscall.ENOTCONN)
-          _ = unix.Unmount(path, unix.MNT_DETACH)
-          _ = exec.Command("fusermount3", "-uz", path).Run()
+          if (uerr = unix.Unmount(path, unix.MNT_DETACH))
+            log.Debug().Err(uerr).Str("path", path).Msg("unmount stale mountpoint")
+          end
+
+          if (ferr = exec.Command("fusermount3", "-uz", path).Run())
+            log.Debug().Err(ferr).Str("path", path).Msg("fusermount3 stale mountpoint")
+          end
+
           err = os.MkdirAll(path, 0755)
         end
       end
@@ -138,8 +144,13 @@ module Main
         log.Info().Str("kind", event.Kind.String()).Str("path", event.Path).Msg("change")
 
         if event.Path != ""
-          f, _, _ = self.journal.Files.FindByPath(event.Path)
-          _ = f.MakeLocalUnseen()
+          f, _, unseenErr = self.journal.Files.FindByPath(event.Path)
+          if unseenErr == nil
+            unseenErr = f.MakeLocalUnseen()
+          end
+          if unseenErr != nil
+            log.Warn().Err(unseenErr).Str("path", event.Path).Msg("change: mark unseen")
+          end
         end
 
         if event.Kind == directory.Rescan
@@ -147,20 +158,35 @@ module Main
         end
 
         if event.Kind == directory.Remove || event.Kind == directory.Rename
-          e, ok, _ = self.journal.Files.FindByPath(event.Path)
-          if ok && (e.RemoteEtag != "" || e.RemoteFileID != "" || e.LastSyncedEtag != "" || e.LastSyncedFileID != "")
-            _ = e.SetDirty()
-          else
-            if (err = self.journal.Forget(event.Path))
-              log.Warn().Err(err).Str("path", event.Path).Msg("forget")
+          e, ok, getErr = self.journal.Files.FindByPath(event.Path)
+          if getErr != nil
+            # Forgetting the path on a failed read would throw away the remote
+            # identity the deletion still has to be propagated with.
+            log.Warn().Err(getErr).Str("path", event.Path).Msg("change: read record")
+            return
+          end
+
+          if ok && e.HasRemote()
+            dirtyErr = e.Update(lambda { |row| # (*journal.File)
+              row.Dirty = true
+            })
+            if dirtyErr != nil
+              log.Warn().Err(dirtyErr).Str("path", event.Path).Msg("change: mark dirty")
             end
+
+            return
+          end
+
+          forgetErr = self.journal.Forget(event.Path)
+          if forgetErr != nil
+            log.Warn().Err(forgetErr).Str("path", event.Path).Msg("change: forget")
           end
 
           return
         end
 
-        st, err = os.Stat(filepath.Join(self.Mountpoint, event.Path))
-        if err
+        st, statErr = os.Stat(filepath.Join(self.Mountpoint, event.Path))
+        if statErr != nil
           return
         end
 
@@ -171,21 +197,23 @@ module Main
         inode = directory.InodeOf(st)
 
         if event.Kind == directory.Create
-          old, ok = self.journal.Files.PathByInode(inode)
-          if ok
-            if old != event.Path
-              if (err = self.journal.Forget(old))
-                log.Warn().Err(err).Str("path", old).Msg("forget")
-              end
-
-              log.Debug().Str("from", old).Str("to", event.Path).Msg("renamed")
+          old, oldOK = self.journal.Files.PathByInode(inode)
+          if oldOK && old != event.Path
+            renameErr = self.journal.Forget(old)
+            if renameErr != nil
+              log.Warn().Err(renameErr).Str("path", old).Msg("change: forget renamed")
             end
+
+            log.Debug().Str("from", old).Str("to", event.Path).Msg("renamed")
           end
         end
 
-        rec, _, _ = self.journal.Files.FindByPath(event.Path)
-        if (err = rec.Record(inode, st.ModTime().Unix(), st.Size(), directory.LocalType(filepath.Join(self.Mountpoint, event.Path))))
-          log.Warn().Err(err).Str("path", event.Path).Msg("record")
+        rec, _, recErr = self.journal.Files.FindByPath(event.Path)
+        if recErr == nil
+          recErr = rec.Record(inode, st.ModTime().Unix(), st.Size(), directory.LocalType(filepath.Join(self.Mountpoint, event.Path)))
+        end
+        if recErr != nil
+          log.Warn().Err(recErr).Str("path", event.Path).Msg("change: record")
         end
       })
 
@@ -194,8 +222,14 @@ module Main
 
         # A poll is not a report of anything in particular, so it has to look
         # at the whole tree rather than trust the watcher's list.
-        root, _, _ = self.journal.Files.FindByPath("")
-        _ = root.MakeLocalUnseen()
+        root, _, rootErr = self.journal.Files.FindByPath("")
+        if rootErr == nil
+          rootErr = root.MakeLocalUnseen()
+        end
+        if rootErr != nil
+          log.Warn().Err(rootErr).Msg("poll: request full discovery")
+        end
+
         syncer.Request(SyncRequest.new(Cause: event))
       })
 

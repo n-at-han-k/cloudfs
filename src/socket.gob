@@ -165,20 +165,31 @@ module Main
       if strings.HasPrefix(line, "{")
         var :req, Hash[string, any]
         if (err = json.Unmarshal(Array[byte].(line), @req))
-          self.writeJSON(c, Hash[string, any].new("ok" => false, "error" => err.Error()))
+          if (wjErr = self.writeJSON(c, Hash[string, any].new("ok" => false, "error" => err.Error())))
+            log.Warn().Err(wjErr).Msg("socket api: write error reply")
+          end
+
           return socket.SocketEvent.new(), false
         end
 
-        id, _ = req["id"]
-        cmd, _ = req["cmd"].(string)
-        args, _ = req["args"].(Hash[string, any])
-        if args == nil
+        id, hasID = req["id"]
+        cmd, cmdOK = req["cmd"].(string)
+        unless cmdOK
+          if (wjErr = self.writeJSON(c, Hash[string, any].new("ok" => false, "error" => "request has no cmd")))
+            log.Warn().Err(wjErr).Msg("socket api: write error reply")
+          end
+
+          return socket.SocketEvent.new(), false
+        end
+
+        args, argsOK = req["args"].(Hash[string, any])
+        unless argsOK
           args = make(Hash[string, any])
         end
 
         reply = lambda { |data, err| # (any, error)
           res = make(Hash[string, any])
-          if id != nil
+          if hasID
             res["id"] = id
           end
           if err
@@ -188,7 +199,10 @@ module Main
             res["ok"] = true
             res["data"] = data
           end
-          self.writeJSON(c, res)
+
+          if (wjErr = self.writeJSON(c, res))
+            log.Warn().Err(wjErr).Str("cmd", cmd).Msg("socket api: write reply")
+          end
         }
 
         return socket.SocketEvent.new(Type: cmd, Args: args, Reply: reply), true
@@ -253,7 +267,12 @@ module Main
       pending: make(Hash[int, Chan[bool]])
     )
 
-    _ = os.Remove(path)
+    # A socket left behind by a previous run has to go before we can bind.
+    if (rmErr = os.Remove(path))
+      unless os.IsNotExist(rmErr)
+        log.Debug().Err(rmErr).Str("socket", path).Msg("socket api: remove stale socket")
+      end
+    end
 
     l, err = net.Listen("unix", path)
     if err

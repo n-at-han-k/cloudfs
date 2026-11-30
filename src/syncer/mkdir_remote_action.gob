@@ -49,14 +49,16 @@ module Syncer
         e.RemotePerm = entry.Perm
         e.ContentChecksum = entry.Checksum
         e.ContentChecksumType = entry.ChecksumType
-        _ = j.Files.RecordRemote(e)
+        if (err = j.Files.RecordRemote(e))
+          return err
+        end
+
         e.LastSyncedEtag = entry.ETag
         e.LastSyncedFileID = entry.FileID
         e.LastSyncedSize = entry.Size
       end
 
-      _ = j.SetSynced(e)
-      return nil
+      return j.SetSynced(e)
     end
   end
 end
