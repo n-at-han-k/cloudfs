@@ -1,5 +1,11 @@
 services:
   opencloud:
+    # The shipped image plus the tools the harness uses to read the server's
+    # state from inside the container. See e2e/Dockerfile.test.
+    build:
+      context: .
+      dockerfile: e2e/Dockerfile.test
+    image: openvfs-opencloud-test:9.0.0
     user: "${OC_UID}:${OC_GID}"
     volumes:
       - ${OC_ETC}:/etc/opencloud

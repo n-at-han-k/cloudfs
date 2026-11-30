@@ -5,8 +5,15 @@
   failed_when: false
   changed_when: true
 
-- name: Force-unmount if it is still mounted
-  ansible.builtin.command: "fusermount3 -uz {{ scratch }}/mnt"
+# Every mountpoint under the scratch tree, not just this test's default one: a
+# test with two mounts, or one interrupted before its own teardown, leaves
+# mounts behind that make the scratch tree undeletable.
+- name: Force-unmount anything still mounted under the scratch tree
+  ansible.builtin.shell:
+    cmd: |
+      grep ' {{ scratch }}/' /proc/mounts | awk '{print $2}' | while read -r m; do
+        fusermount3 -uz "$m" || umount -l "$m" || true
+      done
   failed_when: false
   changed_when: true
 

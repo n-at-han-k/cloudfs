@@ -1,7 +1,7 @@
 - ansible.builtin.include_tasks: teardown_tasks_stop.yml
 
 - name: Remove the scratch tree
+  tags: [teardown]
   ansible.builtin.file:
     path: "{{ scratch }}"
     state: absent
-  when: not keep_scratch | default(false) | bool

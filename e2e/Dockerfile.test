@@ -1,0 +1,19 @@
+# The opencloud image for end-to-end tests: the shipped one plus the tools the
+# harness needs to catalog the server's state from inside the container.
+#
+# The base image is Alpine, so `find`, `ls` and `stat` are BusyBox builds
+# without -printf, and nothing can read an xattr. The posix storage driver
+# keeps every bit of node metadata in user.oc.* xattrs, so without `attr`
+# there is no way to see a file id, a blob, a checksum, or the
+# tmtime/treesize/propagation that makes a parent's etag change.
+FROM opencloudeu/opencloud-rolling:9.0.0
+
+USER root
+RUN apk add --no-cache \
+      attr \
+      coreutils \
+      findutils \
+      jq \
+      sqlite
+
+USER opencloud-user

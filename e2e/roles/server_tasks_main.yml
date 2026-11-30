@@ -1,6 +1,6 @@
 - name: Start this test's opencloud
   ansible.builtin.command:
-    cmd: docker compose -f docker-compose.yml -f e2e/compose.test.yml up -d
+    cmd: docker compose -f docker-compose.yml -f e2e/compose.test.yml up -d --build
     chdir: "{{ repo }}"
   environment: "{{ server_config | default({}) }}"
   changed_when: true
