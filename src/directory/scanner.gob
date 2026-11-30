@@ -4,6 +4,7 @@ require "io/fs"
 require "os"
 require "path/filepath"
 require "strings"
+require "time"
 
 require "example.com/project/src/journal"
 require "github.com/rs/zerolog/log"
@@ -147,8 +148,10 @@ module Directory
       return false
     end
 
-    def Scan(ctx, seen, onEntry) # (context.Context, map[string]bool, func(Path, fs.DirEntry, os.FileInfo) bool) -> error
+    def Scan(ctx, onEntry) # (context.Context, func(Path, fs.DirEntry, os.FileInfo) bool) -> error
       self.ResetUnreadable()
+
+      since = time.Now().Unix()
 
       err = filepath.WalkDir(self.root, lambda { |path, d, walkErr| # (string, fs.DirEntry, error) -> error
         if ctx.Err() != nil
@@ -213,7 +216,7 @@ module Directory
         return err
       end
 
-      return self.journal.Files.ForgetUnseenLocalOnly(seen, self.Ignore, self.unreadable, self.journal)
+      return self.journal.Files.ForgetUnseenLocalOnly(since, self.Ignore, self.unreadable, self.journal)
     end
   end
 

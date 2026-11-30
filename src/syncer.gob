@@ -107,13 +107,11 @@ module Main
         return nil
       end
 
-      seen = make(Hash[string, bool])
-
       _ = self.journal.Files.ClearIgnoredChildrenRemote()
 
-      err = self.scanner.Scan(ctx, seen, lambda { |rel, d, info| # (directory.Path, fs.DirEntry, os.FileInfo) -> bool
+      err = self.scanner.Scan(ctx, lambda { |rel, d, info| # (directory.Path, fs.DirEntry, os.FileInfo) -> bool
         if info == nil
-          self.markLocalSubtreeSeen(seen, string(rel))
+          _ = self.journal.Files.MarkSubtreeSeenLocal(string(rel))
           return false
         end
 
@@ -167,7 +165,6 @@ module Main
           log.Debug().Str("path", string(rel)).Msg("sync: discover local: unsupported entry")
           return true
         when journal.ItemTypeDirectory
-          seen[string(rel)] = true
           inode = directory.InodeOf(info)
           recErr = self.journal.Files.RecordDir(string(rel), inode, info.ModTime().Unix())
           if recErr != nil
@@ -176,7 +173,6 @@ module Main
 
           return true
         else
-          seen[string(rel)] = true
           inode = directory.InodeOf(info)
           recErr = self.journal.Files.Record(string(rel), inode, info.ModTime().Unix(), info.Size(), typ)
           if recErr != nil
@@ -192,20 +188,6 @@ module Main
       end
 
       return nil
-    end
-
-    protected def markLocalSubtreeSeen(seen, rel) # (map[string]bool, string)
-      seen[rel] = true
-
-      kids, err = self.journal.Files.Children(rel)
-      if err
-        log.Warn().Err(err).Str("path", rel).Msg("sync: discover local: children of skipped subtree")
-        return
-      end
-
-      kids.each do |_, k|
-        seen[k.Path] = true
-      end
     end
 
     # discoverRemotePhase walks the server and records what it reports: the
