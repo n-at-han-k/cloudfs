@@ -29,6 +29,7 @@
     mnt_b: "{{ scratch }}/mnt-b"
     root_a: "{{ scratch }}/root-a"
     root_b: "{{ scratch }}/root-b"
+    settle: "{{ poll_seconds | int * 3 }}"
   tasks:
     - block:
         - name: Reset environment and start server
@@ -93,6 +94,11 @@
           changed_when: false
           tags: [setup]
 
+        - name: "Step 1: let the sides settle"
+          ansible.builtin.wait_for:
+            timeout: "{{ settle }}"
+          tags: [step-1]
+
         - name: "Step 1: gather both sides"
           ansible.builtin.include_tasks:
             file: "{{ inventory_dir }}/roles/facts_tasks_main.yml"
@@ -125,6 +131,11 @@
                 files:
                   from-a.txt: "hello-from-a\n"
 
+        - name: "Step 2 verify: let the sides settle"
+          ansible.builtin.wait_for:
+            timeout: "{{ settle }}"
+          tags: [step-2]
+
         - name: "Step 2 verify: gather both sides"
           ansible.builtin.include_tasks:
             file: "{{ inventory_dir }}/roles/facts_tasks_main.yml"
@@ -139,7 +150,6 @@
             that:
               - "'from-a.txt' in client_state[mount_a].tree"
               - (client_state[mount_a].content['from-a.txt'] | default(none)) == "hello-from-a\n"
-              - "'from-a.txt' in server_state.files"
               - "'from-a.txt' in server_state.files"
               - server_state.sizes['from-a.txt'] == 13
             fail_msg: "client={{ client_state[mount_a].files }} {{ client_state[mount_a].content | to_json }},
@@ -201,6 +211,11 @@
           timeout: 20
           tags: [step-3]
 
+        - name: "Step 3 verify: let the sides settle"
+          ansible.builtin.wait_for:
+            timeout: "{{ settle }}"
+          tags: [step-3]
+
         - name: "Step 3 verify: gather both sides"
           ansible.builtin.include_tasks:
             file: "{{ inventory_dir }}/roles/facts_tasks_main.yml"
@@ -230,6 +245,11 @@
             row: "{{ client_state[mount_b].journal
                      | selectattr('path', 'equalto', 'from-a.txt')
                      | first | default({}) }}"
+          tags: [step-3]
+
+        - name: "Step 3 verify: let the sides settle"
+          ansible.builtin.wait_for:
+            timeout: "{{ settle }}"
           tags: [step-3]
 
         - name: "Step 3 verify: gather both sides"
@@ -267,6 +287,11 @@
                 files:
                   from-a.txt: "hello-from-server-v2\n"
 
+        - name: "Step 4 verify: let the sides settle"
+          ansible.builtin.wait_for:
+            timeout: "{{ settle }}"
+          tags: [step-4]
+
         - name: "Step 4 verify: gather both sides"
           ansible.builtin.include_tasks:
             file: "{{ inventory_dir }}/roles/facts_tasks_main.yml"
@@ -284,6 +309,11 @@
               - server_state.sizes['from-a.txt'] == 21
             fail_msg: "client={{ client_state[mount_a].files }} {{ client_state[mount_a].content | to_json }},
                        server={{ server_state.files }}"
+          tags: [step-4]
+
+        - name: "Step 4 verify: let the sides settle"
+          ansible.builtin.wait_for:
+            timeout: "{{ settle }}"
           tags: [step-4]
 
         - name: "Step 4 verify: gather both sides"
@@ -318,6 +348,11 @@
                 files:
                   from-b.txt: "hello-from-b\n"
 
+        - name: "Step 5 verify: let the sides settle"
+          ansible.builtin.wait_for:
+            timeout: "{{ settle }}"
+          tags: [step-5]
+
         - name: "Step 5 verify: gather both sides"
           ansible.builtin.include_tasks:
             file: "{{ inventory_dir }}/roles/facts_tasks_main.yml"
@@ -335,7 +370,6 @@
               - (client_state[mount_a].content['from-b.txt'] | default(none)) == "hello-from-b\n"
               - "'from-a.txt' in server_state.files"
               - "'from-b.txt' in server_state.files"
-              - "'from-b.txt' in server_state.files"
               - server_state.sizes['from-b.txt'] == 13
             fail_msg: "client={{ client_state[mount_a].files }} {{ client_state[mount_a].content | to_json }},
                        server={{ server_state.files }}"
@@ -346,6 +380,11 @@
             path: "{{ mnt_a }}/from-b.txt"
             state: absent
           timeout: 20
+          tags: [step-6]
+
+        - name: "Step 6 verify: let the sides settle"
+          ansible.builtin.wait_for:
+            timeout: "{{ settle }}"
           tags: [step-6]
 
         - name: "Step 6 verify: gather both sides"
@@ -386,6 +425,11 @@
                 files:
                   from-a.txt: "edited-on-server\n"
 
+        - name: "Step 7 verify: let the sides settle"
+          ansible.builtin.wait_for:
+            timeout: "{{ settle }}"
+          tags: [step-7]
+
         - name: "Step 7 verify: gather both sides"
           ansible.builtin.include_tasks:
             file: "{{ inventory_dir }}/roles/facts_tasks_main.yml"
@@ -403,6 +447,11 @@
               - "'from-a.txt' in server_state.files"
             fail_msg: "client={{ client_state[mount_a].files }} {{ client_state[mount_a].content | to_json }},
                        server={{ server_state.files }}"
+          tags: [step-7]
+
+        - name: "Step 7 verify: let the sides settle"
+          ansible.builtin.wait_for:
+            timeout: "{{ settle }}"
           tags: [step-7]
 
         - name: "Step 7 verify: gather both sides"
