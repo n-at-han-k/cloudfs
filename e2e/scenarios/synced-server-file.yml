@@ -1,0 +1,10 @@
+# One server file; settles to client after mount up.
+state:
+  client:
+    cli:
+      mount:
+        add: {}
+        up: {}
+  server:
+    files:
+      a.txt: "one\n"

@@ -1,0 +1,8 @@
+# Overlay/state: both sides changed since baseline.
+state:
+  client:
+    files:
+      a.txt: "local\n"
+  server:
+    files:
+      a.txt: "server\n"

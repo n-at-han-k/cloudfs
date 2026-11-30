@@ -1,6 +1,6 @@
 # Asserts the state described by `verify`, in the vocabulary `state` sets.
-# Sync is asynchronous, so presence is polled; the database is asserted once
-# the two sides have settled.
+# Sync is asynchronous, so presence/content is polled; the database is asserted
+# once the two sides have settled.
 - name: Server has the expected files
   ansible.builtin.uri:
     url: "{{ dav_url }}{{ item }}"
@@ -26,6 +26,22 @@
     status_code: 404
   loop: "{{ verify.server.absent | default([]) }}"
 
+- name: Server has the expected content
+  ansible.builtin.uri:
+    url: "{{ dav_url }}{{ item.key }}"
+    method: GET
+    url_username: "{{ dav_user }}"
+    url_password: "{{ dav_pass }}"
+    force_basic_auth: true
+    validate_certs: false
+    return_content: true
+  register: server_content
+  until: (server_content.status | default(0)) == 200 and (server_content.content | default('')) == item.value
+  retries: "{{ verify_retries | default(30) }}"
+  delay: 2
+  loop: "{{ verify.server.content | default({}) | dict2items }}"
+  loop_control: { label: "{{ item.key }}" }
+
 - name: Client has the expected files
   ansible.builtin.stat:
     path: "{{ scratch }}/mnt/{{ item }}"
@@ -41,6 +57,16 @@
   register: client_absent
   failed_when: client_absent.stat.exists
   loop: "{{ verify.client.absent | default([]) }}"
+
+- name: Client has the expected content
+  ansible.builtin.slurp:
+    src: "{{ scratch }}/mnt/{{ item.key }}"
+  register: client_content
+  until: (client_content.content | default('') | b64decode) == item.value
+  retries: "{{ verify_retries | default(30) }}"
+  delay: 2
+  loop: "{{ verify.client.content | default({}) | dict2items }}"
+  loop_control: { label: "{{ item.key }}" }
 
 - name: The kernel agrees about whether the mount is mounted
   ansible.builtin.shell: "grep -q ' {{ scratch }}/mnt ' /proc/mounts"
@@ -99,12 +125,123 @@
   loop: "{{ verify.client.database.files | default([]) }}"
   loop_control: { label: "{{ item.path | default(item) }}" }
 
+- name: Client database has no unexpected file rows
+  ansible.builtin.assert:
+    that: "item not in client_state[mount].journal | map(attribute='path')"
+    fail_msg: "journal row still present for {{ item }}"
+  loop: "{{ verify.client.database.absent | default([]) }}"
+
 - name: Client database rows hold the expected values
   ansible.builtin.assert:
-    that: actual == item.set
-    fail_msg: "journal row {{ item.path }}: {{ actual }}, expected {{ item.set }}"
+    that: >-
+      (item.set is not defined) or (
+        dict(item.set.keys() | list | zip(item.set.keys() | list | map('extract', row) | list))
+        == item.set
+      )
+    fail_msg: "journal row {{ item.path }} mismatch"
   vars:
-    row: "{{ client_state[mount].journal | selectattr('path', 'equalto', item.path) | first }}"
-    actual: "{{ dict(item.set.keys() | list | zip(item.set.keys() | list | map('extract', row) | list)) }}"
-  loop: "{{ verify.client.database.files | default([]) | selectattr('set', 'defined') | list }}"
+    row: "{{ client_state[mount].journal | selectattr('path', 'equalto', item.path) | first | default({}) }}"
+  loop: "{{ verify.client.database.files | default([]) | selectattr('path', 'defined') | list }}"
   loop_control: { label: "{{ item.path }}" }
+  when: item.set is defined
+
+- name: Client database rows satisfy predicates
+  ansible.builtin.assert:
+    that: >-
+      {% set r = client_state[mount].journal | selectattr('path', 'equalto', item.path) | first | default({}) %}
+      {% set ns = namespace(ok=true) %}
+      {% for k, p in (item.where | default({})).items() %}
+      {% set v = r[k] | default('') %}
+      {% if p == 'non_empty' %}{% set ns.ok = ns.ok and (v | string | length > 0) %}
+      {% elif p == 'empty' %}{% set ns.ok = ns.ok and (v | string | length == 0) %}
+      {% elif p == 'non_zero' %}{% set ns.ok = ns.ok and (v | int != 0) %}
+      {% elif p == 'zero' %}{% set ns.ok = ns.ok and (v | int == 0) %}
+      {% elif p is mapping and p.eq is defined %}{% set ns.ok = ns.ok and (v == p.eq) %}
+      {% elif p is mapping and p.ne is defined %}{% set ns.ok = ns.ok and (v != p.ne) %}
+      {% else %}{% set ns.ok = ns.ok and (v == p) %}
+      {% endif %}
+      {% endfor %}
+      {{ ns.ok }}
+    fail_msg: "journal row {{ item.path }} failed predicates {{ item.where | default({}) }}"
+  loop: "{{ verify.client.database.files | default([]) | selectattr('where', 'defined') | list }}"
+  loop_control: { label: "{{ item.path }}" }
+
+- name: Client conflicts table has expected rows
+  ansible.builtin.assert:
+    that: "item.path in client_state[mount].conflicts | map(attribute='path')"
+    fail_msg: "conflicts row missing for {{ item.path }}"
+  loop: "{{ verify.client.database.conflicts | default([]) }}"
+  loop_control: { label: "{{ item.path | default(item) }}" }
+  when: item.path is defined
+
+- name: Client conflicts table has no unexpected rows
+  ansible.builtin.assert:
+    that: "item not in client_state[mount].conflicts | map(attribute='path')"
+    fail_msg: "conflicts row still present for {{ item }}"
+  loop: "{{ verify.client.database.conflicts_absent | default([]) }}"
+
+- name: Client blacklist table has expected rows
+  ansible.builtin.assert:
+    that: "item.path in client_state[mount].blacklist | map(attribute='path')"
+    fail_msg: "blacklist row missing for {{ item.path }}"
+  loop: "{{ verify.client.database.blacklist | default([]) }}"
+  loop_control: { label: "{{ item.path | default(item) }}" }
+  when: item.path is defined
+
+- name: Client blacklist table has no unexpected rows
+  ansible.builtin.assert:
+    that: "item not in client_state[mount].blacklist | map(attribute='path')"
+    fail_msg: "blacklist row still present for {{ item }}"
+  loop: "{{ verify.client.database.blacklist_absent | default([]) }}"
+
+- name: Client selectivesync table has expected rows
+  ansible.builtin.assert:
+    that: >-
+      client_state[mount].selectivesync | selectattr('path', 'equalto', item.path)
+      | selectattr('type', 'equalto', item.type | int) | list | length > 0
+    fail_msg: "selectivesync row missing for {{ item }}"
+  loop: "{{ verify.client.database.selectivesync | default([]) }}"
+  loop_control: { label: "{{ item.path | default(item) }}" }
+  when: item.path is defined
+
+- name: Client selectivesync table has no unexpected rows
+  ansible.builtin.assert:
+    that: >-
+      client_state[mount].selectivesync | selectattr('path', 'equalto', item.path)
+      | selectattr('type', 'equalto', item.type | int) | list | length == 0
+    fail_msg: "selectivesync row still present for {{ item }}"
+  loop: "{{ verify.client.database.selectivesync_absent | default([]) }}"
+  loop_control: { label: "{{ item.path | default(item) }}" }
+
+- name: Generic database table rows exist
+  ansible.builtin.assert:
+    that: >-
+      {% set tbl = client_state[mount].db[item.0.key] | default([]) %}
+      {% set pk = 'path' if item.1.path is defined else 'key' if item.1.key is defined else 'id' %}
+      {{ tbl | selectattr(pk, 'equalto', item.1[pk]) | list | length > 0 }}
+    fail_msg: "missing row in {{ item.0.key }}: {{ item.1 }}"
+  loop: "{{ (verify.client.database.tables | default({})) | dict2items | subelements('value') }}"
+  loop_control: { label: "{{ item.0.key }}" }
+  when: item.1.set is not defined and item.1.where is not defined
+
+- name: Generic database table rows match set/where
+  ansible.builtin.assert:
+    that: >-
+      {% set tbl = client_state[mount].db[item.0.key] | default([]) %}
+      {% set pk = 'path' if item.1.path is defined else 'key' if item.1.key is defined else 'id' %}
+      {% set row = tbl | selectattr(pk, 'equalto', item.1[pk]) | first | default({}) %}
+      {% set ns = namespace(ok=true) %}
+      {% for k, v in (item.1.set | default({})).items() %}{% set ns.ok = ns.ok and (row[k] | default('') == v) %}{% endfor %}
+      {% for k, p in (item.1.where | default({})).items() %}
+      {% set v = row[k] | default('') %}
+      {% if p == 'non_empty' %}{% set ns.ok = ns.ok and (v | string | length > 0) %}
+      {% elif p == 'empty' %}{% set ns.ok = ns.ok and (v | string | length == 0) %}
+      {% elif p == 'non_zero' %}{% set ns.ok = ns.ok and (v | int != 0) %}
+      {% elif p == 'zero' %}{% set ns.ok = ns.ok and (v | int == 0) %}
+      {% else %}{% set ns.ok = ns.ok and (v == p) %}{% endif %}
+      {% endfor %}
+      {{ ns.ok }}
+    fail_msg: "row mismatch in {{ item.0.key }}: {{ item.1 }}"
+  loop: "{{ (verify.client.database.tables | default({})) | dict2items | subelements('value') }}"
+  loop_control: { label: "{{ item.0.key }}" }
+  when: item.1.set is defined or item.1.where is defined

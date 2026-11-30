@@ -1,0 +1,8 @@
+# Mounted, nothing on either side. Clean starting point.
+state:
+  client:
+    cli:
+      mount:
+        add: {}
+        up: {}
+  server: {}

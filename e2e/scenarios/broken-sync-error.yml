@@ -1,0 +1,9 @@
+# Overlay/state: previous sync failed; error recorded, row dirty.
+state:
+  client:
+    database:
+      files:
+        - path: a.txt
+          set:
+            dirty: 1
+            sync_error: "server reported no etag, id, permissions"

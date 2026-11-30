@@ -1,0 +1,12 @@
+# Overlay/state: server changed, download pending. Apply after baseline sync.
+state:
+  server:
+    files:
+      a.txt: "server-v2\n"
+  client:
+    database:
+      files:
+        - path: a.txt
+          set:
+            dirty: 0
+            sync_error: ""

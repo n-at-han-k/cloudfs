@@ -1,0 +1,6 @@
+# Overlay/state: local dir unreadable; children must survive.
+state:
+  client:
+    dirs:
+      - path: d
+        mode: "0000"

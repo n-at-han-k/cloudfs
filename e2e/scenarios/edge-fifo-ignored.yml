@@ -1,0 +1,6 @@
+# Overlay/state: fifo should be ignored silently.
+state:
+  client:
+    special:
+      - path: pipe.fifo
+        type: fifo

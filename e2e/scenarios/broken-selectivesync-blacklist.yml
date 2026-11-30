@@ -1,0 +1,7 @@
+# Overlay/state: selectively deselected path.
+state:
+  client:
+    database:
+      selectivesync:
+        - path: "d"
+          type: 1

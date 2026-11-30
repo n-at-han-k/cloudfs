@@ -1,0 +1,16 @@
+# Overlay/state: blacklist row seeded; sync should respect retry/error state.
+state:
+  client:
+    database:
+      blacklist:
+        - path: "a.txt"
+          set:
+            lastTryEtag: "etag"
+            lastTryModtime: 0
+            retrycount: 3
+            errorstring: "403 Forbidden"
+            lastTryTime: 0
+            ignoreDuration: 0
+            renameTarget: ""
+            errorCategory: 0
+            requestId: ""

@@ -1,0 +1,7 @@
+# Overlay/state: symlink should be ignored / error recorded, not synced.
+state:
+  client:
+    special:
+      - path: link.txt
+        type: symlink
+        target: missing-target

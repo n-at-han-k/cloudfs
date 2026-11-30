@@ -1,0 +1,13 @@
+# Overlay/state: local file where journal says dir.
+state:
+  client:
+    files:
+      p: "i-am-a-file\n"
+    database:
+      files:
+        - path: p
+          set:
+            is_dir: 0
+            type: 0
+            dirty: 0
+            sync_error: ""

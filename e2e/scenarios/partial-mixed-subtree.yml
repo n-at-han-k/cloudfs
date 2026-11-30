@@ -1,0 +1,26 @@
+# Overlay/state: one dir, mixed clean/dirty/error/remote-changed children.
+state:
+  server:
+    dirs: [d]
+    files:
+      d/clean.txt: "clean\n"
+      d/dirty.txt: "base\n"
+      d/err.txt: "base\n"
+      d/remote-v2.txt: "server-v2\n"
+  client:
+    dirs: [d]
+    files:
+      d/clean.txt: "clean\n"
+      d/dirty.txt: "local-v2\n"
+      d/err.txt: "base\n"
+      d/remote-v2.txt: "base\n"
+    database:
+      files:
+        - path: d/clean.txt
+          set: {dirty: 0, sync_error: ""}
+        - path: d/dirty.txt
+          set: {dirty: 1, sync_error: ""}
+        - path: d/err.txt
+          set: {dirty: 1, sync_error: "previous failure"}
+        - path: d/remote-v2.txt
+          set: {dirty: 0, sync_error: ""}

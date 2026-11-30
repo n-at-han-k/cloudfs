@@ -1,0 +1,12 @@
+# Overlay/state: directory marked as containing ignored remote children.
+state:
+  client:
+    database:
+      files:
+        - path: d
+          set:
+            is_dir: 1
+            type: 2
+            ignored_children_remote: 1
+            dirty: 0
+            sync_error: ""

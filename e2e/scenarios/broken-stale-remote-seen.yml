@@ -1,0 +1,10 @@
+# Overlay/state: old remote_seen generation; must not be treated as remote deletion.
+state:
+  client:
+    database:
+      files:
+        - path: a.txt
+          set:
+            remote_seen: 1
+            dirty: 0
+            sync_error: ""

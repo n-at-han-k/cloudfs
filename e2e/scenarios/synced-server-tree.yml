@@ -1,0 +1,12 @@
+# Small server tree; settles to client. Useful for idempotent/subtree cases.
+state:
+  client:
+    cli:
+      mount:
+        add: {}
+        up: {}
+  server:
+    dirs: [d]
+    files:
+      a.txt: "one\n"
+      d/b.txt: "two\n"

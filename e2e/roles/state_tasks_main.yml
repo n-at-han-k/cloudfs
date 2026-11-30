@@ -1,17 +1,24 @@
-# Sets the state described by `state`, in the vocabulary `verify` asserts:
+# Sets the state described by `state`, in the vocabulary `verify` asserts.
 #
-#   state.client.files     path -> content | {content|src|size, mode, mtime}
-#   state.client.dirs      [path]
-#   state.client.database   {files: [{path, set: {column: value}}]}
-#   state.server.files     path -> content | {content}
-#   state.server.dirs      [path]
-#   state.server.config    opencloud env values (applied by server_tasks_main.yml)
+#   state.client.files            path -> content | {content|src|size, mode, mtime}
+#   state.client.dirs             [path | {path, mode}]
+#   state.client.special          [{path, type: symlink|fifo, target?}]
+#   state.client.commands         [{cmd: [...]}]  # escape hatch, run in scratch env
+#   state.client.database.files        [{path, set: {column: value}}]  (upsert)
+#   state.client.database.conflicts    [{path, set: {column: value}}]  (upsert)
+#   state.client.database.blacklist    [{path, set: {column: value}}]  (upsert)
+#   state.client.database.selectivesync [{path, type}]                 (insert)
+#   state.server.files            path -> content | {content}
+#   state.server.dirs             [path]
+#   state.server.config           opencloud env values (applied by server_tasks_main.yml)
 - name: Client directories
   ansible.builtin.file:
-    path: "{{ scratch }}/mnt/{{ item }}"
+    path: "{{ scratch }}/mnt/{{ item.path | default(item) }}"
     state: directory
-    mode: "0755"
+    mode: "{{ item.mode | default('0755') }}"
   loop: "{{ state.client.dirs | default([]) }}"
+  loop_control:
+    label: "{{ item.path | default(item) }}"
 
 - name: Client files
   ansible.builtin.copy:
@@ -39,16 +46,99 @@
   when: item.value.mtime is defined
   changed_when: true
 
-- name: Client database rows
+- name: Client symlinks
+  ansible.builtin.file:
+    src: "{{ item.target }}"
+    dest: "{{ scratch }}/mnt/{{ item.path }}"
+    state: link
+    force: true
+  loop: "{{ state.client.special | default([]) | selectattr('type', 'equalto', 'symlink') | list }}"
+  loop_control: { label: "{{ item.path }}" }
+
+- name: Client fifos
+  ansible.builtin.command:
+    cmd: "mkfifo {{ scratch }}/mnt/{{ item.path }}"
+  loop: "{{ state.client.special | default([]) | selectattr('type', 'equalto', 'fifo') | list }}"
+  loop_control: { label: "{{ item.path }}" }
+  changed_when: true
+
+- name: Client commands
+  ansible.builtin.command:
+    argv: "{{ item.cmd }}"
+  loop: "{{ state.client.commands | default([]) }}"
+  loop_control: { label: "{{ item.cmd | join(' ') }}" }
+  changed_when: true
+
+- name: Client database file rows (upsert)
   ansible.builtin.command:
     cmd: >-
       sqlite3 {{ data_home }}/mounts/{{ mount }}/journal.db
-      "UPDATE files SET {{ sets }} WHERE path='{{ item.path }}'"
+      "INSERT INTO files(path) VALUES('{{ item.path | replace("'", "''") }}')
+       ON CONFLICT(path) DO UPDATE SET {{ sets }}"
   vars:
     sets: >-
-      {% for k, v in item.set.items() %}{{ k }}='{{ v }}'{{ ", " if not loop.last }}{% endfor %}
+      {% for k, v in item.set.items() %}{{ k }}={{ "'" ~ (v | string | replace("'", "''")) ~ "'" if v is string else (v | int) }}{{ ", " if not loop.last else "" }}{% endfor %}
   loop: "{{ state.client.database.files | default([]) }}"
   loop_control: { label: "{{ item.path }}" }
+  changed_when: true
+
+- name: Client database conflict rows (upsert)
+  ansible.builtin.command:
+    cmd: >-
+      sqlite3 {{ data_home }}/mounts/{{ mount }}/journal.db
+      "INSERT INTO conflicts(path) VALUES('{{ item.path | replace("'", "''") }}')
+       ON CONFLICT(path) DO UPDATE SET {{ sets }}"
+  vars:
+    sets: >-
+      {% for k, v in item.set.items() %}{{ k }}={{ "'" ~ (v | string | replace("'", "''")) ~ "'" if v is string else (v | int) }}{{ ", " if not loop.last else "" }}{% endfor %}
+  loop: "{{ state.client.database.conflicts | default([]) }}"
+  loop_control: { label: "{{ item.path }}" }
+  changed_when: true
+
+- name: Client database blacklist rows (upsert)
+  ansible.builtin.command:
+    cmd: >-
+      sqlite3 {{ data_home }}/mounts/{{ mount }}/journal.db
+      "INSERT INTO blacklist(path) VALUES('{{ item.path | replace("'", "''") }}')
+       ON CONFLICT(path) DO UPDATE SET {{ sets }}"
+  vars:
+    sets: >-
+      {% for k, v in item.set.items() %}{{ k }}={{ "'" ~ (v | string | replace("'", "''")) ~ "'" if v is string else (v | int) }}{{ ", " if not loop.last else "" }}{% endfor %}
+  loop: "{{ state.client.database.blacklist | default([]) }}"
+  loop_control: { label: "{{ item.path }}" }
+  changed_when: true
+
+- name: Client database selectivesync rows (insert)
+  ansible.builtin.command:
+    cmd: >-
+      sqlite3 {{ data_home }}/mounts/{{ mount }}/journal.db
+      "INSERT INTO selectivesync(path, type) VALUES('{{ item.path | replace("'", "''") }}', {{ item.type | int }})"
+  loop: "{{ state.client.database.selectivesync | default([]) }}"
+  loop_control: { label: "{{ item.path }}" }
+  changed_when: true
+
+- name: Client database SQL escape hatch
+  ansible.builtin.command:
+    cmd: >-
+      sqlite3 {{ data_home }}/mounts/{{ mount }}/journal.db "{{ item }}"
+  loop: "{{ state.client.database.sql | default([]) }}"
+  loop_control: { label: "{{ item | truncate(80) }}" }
+  changed_when: true
+
+- name: Client database generic table rows (upsert by path/key/id)
+  ansible.builtin.command:
+    cmd: >-
+      sqlite3 {{ data_home }}/mounts/{{ mount }}/journal.db
+      "INSERT INTO {{ item.0.key }}({{ pk }}) VALUES({{ pkval }})
+       ON CONFLICT({{ pk }}) DO UPDATE SET {{ sets }}"
+  vars:
+    pk: "{{ 'path' if item.1.path is defined else 'key' if item.1.key is defined else 'id' }}"
+    pkval: >-
+      {{ "'" ~ (item.1[pk] | string | replace("'", "''")) ~ "'" if (item.1[pk] is string) else (item.1[pk] | int) }}
+    sets: >-
+      {% for k, v in item.1.set.items() %}{{ k }}={{ "'" ~ (v | string | replace("'", "''")) ~ "'" if v is string else (v | int) }}{{ ", " if not loop.last else "" }}{% endfor %}
+  loop: "{{ (state.client.database.tables | default({})) | dict2items | subelements('value') }}"
+  loop_control: { label: "{{ item.0.key }} {{ item.1.path | default(item.1.key | default(item.1.id | default('?'))) }}" }
   changed_when: true
 
 - name: Server directories

@@ -2,7 +2,8 @@
 #   cli          - the CLI's own view: `status` and `mount ls`
 #   client_state - per registered mount: its config, `mount status`, `auth
 #                  status`, upload and download queues, whether the kernel has
-#                  it mounted, its journal rows and its local tree
+#                  it mounted, its journal/conflicts/blacklist/selectivesync rows
+#                  and its local tree
 #   server_state - what the DAV endpoint holds
 - name: Find registered mount configs
   ansible.builtin.find:
@@ -88,13 +89,27 @@
   changed_when: false
   register: downloads
 
-- name: Read each mount's journal
-  ansible.builtin.command:
-    cmd: sqlite3 -json {{ data_home }}/mounts/{{ item.name }}/journal.db "SELECT * FROM files ORDER BY path"
+- name: Read each mount's database tables
+  ansible.builtin.shell:
+    cmd: |
+      python3 - <<'PY'
+      import sqlite3, json, os, sys
+      db = sys.argv[1]
+      out = {}
+      if os.path.isfile(db):
+          c = sqlite3.connect(db)
+          c.row_factory = sqlite3.Row
+          tables = [r[0] for r in c.execute("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name").fetchall()]
+          for t in tables:
+              rows = c.execute(f'SELECT * FROM "{t}"').fetchall()
+              out[t] = [dict(r) for r in rows]
+          c.close()
+      print(json.dumps(out))
+      PY
+      {{ data_home }}/mounts/{{ item.name }}/journal.db
   loop: "{{ cfgs }}"
-  when: (data_home ~ "/mounts/" ~ item.name ~ "/journal.db") is file
   changed_when: false
-  register: journals
+  register: db_tables
 
 - name: List each mount's local tree
   ansible.builtin.find:
@@ -113,10 +128,14 @@
       'uploads': item.3.stdout | default('null', true) | from_json,
       'downloads': item.4.stdout | default('null', true) | from_json,
       'mounted': item.0.mountpoint in mounted,
-      'journal': item.5.stdout | default('[]', true) | from_json,
+      'db': (item.5.stdout | default('{}', true) | from_json),
+      'journal': ((item.5.stdout | default('{}', true) | from_json).files | default([])),
+      'conflicts': ((item.5.stdout | default('{}', true) | from_json).conflicts | default([])),
+      'blacklist': ((item.5.stdout | default('{}', true) | from_json).blacklist | default([])),
+      'selectivesync': ((item.5.stdout | default('{}', true) | from_json).selectivesync | default([])),
       'paths': item.6.files | map(attribute='path') | sort }}) }}"
   loop: "{{ cfgs | zip(statuses.results, auths.results, uploads.results,
-                       downloads.results, journals.results, trees.results) | list }}"
+                       downloads.results, db_tables.results, trees.results) | list }}"
   loop_control:
     label: "{{ item.0.name }}"
 

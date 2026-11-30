@@ -1,0 +1,11 @@
+# Overlay/state: local file changed, upload pending. Apply after baseline sync.
+state:
+  client:
+    files:
+      a.txt: "local-v2\n"
+    database:
+      files:
+        - path: a.txt
+          set:
+            dirty: 1
+            sync_error: ""

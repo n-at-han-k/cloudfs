@@ -1,0 +1,13 @@
+# Overlay/state: conflicts table row seeded for a conflict copy.
+state:
+  client:
+    files:
+      "a (conflicted copy 2026-01-01 000000).txt": "local\n"
+    database:
+      conflicts:
+        - path: "a (conflicted copy 2026-01-01 000000).txt"
+          set:
+            baseFileId: "fileid-base"
+            baseEtag: "etag-base"
+            baseModtime: 0
+            basePath: "a.txt"
