@@ -1,5 +1,11 @@
 # AGENTS.md
 
+## NIX devshell
+
+Use `nix develop --command`.
+
+##
+
 OpenVFS is written in Gob — Ruby-shaped source in `src/**/*.gob`
 that transpiles to Go. `rake build` transpiles `src` into `build/src` and then runs
 `go build`.
