@@ -57,3 +57,49 @@ jobs:
         run: |
           cloudfs --version
           cloudfs --help
+
+  deb-direct:
+    name: deb direct (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-latest
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    steps:
+      - name: Download and install .deb
+        run: |
+          curl -fsSLO "https://github.com/n-at-han-k/cloudfs/releases/latest/download/cloudfs_${{ matrix.arch }}.deb"
+          sudo apt update
+          sudo apt install -y "./cloudfs_${{ matrix.arch }}.deb"
+
+      - name: Verify
+        run: |
+          cloudfs --version
+          cloudfs --help
+
+  rpm-direct:
+    name: rpm direct (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    container: fedora:latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            runner: ubuntu-latest
+          - arch: aarch64
+            runner: ubuntu-24.04-arm
+    steps:
+      - name: Download and install .rpm
+        run: |
+          curl -fsSLO "https://github.com/n-at-han-k/cloudfs/releases/latest/download/cloudfs_${{ matrix.arch }}.rpm"
+          dnf install -y --nogpgcheck "./cloudfs_${{ matrix.arch }}.rpm"
+
+      - name: Verify
+        run: |
+          cloudfs --version
+          cloudfs --help
