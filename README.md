@@ -6,8 +6,7 @@
 rake --tasks
 ```
 
-```sh
-
+```
 CloudFS - virtual filesystem for cloud storage
 
 Usage:
