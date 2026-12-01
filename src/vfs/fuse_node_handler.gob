@@ -57,6 +57,13 @@ module Vfs
         if errno != 0
           return nil, 0, errno
         end
+
+        fd, openErr = syscall.Open(p, int(flags) & ~(syscall.O_APPEND | gofuse.FMODE_EXEC), 0)
+        if openErr != nil
+          return nil, 0, fs.ToErrno(openErr)
+        end
+
+        return fs.NewLoopbackFile(fd), 0, 0
       end
 
       return self.LoopbackNode.Open(ctx, flags)

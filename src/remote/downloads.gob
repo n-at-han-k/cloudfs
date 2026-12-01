@@ -345,6 +345,25 @@ module Remote
           if (err = f.Record(directory.InodeOf(st), st.ModTime().Unix(), st.Size(), journal.ItemTypeFile))
             return err
           end
+
+          f, _, err = self.journal.Files.FindByPath(job.Rel)
+          if err
+            return err
+          end
+
+          if etag != ""
+            f.RemoteEtag = etag
+          end
+          if fileID != ""
+            f.RemoteFileID = fileID
+          end
+          if size > 0
+            f.RemoteSize = size
+          end
+
+          if (err = self.journal.SetSynced(f.SyncedAt(job.Rel, vfs.StateDownloaded, vfs.PinInherited, st.ModTime().Unix(), st.Size())))
+            return err
+          end
         end
 
         di, _, err = self.journal.DownloadInfo.FindByPath(job.Rel)

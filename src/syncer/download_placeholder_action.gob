@@ -22,6 +22,8 @@ module Syncer
         if (err = f.Record(directory.InodeOf(st), st.ModTime().Unix(), st.Size(), journal.ItemTypeVirtualFile))
           return err
         end
+
+        return j.SetSynced(self.Entry.SyncedAt(self.Path, vfs.StatePlaceholder, vfs.PinInherited, st.ModTime().Unix(), st.Size()))
       end
 
       return j.SetSynced(self.Entry.SyncedAt(self.Path, vfs.StatePlaceholder, vfs.PinInherited, int64(0), int64(0)))

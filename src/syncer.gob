@@ -476,14 +476,6 @@ module Main
               else
                 actions = append(actions, syncer.Action.new(Op: syncer.OpDownloadPlaceholder, Path: e.Path, Entry: e))
               end
-            elsif localDirty
-              log.Debug().Str("path", e.Path).Bool("localExists", localExists).Bool("localDirty", localDirty).Bool("remoteSeen", remoteSeen).Bool("hadRemote", hadRemote).Bool("remoteChanged", remoteChanged).Bool("isDir", e.IsDir).Str("decision", "RestoreDirtyDeleted").Msg("reconcile")
-              # local deleted but dirty + remote exists => CONFLICT/restore (server-wins restore for now)
-              if e.IsDir
-                actions = append(actions, syncer.Action.new(Op: syncer.OpMkdirLocal, Path: e.Path, Entry: e))
-              else
-                actions = append(actions, syncer.Action.new(Op: syncer.OpDownloadPlaceholder, Path: e.Path, Entry: e))
-              end
             elsif remoteChanged
               log.Debug().Str("path", e.Path).Bool("localExists", localExists).Bool("localDirty", localDirty).Bool("remoteSeen", remoteSeen).Bool("hadRemote", hadRemote).Bool("remoteChanged", remoteChanged).Bool("isDir", e.IsDir).Str("decision", "RestoreRemoteChanged").Msg("reconcile")
               # local deleted + remote changed => SYNC down (restore new server version)
