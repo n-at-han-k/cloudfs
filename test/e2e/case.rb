@@ -140,6 +140,29 @@ module E2E
       facts.refresh!
     end
 
+    def server_mv(from, to)
+      dest = URI.join(config.dav_url, to).to_s
+      dav("MOVE", from, nil, expect: [201, 204], headers: { "Destination" => dest, "Overwrite" => "T" })
+      facts.refresh!
+    end
+
+    def server_copy(from, to)
+      dest = URI.join(config.dav_url, to).to_s
+      dav("COPY", from, nil, expect: [201, 204], headers: { "Destination" => dest, "Overwrite" => "T" })
+      facts.refresh!
+    end
+
+    def server_proppatch(path, properties_xml)
+      body = <<~XML
+        <?xml version="1.0" encoding="utf-8"?>
+        <d:propertyupdate xmlns:d="DAV:">
+          <d:set><d:prop>#{properties_xml}</d:prop></d:set>
+        </d:propertyupdate>
+      XML
+      dav("PROPPATCH", path, body, expect: [207, 200, 204], headers: { "Content-Type" => "application/xml" })
+      facts.refresh!
+    end
+
     def settle(cycles = 3)
       sleep(Config::POLL_SECONDS * cycles)
       facts.refresh!
@@ -162,10 +185,11 @@ module E2E
       false
     end
 
-    def dav(method, path, body, expect:)
+    def dav(method, path, body, expect:, headers: {})
       uri = URI.join(config.dav_url, path)
       req = Net::HTTPGenericRequest.new(method, !body.nil?, true, uri.request_uri)
       req.basic_auth(config.dav_user, config.dav_pass)
+      headers.each { |k, v| req[k] = v }
       req.body = body if body
       res = Net::HTTP.start(uri.host, uri.port, use_ssl: true,
                             verify_mode: OpenSSL::SSL::VERIFY_NONE) { |http| http.request(req) }
