@@ -135,6 +135,14 @@ module E2E
       facts.refresh!
     end
 
+    def client_mv(name, from, to)
+      src = File.join(config.mnt(name), from)
+      dst = File.join(config.mnt(name), to)
+      FileUtils.mkdir_p(File.dirname(dst))
+      FileUtils.mv(src, dst)
+      facts.refresh!
+    end
+
     def server_write(path, content)
       dav("PUT", path, content, expect: [201, 204])
       facts.refresh!

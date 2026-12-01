@@ -1,0 +1,37 @@
+require "helper"
+
+class ClientOpMoveFileTest < E2E::Case
+  host "client-op-move-file", port: 18545
+
+  step "the server and both mounts come up with a synced file" do
+    reset
+    server_up
+    mount_up "ta"
+    mount_up "tb"
+    client_write "ta", "old.txt", "move-me\n"
+    settle
+
+    mount("ta")[:files].should.include "old.txt"
+    mount("tb")[:files].should.include "old.txt"
+    content("tb", "old.txt").should == "move-me\n"
+  end
+
+  step "a file moved on client A is moved on the server and client B" do
+    client_mv "ta", "old.txt", "new.txt"
+    settle
+
+    mount("ta")[:mounted].should.be.true
+    mount("tb")[:mounted].should.be.true
+    mount("ta")[:files].should.not.include "old.txt"
+    mount("ta")[:files].should.include "new.txt"
+    content("ta", "new.txt").should == "move-me\n"
+    server[:files].should.not.include "old.txt"
+    server[:files].should.include "new.txt"
+
+    settle
+
+    mount("tb")[:files].should.not.include "old.txt"
+    mount("tb")[:files].should.include "new.txt"
+    content("tb", "new.txt").should == "move-me\n"
+  end
+end
