@@ -1,0 +1,46 @@
+name: e2e tests
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  discover:
+    runs-on: ubuntu-latest
+    outputs:
+      tests: ${{ steps.set-matrix.outputs.tests }}
+    steps:
+      - uses: actions/checkout@v6
+
+      - id: set-matrix
+        name: Discover e2e tests
+        run: |
+          tests=$(find test -maxdepth 1 -name '*_test.rb' -printf '%f\n' \
+            | sort \
+            | sed 's/_test\.rb$//' \
+            | sed 's/_/-/g' \
+            | jq -Rsc 'split("\n") | map(select(length>0))')
+          echo "tests=$tests" >> "$GITHUB_OUTPUT"
+
+  e2e:
+    name: ${{ matrix.test }}
+    needs: discover
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        test: ${{ fromJson(needs.discover.outputs.tests) }}
+
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Install Nix
+        uses: DeterminateSystems/nix-installer-action@v23
+
+      - name: Prepare FUSE
+        run: sudo chmod a+rw /dev/fuse
+
+      - name: Run e2e test
+        run: nix develop --command rake test:e2e:${{ matrix.test }}
