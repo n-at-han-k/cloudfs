@@ -428,7 +428,7 @@ module Main
 
         localExists = self.tree.Join(e.Path).Exists()
         remoteSeen = e.RemoteSeen == scanGen
-        hadRemote = e.LastSyncedEtag != "" || e.LastSyncedFileID != "" || e.RemoteEtag != "" || e.RemoteFileID != ""
+        hadRemote = e.LastSyncedEtag != "" || e.LastSyncedFileID != ""
         remoteChanged = e.RemoteChanged()
         abs = string(self.tree.Join(e.Path))
         var :info, os.FileInfo

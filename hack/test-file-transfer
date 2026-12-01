@@ -56,25 +56,26 @@ dump_diagnostics() {
 
 wait_for_file() {
   local path="$1" timeout="${2:-60}" i=0
-  local file
+  local file content
   file="$(basename "$path")"
   while [ "$i" -lt "$timeout" ]; do
-    if [ -f "$path" ]; then
-      echo "[ok] local file present: $path"
+    if content="$(cat "$path" 2>/dev/null)"; then
+      printf '%s\n' "$content"
+      echo "[ok] local file readable: $path" >&2
       return 0
     fi
     if (( i % POLL_INTERVAL == 0 )); then
       if remote_has_file "$file"; then
-        echo "[wait ${i}s] remote has $file; local missing: $path"
+        echo "[wait ${i}s] remote has $file; local not readable: $path" >&2
       else
-        echo "[wait ${i}s] remote missing $file; local missing: $path"
+        echo "[wait ${i}s] remote missing $file; local not readable: $path" >&2
       fi
     fi
     sleep 1
     i=$((i + 1))
   done
 
-  echo "[timeout] $path not present after ${timeout}s"
+  echo "[timeout] $path not readable after ${timeout}s" >&2
   dump_diagnostics "$file" "$file"
   return 1
 }
@@ -128,24 +129,25 @@ echo "$REMOTE_PASS" | "$BIN" mount add "$NAME_B" "$DIR_B" "$MNT_B" \
 
 "$BIN" -v mount up "$NAME_A"
 "$BIN" -v mount up "$NAME_B"
-sleep 3
+
+for m in "$MNT_A" "$MNT_B"; do
+  for i in $(seq 1 30); do
+    if mountpoint -q "$m" && ls "$m" >/dev/null 2>&1; then
+      break
+    fi
+    sleep 1
+  done
+  mountpoint -q "$m" || { echo "FAIL: mountpoint not ready: $m" >&2; exit 1; }
+done
 
 FILE_A="smoke-from-a.txt"
 FILE_B="smoke-from-b.txt"
 
 echo "hello-from-a-$(date +%s)" > "$MNT_A/$FILE_A"
-if ! wait_for_file "$MNT_B/$FILE_A" 60; then
-  echo "FAIL: $FILE_A did not reach $NAME_B"
-  exit 1
-fi
-cat "$MNT_B/$FILE_A"
+wait_for_file "$MNT_B/$FILE_A" 60 || { echo "FAIL: $FILE_A did not reach $NAME_B" >&2; exit 1; }
 
 echo "hello-from-b-$(date +%s)" > "$MNT_B/$FILE_B"
-if ! wait_for_file "$MNT_A/$FILE_B" 60; then
-  echo "FAIL: $FILE_B did not reach $NAME_A"
-  exit 1
-fi
-cat "$MNT_A/$FILE_B"
+wait_for_file "$MNT_A/$FILE_B" 60 || { echo "FAIL: $FILE_B did not reach $NAME_A" >&2; exit 1; }
 
 "$BIN" uploads ls --mount "$NAME_A" || true
 "$BIN" downloads ls --mount "$NAME_A" || true
