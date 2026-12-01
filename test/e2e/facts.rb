@@ -3,6 +3,9 @@ module E2E
     MOUNT_TIMEOUT = 15
 
     LOG_LINES = 300
+    DECISION_LINES = 80
+
+    DECISION = /msg="reconcile"|sync action op=|sync: skip blacklisted|previous sync failed, requesting full discovery|discover remote: (recorded|unchanged, subtree not listed|incomplete entry)|sync: done/.freeze
 
     STORAGE = "/var/lib/opencloud/storage/users"
     SPACE = %r{^.*/storage/users/users/[^/]+/}
@@ -35,8 +38,9 @@ module E2E
     def to_h = { cli: cli, client: client, server: server }
 
     def complaints
-      client.flat_map { |name, m| m[:warnings].map { |l| "#{name}: #{l}" } } +
-        server[:errors].map { |l| "server: #{l}" }
+      client.flat_map { |name, m|
+        (m[:warnings] + m[:decisions].last(DECISION_LINES)).uniq.map { |l| "#{name}: #{l}" }
+      } + server[:errors].map { |l| "server: #{l}" }
     rescue StandardError => e
       ["facts: #{e.message}"]
     end
@@ -132,7 +136,8 @@ module E2E
         content: content,
         unreadable: unreadable,
         log: log,
-        warnings: log.grep(/\b(WRN|ERR|FTL|warn|error)\b/i)
+        warnings: log.grep(/\b(WRN|ERR|FTL|warn|error)\b/i),
+        decisions: log.grep(DECISION)
       }
     end
 

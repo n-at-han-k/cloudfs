@@ -35,6 +35,7 @@ module E2E
       @io.printf("%<fail>s %<secs>6.1fs\n", fail: red("FAIL"), secs: seconds)
       headline = error.message.to_s.lines.first.to_s.strip
       @io.puts "      #{red(headline)}" unless headline.empty?
+      @io.puts "      at: #{E2E.where(error)}"
       @io.puts "      snapshot: #{snapshot}" if snapshot
       return if complaints.empty?
 

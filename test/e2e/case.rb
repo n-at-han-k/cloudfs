@@ -43,7 +43,7 @@ module E2E
         rescue Exception => e
           elapsed = Time.now - started
           snapshot = facts.snapshot!(label(number, name))
-          progress.failed(number, elapsed, snapshot, e.message)
+          progress.failed(number, elapsed, snapshot, e.message, E2E.where(e))
           E2E.reporter&.step_failed(elapsed, e, snapshot, facts.complaints)
           raise
         end
@@ -57,6 +57,8 @@ module E2E
 
       stop_everything
       FileUtils.rm_rf(config.scratch)
+      return warn("e2e: #{config.scratch} survived teardown") if File.exist?(config.scratch)
+
       progress.clear!
     end
 
@@ -181,11 +183,8 @@ module E2E
 
     def stop_everything
       cli[:config][:mounts].each_key { |name| mount_down(name) }
-      local.run(<<~SH)
-        grep ' #{config.scratch}/' /proc/mounts | awk '{print $2}' | while read -r m; do
-          fusermount3 -uz "$m" || umount -l "$m" || true
-        done
-      SH
+      leftover = Cleanup.call(config.scratch)
+      warn "e2e: still mounted after teardown: #{leftover.join(", ")}" unless leftover.empty?
       local.run("cd #{config.repo.shellescape} && #{config.compose} down -v")
       facts.refresh!
     end

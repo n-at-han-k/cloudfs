@@ -87,6 +87,12 @@ namespace :test do
       E2E::Control.all(Dir["test/*_test.rb"].sort)
     end
 
+    desc "Unmount and reap anything left behind under tmp/e2e, then remove it"
+    task :clean do
+      require_relative "test/e2e/control"
+      E2E::Control.clean
+    end
+
     desc "Every scenario still standing, and the step it is at"
     task :status do
       require_relative "test/e2e/control"

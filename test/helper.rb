@@ -24,6 +24,7 @@ module E2E; end
 
 require "e2e/exec_result"
 require "e2e/config"
+require "e2e/cleanup"
 require "e2e/run"
 require "e2e/target"
 require "e2e/facts"

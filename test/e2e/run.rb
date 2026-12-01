@@ -51,8 +51,9 @@ module E2E
       write("completed" => number, "status" => "paused")
     end
 
-    def failed(number, seconds, snapshot, message)
-      record(number, "failed", seconds: seconds, snapshot: snapshot, message: message)
+    def failed(number, seconds, snapshot, message, where = nil)
+      record(number, "failed", seconds: seconds, snapshot: snapshot,
+                               message: message, where: where)
       write("completed" => number - 1, "status" => "failed", "failed_step" => number)
     end
 

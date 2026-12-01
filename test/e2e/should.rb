@@ -86,6 +86,25 @@ module E2E
     end
   end
 
+  class BacktraceFilter < Minitest::BacktraceFilter
+    HARNESS = %r{\A#{Regexp.escape(File.expand_path(__dir__))}/}
+
+    def filter(bt)
+      lines = super
+      scenario = lines.reject { |line| HARNESS.match?(line.to_s) }
+      scenario.empty? ? lines : scenario
+    end
+  end
+
+  def self.where(error)
+    location = if error.respond_to?(:location)
+                 error.location
+               else
+                 Minitest.filter_backtrace(error.backtrace).first.to_s
+               end
+    location.sub(/:in .*\z/, "").delete_prefix("#{Dir.pwd}/")
+  end
+
   module CurrentTest
     def before_setup
       super
@@ -104,6 +123,7 @@ module E2E
 end
 
 Minitest::Test.prepend(E2E::CurrentTest)
+Minitest.backtrace_filter = E2E::BacktraceFilter.new
 
 class Object
   def should(*args, &block) = E2E::Should.new(self, E2E.current_test).be(*args, &block)

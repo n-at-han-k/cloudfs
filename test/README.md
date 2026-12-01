@@ -83,6 +83,18 @@ rake 'test:e2e:standard-client-a-solo[stop]'
 
 If a scenario is already complete, rerunning it without advancing past completion is a no-op. A failed scenario is left standing at the failing step so it can be inspected.
 
+Teardown unmounts every FUSE mount under the scenario's scratch tree and reaps the `openvfs mount run` daemons serving them, found in `/proc/mounts` and `/proc/<pid>/cmdline` rather than through the pid files `openvfs mount down` relies on. If a mount survives, teardown says so and leaves the progress file in place rather than reporting the scenario as gone.
+
+Sweep anything already orphaned - a scratch tree deleted while its daemon was still running leaves a daemon no pid file can reach:
+
+```sh
+rake test:e2e:clean
+```
+
+This unmounts and reaps everything under `tmp/e2e`, removes the `ovfs-*` containers and volumes, and then deletes `tmp/e2e` - including the snapshots of any failed run.
+
+If a mount will not come down even after its daemon is killed, the delete is skipped and the surviving mountpoints are printed. Deleting a scratch tree out from under a live mount is what orphans a daemon past the reach of its pid file, so the sweep refuses to do the thing it exists to undo.
+
 ## What A Scenario Creates
 
 For a scenario named `<name>`, the suite uses:
