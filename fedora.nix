@@ -25,7 +25,8 @@ pkgs.stdenv.mkDerivation {
     mkdir -p "$HOME"
 
     topdir="$TMPDIR/rpmbuild"
-    mkdir -p "$topdir"/{BUILD,BUILDROOT,RPMS,SOURCES,SPECS,SRPMS}
+    mkdir -p "$topdir"/{BUILD,BUILDROOT,RPMS,SOURCES,SPECS,SRPMS,rpmdb,tmp}
+    rpmdb --initdb --dbpath "$topdir/rpmdb"
 
     cat > "$topdir/SPECS/cloudfs.spec" <<'SPEC'
     Name:           cloudfs
@@ -53,6 +54,13 @@ pkgs.stdenv.mkDerivation {
 
     rpmbuild -bb \
       --define "_topdir $topdir" \
+      --define "_dbpath $topdir/rpmdb" \
+      --define "_tmppath $topdir/tmp" \
+      --define "_prefix /usr" \
+      --define "_exec_prefix /usr" \
+      --define "_bindir /usr/bin" \
+      --define "_libdir /usr/lib64" \
+      --define "_datadir /usr/share" \
       --target ${arch} \
       "$topdir/SPECS/cloudfs.spec"
 
