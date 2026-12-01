@@ -3,6 +3,7 @@ require "fmt"
 require "io/fs"
 require "os"
 require "sort"
+require "strings"
 require "time"
 
 require "example.com/project/src/directory"
@@ -585,6 +586,36 @@ module Main
           end
         end
       end
+
+      filtered = Array[syncer.Action].new
+      actions.each do |_, a|
+        redundant = false
+        if a.Op == syncer.OpMoveRemote || a.Op == syncer.OpMoveLocal
+          actions.each do |_, b|
+            if a == b
+              next
+            end
+            if b.Op != a.Op
+              next
+            end
+            if b.From == "" || a.From == ""
+              next
+            end
+            prefix = b.From + "/"
+            if strings.HasPrefix(a.From, prefix)
+              mapped = b.Path + a.From[len(b.From)...]
+              if mapped == a.Path
+                redundant = true
+                break
+              end
+            end
+          end
+        end
+        if !redundant
+          filtered = append(filtered, a)
+        end
+      end
+      actions = filtered
 
       sort.Slice(actions, lambda { |i, j| # (int, int) -> bool
         return actions[i].Before(actions[j])

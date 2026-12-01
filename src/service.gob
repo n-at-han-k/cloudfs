@@ -201,9 +201,21 @@ module Main
         if event.Kind == directory.Create
           old, oldOK = self.journal.Files.PathByInode(inode)
           if oldOK && old != event.Path
-            renameErr = self.journal.Forget(old)
-            if renameErr != nil
-              log.Warn().Err(renameErr).Str("path", old).Msg("change: forget renamed")
+            oldRec, recOK, recErr = self.journal.Files.FindByPath(old)
+            if recErr != nil
+              log.Warn().Err(recErr).Str("path", old).Msg("change: read renamed")
+            elsif recOK && oldRec.HasRemote()
+              dirtyErr = oldRec.Update(lambda { |row| # (*journal.File)
+                row.Dirty = true
+              })
+              if dirtyErr != nil
+                log.Warn().Err(dirtyErr).Str("path", old).Msg("change: mark renamed dirty")
+              end
+            else
+              renameErr = self.journal.Forget(old)
+              if renameErr != nil
+                log.Warn().Err(renameErr).Str("path", old).Msg("change: forget renamed")
+              end
             end
 
             log.Debug().Str("from", old).Str("to", event.Path).Msg("renamed")
