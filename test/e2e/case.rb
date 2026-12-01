@@ -98,7 +98,7 @@ module E2E
            "--remote-user", config.dav_user,
            "--poll-interval", config.poll_interval].shelljoin +
           " < #{password.shellescape}")
-      sh!([config.openvfs, "mount", "up", name].shelljoin)
+      sh!([config.openvfs, "-v", "mount", "up", name].shelljoin)
       wait_until("#{name} is mounted", timeout: 30) { mounted?(config.mnt(name)) }
       facts.refresh!
     end
