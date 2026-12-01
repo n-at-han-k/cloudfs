@@ -16,9 +16,9 @@ class ServerOpMetadataEtagOnlyTest < E2E::Case
     row["remote_fileid"].to_s.should.not.be.empty
   end
 
-  step "a server-side content rewrite is observed by the client with updated etag" do
+  step "a server-side etag-only metadata change is observed by the client" do
     before = journal_row("ta", "meta.txt")
-    server_write "meta.txt", "same-content\n"
+    server_bump_etag(before["remote_fileid"], "meta.txt")
     settle
 
     mount("ta")[:mounted].should.be.true
@@ -27,5 +27,6 @@ class ServerOpMetadataEtagOnlyTest < E2E::Case
     after["sync_error"].to_s.should.be.empty
     after["remote_fileid"].to_s.should == before["remote_fileid"].to_s
     after["remote_etag"].to_s.should.not.be.empty
+    after["remote_etag"].to_s.should.not == before["remote_etag"].to_s
   end
 end

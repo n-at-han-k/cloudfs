@@ -53,14 +53,49 @@ module Syncer
     attr_accessor :From, string
     attr_accessor :Entry, journal.File
 
-    # Before orders actions by operation, then by path, so that parents are
-    # applied before their children.
+    # Before orders actions so dependencies are satisfied: clears/type-change
+    # deletes before creates/downloads, then parents before children.
     def Before(other) # (Action) -> bool
+      ap = self.opPriority()
+      bp = other.opPriority()
+      if ap != bp
+        return ap < bp
+      end
+
       if self.Op != other.Op
         return self.Op < other.Op
       end
 
       return self.Path < other.Path
+    end
+
+    protected def opPriority # () -> int
+      case self.Op
+      when OpDeleteLocal
+        return 0
+      when OpDeleteRemote
+        return 1
+      when OpMoveLocal
+        return 2
+      when OpMoveRemote
+        return 3
+      when OpMkdirLocal
+        return 4
+      when OpMkdirRemote
+        return 5
+      when OpDownloadPlaceholder
+        return 6
+      when OpDownloadContent
+        return 7
+      when OpUpdateMetadata
+        return 8
+      when OpUpload
+        return 9
+      when OpConflict
+        return 10
+      end
+
+      return 100
     end
   end
 end

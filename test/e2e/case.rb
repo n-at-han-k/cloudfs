@@ -223,33 +223,46 @@ module E2E
     end
 
     def server_mpk_get(fileid, key)
-      mpk = server_mpk_path(fileid)
+      node = server_node_path(fileid)
+      mpk = "#{node}.mpk"
       py = <<~PY
-        import msgpack, sys
-        key = sys.argv[2].encode()
-        with open(sys.argv[1], 'rb') as f:
-          data = msgpack.unpack(f, raw=True)
-        v = data.get(key, b'')
-        sys.stdout.buffer.write(v if isinstance(v, (bytes, bytearray)) else str(v).encode())
+        import msgpack, os, sys
+        mpk, node, key = sys.argv[1], sys.argv[2], sys.argv[3]
+        try:
+          with open(mpk, 'rb') as f:
+            data = msgpack.unpack(f, raw=True)
+          v = data.get(key.encode(), b'')
+          sys.stdout.buffer.write(v if isinstance(v, (bytes, bytearray)) else str(v).encode())
+          sys.exit(0)
+        except FileNotFoundError:
+          pass
+        try:
+          v = os.getxattr(node, key)
+          sys.stdout.buffer.write(v)
+        except Exception:
+          pass
       PY
-      server_exec("python3 -c #{py.shellescape} #{mpk.shellescape} #{key.shellescape}")
+      server_exec("python3 -c #{py.shellescape} #{mpk.shellescape} #{node.shellescape} #{key.shellescape}")
     end
 
     def server_mpk_set(fileid, key, value)
-      mpk = server_mpk_path(fileid)
+      node = server_node_path(fileid)
+      mpk = "#{node}.mpk"
       py = <<~PY
-        import msgpack, sys
-        path, key, value = sys.argv[1], sys.argv[2].encode(), sys.argv[3].encode()
-        try:
-          with open(path, 'rb') as f:
+        import msgpack, os, sys
+        mpk, node, key, value = sys.argv[1], sys.argv[2], sys.argv[3].encode(), sys.argv[4].encode()
+        if os.path.exists(mpk):
+          with open(mpk, 'rb') as f:
             data = msgpack.unpack(f, raw=True)
-        except FileNotFoundError:
-          data = {}
-        data[key] = value
-        with open(path, 'wb') as f:
-          msgpack.pack(data, f, use_bin_type=True)
+          data[key] = value
+          with open(mpk, 'wb') as f:
+            msgpack.pack(data, f, use_bin_type=True)
+        try:
+          os.setxattr(node, key, value)
+        except Exception:
+          pass
       PY
-      server_exec("python3 -c #{py.shellescape} #{mpk.shellescape} #{key.shellescape} #{value.to_s.shellescape}")
+      server_exec("python3 -c #{py.shellescape} #{mpk.shellescape} #{node.shellescape} #{key.shellescape} #{value.to_s.shellescape}")
       facts.refresh!
     end
 
@@ -295,31 +308,50 @@ module E2E
       old_name = server_mpk_get(fileid, "user.oc.name")
 
       py = <<~PY
-        import msgpack, os, sys
+        import msgpack, os, sys, shutil
         src, old_parent, new_parent, old_name, new_name, parentid, nodeid = sys.argv[1:8]
-        def pathify(id, depth, width):
-          b = ''
-          i = 0
-          while i < depth:
-            if len(id) <= i*width+width:
-              break
-            b += id[i*width:i*width+width] + '/'
-            i += 1
-          b += id[i*width:]
-          return b
-        old_link = os.path.join(old_parent, old_name)
-        new_link = os.path.join(new_parent, new_name)
-        rel = os.path.join('../../../../../', pathify(nodeid, 4, 2))
-        if os.path.lexists(old_link):
-          os.remove(old_link)
-        os.symlink(rel, new_link)
-        for p in (src, src + '.mpk'):
-          if os.path.exists(p):
-            try:
-              os.setxattr(p, 'user.oc.name', new_name.encode())
-              os.setxattr(p, 'user.oc.parentid', parentid.encode())
-            except Exception:
-              pass
+        # xattrs layout: the node is the file itself in the parent dir; rename it.
+        if src.startswith(old_parent + os.sep) or src.startswith(old_parent + '/') or old_parent in src:
+          old_path = os.path.join(old_parent, old_name)
+          new_path = os.path.join(new_parent, new_name)
+          if os.path.exists(old_path) and not os.path.exists(new_path):
+            os.rename(old_path, new_path)
+            src2 = new_path
+          else:
+            src2 = src if os.path.exists(src) else new_path
+          try:
+            os.setxattr(src2, 'user.oc.name', new_name.encode())
+            os.setxattr(src2, 'user.oc.parentid', parentid.encode())
+          except Exception:
+            pass
+        else:
+          # legacy symlink layout
+          def pathify(id, depth, width):
+            b = ''
+            i = 0
+            while i < depth:
+              if len(id) <= i*width+width:
+                break
+              b += id[i*width:i*width+width] + '/'
+              i += 1
+            b += id[i*width:]
+            return b
+          old_link = os.path.join(old_parent, old_name)
+          new_link = os.path.join(new_parent, new_name)
+          rel = os.path.join('../../../../../', pathify(nodeid, 4, 2))
+          if os.path.lexists(old_link):
+            os.remove(old_link)
+          try:
+            os.symlink(rel, new_link)
+          except Exception:
+            pass
+          for p in (src, src + '.mpk'):
+            if os.path.exists(p):
+              try:
+                os.setxattr(p, 'user.oc.name', new_name.encode())
+                os.setxattr(p, 'user.oc.parentid', parentid.encode())
+              except Exception:
+                pass
         mpk = src + '.mpk'
         if os.path.exists(mpk):
           with open(mpk, 'rb') as f:

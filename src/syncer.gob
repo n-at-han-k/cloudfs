@@ -519,13 +519,17 @@ module Main
           end
 
           if remoteChanged
-            log.Debug().Str("path", e.Path).Bool("localExists", localExists).Bool("localDirty", localDirty).Bool("remoteChanged", remoteChanged).Str("decision", "SyncDownChanged").Msg("reconcile")
+            log.Debug().Str("path", e.Path).Bool("localExists", localExists).Bool("localDirty", localDirty).Bool("remoteChanged", remoteChanged).Bool("isDir", e.IsDir).Str("decision", "SyncDownChanged").Msg("reconcile")
             # local unchanged + remote changed => SYNC down
-            attr, ok = vfs.RemoteFileInfoFromAttributes(string(self.tree.Join(e.Path)))
-            if ok && attr.IsOK() && attr.State == vfs.StateDownloaded
-              actions = append(actions, syncer.Action.new(Op: syncer.OpDownloadContent, Path: e.Path, Entry: e))
+            if e.IsDir
+              actions = append(actions, syncer.Action.new(Op: syncer.OpMkdirLocal, Path: e.Path, Entry: e))
             else
-              actions = append(actions, syncer.Action.new(Op: syncer.OpDownloadPlaceholder, Path: e.Path, Entry: e))
+              attr, ok = vfs.RemoteFileInfoFromAttributes(string(self.tree.Join(e.Path)))
+              if ok && attr.IsOK() && attr.State == vfs.StateDownloaded
+                actions = append(actions, syncer.Action.new(Op: syncer.OpDownloadContent, Path: e.Path, Entry: e))
+              else
+                actions = append(actions, syncer.Action.new(Op: syncer.OpDownloadPlaceholder, Path: e.Path, Entry: e))
+              end
             end
             next
           end
