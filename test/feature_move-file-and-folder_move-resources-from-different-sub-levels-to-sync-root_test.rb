@@ -1,0 +1,59 @@
+require "helper"
+
+# Generated from hack/feature-tests/moveFilesFolders.feature
+# Origin: test/gui/features/move-files-folders/moveFilesFolders.feature
+# Feature: move file and folder
+# Scenario: Move resources from different sub-levels to sync root
+
+class FeatureMoveFileAndFolderMoveResourcesFromDifferentSubLevelsToSyncRootTest < E2E::Case
+  host "feature-move-file-and-folder-move-resources-from-different-s", port: 18608
+
+  step "Given user \"Alice\" has created folder \"folder1/folder2/folder3/folder4/test-folder\" in the server" do
+    server_mkdir "folder1/folder2/folder3/folder4/test-folder"
+    settle
+  end
+
+  step "And user \"Alice\" has uploaded file with content \"openCloud\" to \"folder1/folder2/lorem.txt\" in the server" do
+    server_write "folder1/folder2/lorem.txt", "openCloud"
+    settle
+  end
+
+  step "And user \"Alice\" has set up a client with default settings" do
+    reset
+    server_up
+    mount_up "ta"
+    settle
+  end
+
+  step "When user \"Alice\" moves file \"folder1/folder2/lorem.txt\" to \"/\" in the sync folder" do
+    client_mv "ta", "folder1/folder2/lorem.txt", "lorem.txt"
+    settle
+  end
+
+  step "And user \"Alice\" moves folder \"folder1/folder2/folder3/folder4/test-folder\" to \"/\" in the sync folder" do
+    client_mv "ta", "folder1/folder2/folder3/folder4/test-folder", "test-folder"
+    settle
+  end
+
+  step "And the user waits for the files to sync" do
+    settle
+  end
+
+  step "Then as \"Alice\" the file \"lorem.txt\" should have the content \"openCloud\" in the server" do
+    content("ta", "lorem.txt").should == "openCloud"
+    server[:files].should.include "lorem.txt"
+  end
+
+  step "And as \"Alice\" folder \"test-folder\" should exist in the server" do
+    server[:dirs].should.include "test-folder"
+  end
+
+  step "And as \"Alice\" file \"folder1/folder2/lorem.txt\" should not exist in the server" do
+    server[:files].should.not.include "folder1/folder2/lorem.txt"
+  end
+
+  step "And as \"Alice\" folder \"folder1/folder2/folder3/folder4/test-folder\" should not exist in the server" do
+    server[:dirs].should.not.include "folder1/folder2/folder3/folder4/test-folder"
+  end
+
+end

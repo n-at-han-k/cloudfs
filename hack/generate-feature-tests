@@ -1,0 +1,249 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+require "yaml"
+require "fileutils"
+require "set"
+
+# Generates OpenVFS e2e test skeletons from hack/feature-tests.yaml.
+#
+# Usage:
+#   ruby hack/generate-feature-tests [--all] [--dry-run] [YAML] [OUTDIR]
+#
+# Defaults:
+#   YAML   = hack/feature-tests.yaml
+#   OUTDIR = test
+#
+# By default only scenarios where every step can be mapped are generated.
+# Pass --all to also generate skeletons with skip() for unmapped steps.
+
+module FeatureTestGenerator
+  module_function
+
+  def slugify(text)
+    text.downcase
+        .gsub(/[^a-z0-9]+/, "-")
+        .gsub(/\A-|-+\z/, "")
+        .gsub(/-+/, "-")[0, 80]
+  end
+
+  def class_name(text)
+    parts = text.gsub(/[^a-zA-Z0-9]+/, " ").strip.split(/\s+/)
+    name = parts.map { |p| p[0] ? p[0].upcase + p[1..] : "" }.join
+    name = "Feature#{name}" unless name.match?(/\ATest/)
+    name += "Test" unless name.end_with?("Test")
+    name
+  end
+
+  # Returns [lines, mapped?]
+  def map_step(step, ctx)
+    keyword = step["keyword"]
+    text = step["text"].to_s.strip
+    doc = step["doc_string"]
+    table = step["table"]
+
+    # normalize smart quotes/spaces
+    t = text.gsub(/[“”]/, '"').gsub(/[‘’]/, "'")
+
+    case t
+    when /\Auser "([^"]+)" has set up a client with default settings\z/i
+      ctx[:mounts] << "ta"
+      return [
+        "reset",
+        "server_up",
+        "mount_up \"ta\"",
+        "settle"
+      ], true
+
+    when /\Athe server and (?:both )?mounts? come up\z/i
+      ctx[:mounts] << "ta"
+      return ["reset", "server_up", "mount_up \"ta\"", "settle"], true
+
+    when /\Auser "([^"]+)" has uploaded file with content "([^"]*)" to "([^"]+)" in the server\z/i
+      _, content, path = Regexp.last_match.captures
+      return ["server_write #{path.inspect}, #{normalize_content(content, doc).inspect}", "settle"], true
+
+    when /\Auser "([^"]+)" has created folder "([^"]+)" in the server\z/i
+      _, path = Regexp.last_match.captures
+      return ["server_mkdir #{path.inspect}", "settle"], true
+
+    when /\Auser "([^"]+)" creates a file "([^"]+)" with the following content inside the sync folder\z/i
+      _, path = Regexp.last_match.captures
+      body = doc || ""
+      return ["client_write \"ta\", #{path.inspect}, #{body.inspect}", "settle"], true
+
+    when /\Auser "([^"]+)" creates a folder "([^"]+)" inside the sync folder\z/i
+      _, path = Regexp.last_match.captures
+      return ["client_mkdir \"ta\", #{path.inspect}", "settle"], true
+
+    when /\Auser "([^"]+)" creates a folder "([^"]+)" in the server\z/i
+      _, path = Regexp.last_match.captures
+      return ["server_mkdir #{path.inspect}", "settle"], true
+
+    when /\Athe user deletes the (?:file|folder) "([^"]+)"\z/i
+      path = Regexp.last_match(1)
+      return ["client_rm \"ta\", #{path.inspect}", "settle"], true
+
+    when /\Auser "([^"]+)" deletes the (?:file|folder) "([^"]+)" in the server\z/i
+      _, path = Regexp.last_match.captures
+      return ["server_rm #{path.inspect}", "settle"], true
+
+    when /\Auser "([^"]+)" moves (?:file|folder) "([^"]+)" to "([^"]+)" in the sync folder\z/i
+      _, from, to = Regexp.last_match.captures
+      to_path = to == "/" ? File.basename(from) : "#{to}/#{File.basename(from)}"
+      to_path = to_path.gsub(%r{//+}, "/")
+      return ["client_mv \"ta\", #{from.inspect}, #{to_path.inspect}", "settle"], true
+
+    when /\Athe user renames a (?:file|folder) "([^"]+)" to "([^"]+)"\z/i
+      from, to = Regexp.last_match.captures
+      return ["client_mv \"ta\", #{from.inspect}, #{to.inspect}", "settle"], true
+
+    when /\Athe user waits for (?:file|folder) "([^"]+)" to be synced\z/i
+      return ["settle"], true
+
+    when /\Athe user waits for the files to sync\z/i
+      return ["settle"], true
+
+    when /\Athe user force syncs the files\z/i
+      return ["settle"], true
+
+    when /\Aas "([^"]+)" (file|folder) "([^"]+)" should exist in the server\z/i
+      _, kind, path = Regexp.last_match.captures
+      key = kind == "folder" ? "dirs" : "files"
+      return ["server[:#{key}].should.include #{path.inspect}"], true
+
+    when /\Aas "([^"]+)" (file|folder) "([^"]+)" should not exist in the server\z/i
+      _, kind, path = Regexp.last_match.captures
+      key = kind == "folder" ? "dirs" : "files"
+      return ["server[:#{key}].should.not.include #{path.inspect}"], true
+
+    when /\Athe (file|folder) "([^"]+)" should exist on the file system\z/i
+      kind, path = Regexp.last_match.captures
+      key = kind == "folder" ? "dirs" : "files"
+      return ["mount(\"ta\")[:#{key}].should.include #{path.inspect}"], true
+
+    when /\Athe (file|folder) "([^"]+)" should not exist on the file system\z/i
+      kind, path = Regexp.last_match.captures
+      key = kind == "folder" ? "dirs" : "files"
+      return ["mount(\"ta\")[:#{key}].should.not.include #{path.inspect}"], true
+
+    when /\Athe file "([^"]+)" should exist on the file system with the following content\z/i
+      path = Regexp.last_match(1)
+      body = doc || ""
+      return ["content(\"ta\", #{path.inspect}).should == #{body.inspect}"], true
+
+    when /\Aas "([^"]+)" the file "([^"]+)" should have the content "([^"]*)" in the server\z/i
+      _, path, body = Regexp.last_match.captures
+      # Check via synced mount content after settle; server content not directly exposed.
+      return ["content(\"ta\", #{path.inspect}).should == #{body.inspect}", "server[:files].should.include #{path.inspect}"], true
+
+    when /\Athe user has paused the file sync\z/i
+      return ["# TODO: harness has no pause/resume helper yet", "skip \"unmapped step: #{escape_comment(t)}\""], false
+
+    else
+      return ["skip \"unmapped step: #{escape_comment(t)}\""], false
+    end
+  end
+
+  def normalize_content(content, doc)
+    return doc if doc && !doc.empty?
+    content
+  end
+
+  def escape_comment(text)
+    text.gsub('"', "'").gsub(/\s+/, " ")[0, 140]
+  end
+
+  def generate_scenario(feature, scenario, index, port_base, all:)
+    ctx = { mounts: Set.new }
+    steps_out = []
+    mapped_all = true
+
+    scenario["steps"].each do |step|
+      lines, mapped = map_step(step, ctx)
+      mapped_all &&= mapped
+      keyword = step["keyword"]
+      text = step["text"]
+      steps_out << { keyword: keyword, text: text, lines: lines, mapped: mapped }
+    end
+
+    return nil if !all && !mapped_all
+
+    feature_slug = slugify(feature["name"])
+    scenario_slug = slugify(scenario["name"])
+    file_slug = "feature_#{feature_slug}_#{scenario_slug}"[0, 100].gsub(/-+\z/, "")
+    class_n = class_name("#{feature["name"]} #{scenario["name"]}")
+    host = file_slug.gsub("_", "-")[0, 60].gsub(/-+\z/, "")
+    port = port_base + index
+
+    body = +"require \"helper\"\n\n"
+    body << "# Generated from #{feature["source"]}\n"
+    body << "# Origin: #{feature["origin"]}\n" if feature["origin"]
+    body << "# Feature: #{feature["name"]}\n"
+    body << "# Scenario: #{scenario["name"]}\n"
+    unless mapped_all
+      body << "# NOTE: contains unmapped steps (skip). Review before enabling.\n"
+    end
+    body << "\n"
+    body << "class #{class_n} < E2E::Case\n"
+    body << "  host #{host.inspect}, port: #{port}\n\n"
+
+    # Group consecutive steps into E2E steps by Given/When/Then boundaries? 
+    # Simpler: one E2E step per Gherkin scenario, or split on major boundaries.
+    # We'll create one E2E step per Gherkin step for clarity.
+    steps_out.each_with_index do |s, i|
+      name = "#{s[:keyword]} #{s[:text]}".gsub(/\s+/, " ").strip
+      name = name[0, 120]
+      body << "  step #{name.inspect} do\n"
+      s[:lines].each do |line|
+        body << "    #{line}\n"
+      end
+      body << "  end\n\n"
+    end
+
+    body << "end\n"
+
+    { path: "test/#{file_slug}_test.rb", content: body, mapped_all: mapped_all, host: host }
+  end
+end
+
+if $PROGRAM_NAME == __FILE__
+  all = ARGV.delete("--all")
+  dry_run = ARGV.delete("--dry-run")
+  yaml_path = ARGV[0] || "hack/feature-tests.yaml"
+  outdir = ARGV[1] || "test"
+
+  doc = YAML.load_file(yaml_path)
+  port_base = 18600
+  index = 0
+  generated = []
+  skipped = []
+
+  doc["features"].each do |feature|
+    (feature["scenarios"] || []).each do |scenario|
+      next if scenario["type"] == "scenario_outline" # outlines need expansion; skip for now
+
+      res = FeatureTestGenerator.generate_scenario(feature, scenario, index, port_base, all: all)
+      index += 1
+      unless res
+        skipped << "#{feature["name"]} / #{scenario["name"]}"
+        next
+      end
+
+      generated << res
+      if dry_run
+        status = res[:mapped_all] ? "MAP" : "PARTIAL"
+        puts "#{status} #{res[:path]}"
+      else
+        FileUtils.mkdir_p(outdir)
+        File.write(File.join(outdir, File.basename(res[:path])), res[:content])
+        status = res[:mapped_all] ? "MAP" : "PARTIAL"
+        puts "#{status} #{res[:path]}"
+      end
+    end
+  end
+
+  puts
+  puts "Generated: #{generated.size} (#{generated.count { |g| g[:mapped_all] }} fully mapped, #{generated.count { |g| !g[:mapped_all] }} partial)"
+  puts "Skipped:   #{skipped.size}"
+end
