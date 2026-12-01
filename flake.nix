@@ -89,7 +89,7 @@
             gob-lang.source.sha256 = gobPack.sha256;
           };
         };
-        version = "1.0.0";
+        version = pkgs.lib.strings.trim (builtins.readFile ./VERSION);
 
         cloudfs = pkgs.buildGoModule {
           pname = "cloudfs";
@@ -117,6 +117,8 @@
           buildInputs = [ pkgs.fuse3 pkgs.libxml2 ];
 
           env.CGO_ENABLED = "0";
+
+          ldflags = [ "-X main.Version=${version}" ];
 
           subPackages = [ "./src" ];
 

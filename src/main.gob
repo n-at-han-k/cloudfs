@@ -15,13 +15,15 @@ require "github.com/rs/zerolog/log"
 require "github.com/spf13/cobra"
 
 module Main
+  var :Version, string, "dev"
+
   def main # ()
     log.Logger = log.Output(zerolog.ConsoleWriter.new(Out: os.Stderr, TimeFormat: time.RFC3339))
 
     appCmd = @cobra.Command.new(
       Use: "cloudfs",
       Short: "CloudFS - virtual filesystem for cloud storage",
-      Version: "1.0.0",
+      Version: Version,
       SilenceUsage: true
     )
 
