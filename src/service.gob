@@ -30,7 +30,8 @@ module Main
     attr_accessor :RemoteInsecure, bool
 
     attr_accessor :PollInterval,     time.Duration
-    attr_accessor :DownloadTimeout, time.Duration
+    attr_accessor :DownloadTimeout,  time.Duration
+    attr_accessor :TransferSpeed,    int64
 
     attr_accessor :journal, @@journal.Journal
 
@@ -90,8 +91,8 @@ module Main
 
       remoteScanner = remote.NewScanner(rc)
 
-      downloader = remote.NewDownloader(self.Mountpoint, self.journal, rc)
-      uploader = remote.NewUploader(self.Mountpoint, self.journal, rc)
+      downloader = remote.NewDownloader(self.Mountpoint, self.journal, rc, self.TransferSpeed)
+      uploader = remote.NewUploader(self.Mountpoint, self.journal, rc, self.TransferSpeed)
 
       syncer = NewSyncer(scanner, self.journal, remoteScanner, rc, self.Mountpoint, downloader, uploader)
 

@@ -60,9 +60,10 @@ module Remote
   end
 
   class Downloader
-    attr_accessor :mountpoint, string
-    attr_accessor :journal, @@journal.Journal
-    attr_accessor :client, @@Client
+    attr_accessor :mountpoint,    string
+    attr_accessor :journal,        @@journal.Journal
+    attr_accessor :client,        @@Client
+    attr_accessor :transferSpeed,  int64
 
     attr_accessor :mu,   @@sync.Mutex
     attr_accessor :next, int
@@ -383,6 +384,7 @@ module Remote
         if err
           return err
         end
+        r = NewRateLimitedReader(ctx, r, self.transferSpeed)
 
         buf = make(Array[byte], 32 * 1024)
         stopped = false
@@ -451,11 +453,12 @@ module Remote
     end
   end
 
-  def NewDownloader(mountpoint, journal, client) # (string, *journal.Journal, *Client) -> *Downloader
+  def NewDownloader(mountpoint, journal, client, transferSpeed) # (string, *journal.Journal, *Client, int64) -> *Downloader
     return @Downloader.new(
       mountpoint: mountpoint,
       journal: journal,
       client: client,
+      transferSpeed: transferSpeed,
       mu: @sync.Mutex.new(),
       jobs: make(Hash[int, @@DownloadJob])
     )

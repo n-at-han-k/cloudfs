@@ -1,0 +1,60 @@
+require "context"
+require "io"
+require "time"
+
+module Remote
+  class RateLimitedReader
+    attr_accessor :r,     io.ReadCloser
+    attr_accessor :ctx,   context.Context
+    attr_accessor :bytes, int64
+    attr_accessor :start, time.Time
+    attr_accessor :limit, int64
+
+    def Read(p) # ([]byte) -> (int, error)
+      if self.ctx != nil && self.ctx.Err() != nil
+        return 0, self.ctx.Err()
+      end
+
+      n, err = self.r.Read(p)
+      if n > 0 && self.limit > 0
+        self.bytes = self.bytes + int64(n)
+        elapsed = time.Since(self.start)
+        want = time.Duration(self.bytes * int64(time.Second) / self.limit)
+        if want > elapsed
+          wait = want - elapsed
+          if self.ctx == nil
+            time.Sleep(wait)
+          else
+            t = time.NewTimer(wait)
+            case
+            when ←.self.ctx.Done()
+              t.Stop()
+              return n, self.ctx.Err()
+            when ←.t.C
+            end
+          end
+        end
+      end
+
+      return n, err
+    end
+
+    def Close # () -> error
+      return self.r.Close()
+    end
+  end
+
+  def NewRateLimitedReader(ctx, r, limit) # (context.Context, io.ReadCloser, int64) -> io.ReadCloser
+    if limit <= 0
+      return r
+    end
+
+    return @RateLimitedReader.new(
+      r: r,
+      ctx: ctx,
+      bytes: int64(0),
+      start: time.Now(),
+      limit: limit
+    )
+  end
+end

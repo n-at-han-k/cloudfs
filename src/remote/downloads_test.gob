@@ -4,7 +4,7 @@ require "time"
 
 module Remote
   def newTestDownloader # () -> *Downloader
-    return NewDownloader("/tmp/mnt", nil, nil)
+    return NewDownloader("/tmp/mnt", nil, nil, int64(0))
   end
 
   def newTestDownloadJob(id, state) # (int, DownloadState) -> *DownloadJob

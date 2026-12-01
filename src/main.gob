@@ -115,6 +115,21 @@ module Main
             pollInterval = parsed
           end
 
+          transferFlag, err = cmd2.Flags().GetString("transfer-speed")
+          if err
+            return err
+          end
+
+          transferSpeed = int64(0)
+          transferFlag = strings.TrimSpace(transferFlag)
+          if transferFlag != ""
+            parsedSpeed, parseErr = mounts.ParseTransferSpeed(transferFlag)
+            if parseErr != nil
+              return parseErr
+            end
+            transferSpeed = parsedSpeed
+          end
+
           if logFile == "" && name != ""
             logFile = mounts.MountLogPath(name)
           end
@@ -139,7 +154,8 @@ module Main
             RemoteInsecure: remoteInsecure,
 
             PollInterval:     pollInterval,
-            DownloadTimeout: 300 * time.Second
+            DownloadTimeout:  300 * time.Second,
+            TransferSpeed:    transferSpeed
           )
 
           ctx, cancel = signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)

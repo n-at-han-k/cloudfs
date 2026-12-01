@@ -15,6 +15,7 @@ module Mounts
     attr_accessor :RemoteInsecure, bool   # `json:"remote_insecure"`
     attr_accessor :Owner,          string # `json:"owner"`
     attr_accessor :PollInterval,   string # `json:"poll_interval"`
+    attr_accessor :TransferSpeed,  string # `json:"transfer_speed"`
   end
 
   def ValidateName(name) # (string) -> error

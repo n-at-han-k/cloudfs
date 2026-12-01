@@ -44,6 +44,7 @@ module Cmd
     cmd.Flags().Bool("remote-insecure", false, "skip TLS verification for remote WebDAV")
     cmd.Flags().String("log-file", "", "log file path (defaults to mount log path when --name is set)")
     cmd.Flags().String("poll-interval", "", "how often to rescan the remote, e.g. 30s (default 30s)")
+    cmd.Flags().String("transfer-speed", "", "max transfer speed, e.g. 1MB/s (default unlimited)")
 
     return cmd
   end
@@ -84,6 +85,19 @@ module Cmd
           _, parseErr = time.ParseDuration(pollInterval)
           if parseErr != nil
             return fmt.Errorf("invalid --poll-interval %s: %w", pollInterval, parseErr)
+          end
+        end
+
+        transferSpeed, err = c.Flags().GetString("transfer-speed")
+        if err
+          return err
+        end
+
+        transferSpeed = strings.TrimSpace(transferSpeed)
+        if transferSpeed != ""
+          _, parseErr = mounts.ParseTransferSpeed(transferSpeed)
+          if parseErr != nil
+            return fmt.Errorf("invalid --transfer-speed %s: %w", transferSpeed, parseErr)
           end
         end
         force, err = c.Flags().GetBool("force")
@@ -134,7 +148,8 @@ module Cmd
           RemoteUser: remoteUser,
           RemoteInsecure: remoteInsecure,
           Owner: owner,
-          PollInterval: pollInterval
+          PollInterval: pollInterval,
+          TransferSpeed: transferSpeed
         )
 
         if (err = mounts.SaveConfig(cfg))
@@ -156,6 +171,7 @@ module Cmd
     cmd.Flags().String("owner", "", "registered CloudFS owner to verify")
     cmd.Flags().Bool("force", false, "overwrite existing mount config")
     cmd.Flags().String("poll-interval", "", "how often to rescan the remote, e.g. 30s (default 30s)")
+    cmd.Flags().String("transfer-speed", "", "max transfer speed, e.g. 1MB/s (default unlimited)")
 
     return cmd
   end

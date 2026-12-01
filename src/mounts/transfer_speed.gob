@@ -1,0 +1,63 @@
+require "errors"
+require "fmt"
+require "strconv"
+require "strings"
+
+module Mounts
+  def ParseTransferSpeed(s) # (string) -> (int64, error)
+    v = strings.TrimSpace(s)
+    if v == "" || v == "0"
+      return int64(0), nil
+    end
+
+    lower = strings.ToLower(v)
+    lower = strings.TrimSuffix(lower, "/s")
+
+    mult = int64(1)
+    num = lower
+
+    if strings.HasSuffix(lower, "kib")
+      mult = int64(1024)
+      num = strings.TrimSuffix(lower, "kib")
+    elsif strings.HasSuffix(lower, "mib")
+      mult = int64(1024 * 1024)
+      num = strings.TrimSuffix(lower, "mib")
+    elsif strings.HasSuffix(lower, "gib")
+      mult = int64(1024 * 1024 * 1024)
+      num = strings.TrimSuffix(lower, "gib")
+    elsif strings.HasSuffix(lower, "kb")
+      mult = int64(1000)
+      num = strings.TrimSuffix(lower, "kb")
+    elsif strings.HasSuffix(lower, "mb")
+      mult = int64(1000 * 1000)
+      num = strings.TrimSuffix(lower, "mb")
+    elsif strings.HasSuffix(lower, "gb")
+      mult = int64(1000 * 1000 * 1000)
+      num = strings.TrimSuffix(lower, "gb")
+    elsif strings.HasSuffix(lower, "b")
+      mult = int64(1)
+      num = strings.TrimSuffix(lower, "b")
+    end
+
+    num = strings.TrimSpace(num)
+    if num == ""
+      return int64(0), fmt.Errorf("invalid transfer speed: %s", s)
+    end
+
+    n, err = strconv.ParseFloat(num, 64)
+    if err != nil
+      return int64(0), fmt.Errorf("invalid transfer speed: %s", s)
+    end
+
+    if n <= 0
+      return int64(0), errors.New("transfer speed must be positive")
+    end
+
+    bytes = int64(n * float64(mult))
+    if bytes <= 0
+      return int64(0), errors.New("transfer speed must be positive")
+    end
+
+    return bytes, nil
+  end
+end

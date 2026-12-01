@@ -53,7 +53,7 @@ jobs:
         shell: dbus-run-session -- bash --noprofile --norc -eo pipefail {0}
         run: |
           eval "$(printf '\n' | gnome-keyring-daemon --unlock --components=secrets)"
-          nix develop --command rake test:e2e:${{ matrix.test }}
+          nix develop .#ci --command rake test:e2e:${{ matrix.test }}
 
       - name: Dump e2e logs on failure
         if: failure()

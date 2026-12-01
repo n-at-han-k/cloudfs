@@ -133,5 +133,30 @@
             fi
           '';
         };
+
+        devShells.ci = pkgs.mkShell {
+          nativeBuildInputs = with pkgs; [
+            pkg-config
+          ];
+
+          buildInputs = with pkgs; [
+            gems
+            gems.wrappedRuby
+
+            go_1_27
+
+            fuse3
+            libxml2
+            sqlite
+          ];
+
+          shellHook = ''
+            export GEM_PATH="${gems}/${pkgs.ruby_4_0.gemPath}"''${GEM_PATH:+:$GEM_PATH}
+            export BUNDLE_FORCE_RUBY_PLATFORM=false
+            export BUNDLE_GEMFILE="$PWD/Gemfile"
+            export BUNDLE_FROZEN=false
+            export PATH="$PWD/build:$PWD/bin:$PWD/hack:$PATH"
+          '';
+        };
       });
 }

@@ -182,6 +182,11 @@ module Mounts
       args = append(args, cfg.PollInterval)
     end
 
+    if cfg.TransferSpeed != ""
+      args = append(args, "--transfer-speed")
+      args = append(args, cfg.TransferSpeed)
+    end
+
     c = exec.Command(exe, *args)
     c.Stdout = logFile
     c.Stderr = logFile

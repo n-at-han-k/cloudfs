@@ -87,9 +87,10 @@ module Remote
   end
 
   class Uploader
-    attr_accessor :mountpoint, string
-    attr_accessor :journal, @@journal.Journal
-    attr_accessor :client, @@Client
+    attr_accessor :mountpoint,    string
+    attr_accessor :journal,        @@journal.Journal
+    attr_accessor :client,        @@Client
+    attr_accessor :transferSpeed,  int64
 
     attr_accessor :mu,   @@sync.Mutex
     attr_accessor :next, int
@@ -589,6 +590,9 @@ module Remote
 
     def copyWithControl(ctx, job, f, writer, stream) # (context.Context, *UploadJob, *os.File, *tusgo.ChunkedWriter, *tusgo.Stream) -> error
       buf = make(Array[byte], 32 * 1024)
+      limit = self.transferSpeed
+      start = time.Now()
+      sent = int64(0)
 
       loop do
         case
@@ -624,6 +628,44 @@ module Remote
 
             job.BytesSent = stream.Tell()
             job.UpdatedAt = time.Now().Unix()
+            sent = sent + int64(n)
+
+            if limit > 0
+              elapsed = time.Since(start)
+              want = time.Duration(sent * int64(time.Second) / limit)
+              if want > elapsed
+                wait = want - elapsed
+                t = time.NewTimer(wait)
+                case
+                when ←.ctx.Done()
+                  t.Stop()
+                  return ctx.Err()
+                when ←.job.cancel
+                  t.Stop()
+                  self.setState(job, UploadCanceled)
+                  return context.Canceled
+                when ←.job.pause
+                  t.Stop()
+                  self.setState(job, UploadPaused)
+                  if (err = self.waitResume(ctx, job))
+                    return err
+                  end
+
+                  _, syncErr = stream.Sync()
+                  if syncErr != nil
+                    return fmt.Errorf("tus sync: %w", syncErr)
+                  end
+
+                  _, seekErr = f.Seek(stream.Tell(), io.SeekStart)
+                  if seekErr != nil
+                    return seekErr
+                  end
+
+                  writer = tusgo.NewChunkedWriter(stream, 2 * 1024 * 1024)
+                when ←.t.C
+                end
+              end
+            end
           end
 
           if readErr == io.EOF
@@ -645,11 +687,12 @@ module Remote
     end
   end
 
-  def NewUploader(mountpoint, journal, client) # (string, *journal.Journal, *Client) -> *Uploader
+  def NewUploader(mountpoint, journal, client, transferSpeed) # (string, *journal.Journal, *Client, int64) -> *Uploader
     return @Uploader.new(
       mountpoint: mountpoint,
       journal: journal,
       client: client,
+      transferSpeed: transferSpeed,
       mu: @sync.Mutex.new(),
       jobs: make(Hash[int, @@UploadJob])
     )

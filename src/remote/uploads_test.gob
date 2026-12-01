@@ -4,7 +4,7 @@ require "time"
 
 module Remote
   def newTestUploader # () -> *Uploader
-    return NewUploader("/tmp/mnt", nil, nil)
+    return NewUploader("/tmp/mnt", nil, nil, int64(0))
   end
 
   def newTestUploadJob(id, state) # (int, UploadState) -> *UploadJob
