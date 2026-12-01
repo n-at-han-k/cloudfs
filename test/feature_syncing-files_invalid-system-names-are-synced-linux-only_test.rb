@@ -8,6 +8,11 @@ require "helper"
 class FeatureSyncingFilesInvalidSystemNamesAreSyncedLinuxOnlyTest < E2E::Case
   host "feature-syncing-files-invalid-system-names-are-synced-linux", port: 18642
 
+  step "Given server and mount are ready" do
+    reset
+    server_up
+  end
+
   step "Given user \"Alice\" has created folder \"CON\" in the server" do
     server_mkdir "CON"
     settle
@@ -19,18 +24,16 @@ class FeatureSyncingFilesInvalidSystemNamesAreSyncedLinuxOnlyTest < E2E::Case
   end
 
   step "And user \"Alice\" has uploaded file with content \"server content\" to \"/PRN\" in the server" do
-    server_write "/PRN", "server content"
+    server_write "PRN", "server content"
     settle
   end
 
   step "And user \"Alice\" has uploaded file with content \"server content\" to \"/foo%\" in the server" do
-    server_write "/foo%", "server content"
+    server_write "foo%", "server content"
     settle
   end
 
-  step "And user \"Alice\" has set up a client with default settings" do
-    reset
-    server_up
+  step "And mount is up" do
     mount_up "ta"
     settle
   end
@@ -60,11 +63,11 @@ class FeatureSyncingFilesInvalidSystemNamesAreSyncedLinuxOnlyTest < E2E::Case
   end
 
   step "And as \"Alice\" file \"/PRN\" should exist in the server" do
-    server[:files].should.include "/PRN"
+    server[:files].should.include "PRN"
   end
 
   step "And as \"Alice\" file \"/foo%\" should exist in the server" do
-    server[:files].should.include "/foo%"
+    server[:files].should.include "foo%"
   end
 
 end

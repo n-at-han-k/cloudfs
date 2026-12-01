@@ -8,14 +8,17 @@ require "helper"
 class FeatureSyncingFilesManySubfoldersCanBeSyncedTest < E2E::Case
   host "feature-syncing-files-many-subfolders-can-be-synced", port: 18638
 
+  step "Given server and mount are ready" do
+    reset
+    server_up
+  end
+
   step "Given user \"Alice\" has created folder \"parent\" in the server" do
     server_mkdir "parent"
     settle
   end
 
-  step "And user \"Alice\" has set up a client with default settings" do
-    reset
-    server_up
+  step "And mount is up" do
     mount_up "ta"
     settle
   end

@@ -8,6 +8,11 @@ require "helper"
 class FeatureSyncingFilesSyncingAllFilesAndFoldersFromTheServerTest < E2E::Case
   host "feature-syncing-files-syncing-all-files-and-folders-from-the", port: 18634
 
+  step "Given server and mount are ready" do
+    reset
+    server_up
+  end
+
   step "Given user \"Alice\" has created folder \"simple-folder\" in the server" do
     server_mkdir "simple-folder"
     settle
@@ -23,9 +28,7 @@ class FeatureSyncingFilesSyncingAllFilesAndFoldersFromTheServerTest < E2E::Case
     settle
   end
 
-  step "And user \"Alice\" has set up a client with default settings" do
-    reset
-    server_up
+  step "And mount is up" do
     mount_up "ta"
     settle
   end

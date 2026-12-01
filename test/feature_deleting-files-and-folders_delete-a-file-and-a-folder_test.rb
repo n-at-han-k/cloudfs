@@ -8,6 +8,11 @@ require "helper"
 class FeatureDeletingFilesAndFoldersDeleteAFileAndAFolderTest < E2E::Case
   host "feature-deleting-files-and-folders-delete-a-file-and-a-folde", port: 18600
 
+  step "Given server and mount are ready" do
+    reset
+    server_up
+  end
+
   step "Given user \"Alice\" has uploaded file with content \"test file 1\" to \"textfile1.txt\" in the server" do
     server_write "textfile1.txt", "test file 1"
     settle
@@ -28,9 +33,7 @@ class FeatureDeletingFilesAndFoldersDeleteAFileAndAFolderTest < E2E::Case
     settle
   end
 
-  step "And user \"Alice\" has set up a client with default settings" do
-    reset
-    server_up
+  step "And mount is up" do
     mount_up "ta"
     settle
   end

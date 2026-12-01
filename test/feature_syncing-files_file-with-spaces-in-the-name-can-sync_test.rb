@@ -8,9 +8,12 @@ require "helper"
 class FeatureSyncingFilesFileWithSpacesInTheNameCanSyncTest < E2E::Case
   host "feature-syncing-files-file-with-spaces-in-the-name-can-sync", port: 18622
 
-  step "Given user \"Alice\" has set up a client with default settings" do
+  step "Given server and mount are ready" do
     reset
     server_up
+  end
+
+  step "And mount is up" do
     mount_up "ta"
     settle
   end

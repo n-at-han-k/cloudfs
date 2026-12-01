@@ -8,9 +8,12 @@ require "helper"
 class FeatureSyncingFilesSyncingALocalFolderHavingSpecialCharactersToTheServerTest < E2E::Case
   host "feature-syncing-files-syncing-a-local-folder-having-special", port: 18625
 
-  step "Given user \"Alice\" has set up a client with default settings" do
+  step "Given server and mount are ready" do
     reset
     server_up
+  end
+
+  step "And mount is up" do
     mount_up "ta"
     settle
   end

@@ -8,6 +8,36 @@ require "helper"
 class FeatureMoveFileAndFolderMoveFilesFromOneFolderToAnotherTest < E2E::Case
   host "feature-move-file-and-folder-move-files-from-one-folder-to-a", port: 18607
 
+  step "Given server and mount are ready" do
+    reset
+    server_up
+  end
+
+  step "And user \"Alice\" has created folder \"folder1\" in the server" do
+    server_mkdir "folder1"
+    settle
+  end
+
+  step "And user \"Alice\" has created folder \"folder1/folder2\" in the server" do
+    server_mkdir "folder1/folder2"
+    settle
+  end
+
+  step "And user \"Alice\" has created folder \"folder1/folder2/folder3\" in the server" do
+    server_mkdir "folder1/folder2/folder3"
+    settle
+  end
+
+  step "And user \"Alice\" has created folder \"folder1/folder2/folder3/folder4\" in the server" do
+    server_mkdir "folder1/folder2/folder3/folder4"
+    settle
+  end
+
+  step "And user \"Alice\" has created folder \"folder1/folder2/folder3/folder4/folder5\" in the server" do
+    server_mkdir "folder1/folder2/folder3/folder4/folder5"
+    settle
+  end
+
   step "Given user \"Alice\" has uploaded file with content \"test file 1\" to \"folder1/file1.txt\" in the server" do
     server_write "folder1/file1.txt", "test file 1"
     settle
@@ -18,9 +48,7 @@ class FeatureMoveFileAndFolderMoveFilesFromOneFolderToAnotherTest < E2E::Case
     settle
   end
 
-  step "And user \"Alice\" has set up a client with default settings" do
-    reset
-    server_up
+  step "And mount is up" do
     mount_up "ta"
     settle
   end

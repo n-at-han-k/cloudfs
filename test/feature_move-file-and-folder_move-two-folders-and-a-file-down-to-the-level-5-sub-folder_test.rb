@@ -8,6 +8,36 @@ require "helper"
 class FeatureMoveFileAndFolderMoveTwoFoldersAndAFileDownToTheLevel5SubFolderTest < E2E::Case
   host "feature-move-file-and-folder-move-two-folders-and-a-file-dow", port: 18605
 
+  step "Given server and mount are ready" do
+    reset
+    server_up
+  end
+
+  step "And user \"Alice\" has created folder \"folder1\" in the server" do
+    server_mkdir "folder1"
+    settle
+  end
+
+  step "And user \"Alice\" has created folder \"folder1/folder2\" in the server" do
+    server_mkdir "folder1/folder2"
+    settle
+  end
+
+  step "And user \"Alice\" has created folder \"folder1/folder2/folder3\" in the server" do
+    server_mkdir "folder1/folder2/folder3"
+    settle
+  end
+
+  step "And user \"Alice\" has created folder \"folder1/folder2/folder3/folder4\" in the server" do
+    server_mkdir "folder1/folder2/folder3/folder4"
+    settle
+  end
+
+  step "And user \"Alice\" has created folder \"folder1/folder2/folder3/folder4/folder5\" in the server" do
+    server_mkdir "folder1/folder2/folder3/folder4/folder5"
+    settle
+  end
+
   step "And user \"Alice\" has created folder \"test-folder1\" in the server" do
     server_mkdir "test-folder1"
     settle
@@ -23,9 +53,7 @@ class FeatureMoveFileAndFolderMoveTwoFoldersAndAFileDownToTheLevel5SubFolderTest
     settle
   end
 
-  step "And user \"Alice\" has set up a client with default settings" do
-    reset
-    server_up
+  step "And mount is up" do
     mount_up "ta"
     settle
   end
