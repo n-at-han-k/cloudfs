@@ -34,23 +34,9 @@ module Main
         log.Debug().Str("cause", req.Cause.Kind.String()).Str("path", req.Cause.Path).Int("queued", len(self.requests)).Int("cap", cap(self.requests)).Msg("sync: enqueued")
         return true
       else
-        log.Debug().Str("cause", req.Cause.Kind.String()).Str("path", req.Cause.Path).Int("queued", len(self.requests)).Int("cap", cap(self.requests)).Msg("sync: coalesced request; sync already pending")
+        log.Warn().Str("cause", req.Cause.Kind.String()).Str("path", req.Cause.Path).Int("queued", len(self.requests)).Int("cap", cap(self.requests)).Msg("sync: dropped request")
         return false
       end
-    end
-
-    def drainRequests # () -> int
-      drained = 0
-      loop do
-        case
-        when _ = ←.self.requests
-          drained += 1
-        else
-          break
-        end
-      end
-
-      return drained
     end
 
     def Run(ctx) # (context.Context)
@@ -59,8 +45,6 @@ module Main
         when ←.ctx.Done()
           return
         when req = ←.self.requests
-          self.drainRequests()
-
           log.Info().Str("cause", req.Cause.Kind.String()).Str("path", req.Cause.Path).Msg("sync")
 
           scanGen, err = self.journal.Meta.NextScanGen()
@@ -851,7 +835,7 @@ module Main
       client: client,
       downloader: downloader,
       uploader: uploader,
-      requests: make(Chan[SyncRequest], 1)
+      requests: make(Chan[SyncRequest], 128)
     )
   end
 end

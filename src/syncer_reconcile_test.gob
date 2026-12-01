@@ -265,36 +265,4 @@ module Main
       t.Fatalf("unexpected op: %v", a.Op)
     end
   end
-
-  def TestSyncerDrainRequests(t) # (*testing.T) -> ()
-    ch = make(Chan[SyncRequest], 4)
-    s = Syncer.new(requests: ch)
-
-    drained = s.drainRequests()
-    if drained != 0
-      t.Fatalf("drained empty: %d", drained)
-    end
-
-    s.Request(SyncRequest.new(Cause: directory.Event.new(Kind: directory.Rescan)))
-    s.Request(SyncRequest.new(Cause: directory.Event.new(Kind: directory.Rescan)))
-    s.Request(SyncRequest.new(Cause: directory.Event.new(Kind: directory.Rescan)))
-
-    if len(ch) != 3
-      t.Fatalf("queued: %d", len(ch))
-    end
-
-    drained = s.drainRequests()
-    if drained != 3
-      t.Fatalf("drained: %d", drained)
-    end
-
-    if len(ch) != 0
-      t.Fatalf("remaining: %d", len(ch))
-    end
-
-    drained = s.drainRequests()
-    if drained != 0
-      t.Fatalf("drained after empty: %d", drained)
-    end
-  end
 end
