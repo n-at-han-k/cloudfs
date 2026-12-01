@@ -101,6 +101,7 @@ jobs:
           chmod 700 ~/.gnupg
           printf '%s\n' "pinentry-mode loopback" > ~/.gnupg/gpg.conf
           printf '%s\n' "allow-loopback-pinentry" > ~/.gnupg/gpg-agent.conf
+          printf '%s\n' "allow-preset-passphrase" >> ~/.gnupg/gpg-agent.conf
           gpgconf --kill gpg-agent || true
           printf '%s' "$GPG_PRIVATE_KEY" | gpg --batch --import
           KEY_ID=$(gpg --list-secret-keys --with-colons | awk -F: '/^sec:/ {print $5; exit}')
@@ -113,14 +114,11 @@ jobs:
         if: steps.tag.outputs.exists != 'true'
         run: |
           set -euo pipefail
-          cat > ~/.rpmmacros <<MACROS
-          %_signature gpg
-          %_gpg_name $KEY_ID
-          %__gpg /usr/bin/gpg
-          %__gpg_sign_cmd %{__gpg} --batch --no-verbose --no-armor --pinentry-mode loopback %{?_gpg_sign_cmd_extra_args} -u "%{_gpg_name}" -sbo %{__signature_filename} %{__plaintext_filename}
-          MACROS
+          printf '%%_gpg_name %s\n' "$KEY_ID" > ~/.rpmmacros
           if [ -n "${GPG_PASSPHRASE:-}" ]; then
-            printf '%%_gpg_sign_cmd_extra_args --passphrase %s\n' "$GPG_PASSPHRASE" >> ~/.rpmmacros
+            keygrip=$(gpg --with-keygrip --list-secret-keys "$KEY_ID" | awk '/Keygrip/ { print $3; exit }')
+            preset=$(find /usr/lib -name gpg-preset-passphrase -type f 2>/dev/null | head -1)
+            printf '%s' "$GPG_PASSPHRASE" | "$preset" --preset "$keygrip"
           fi
           rpmsign --addsign dist/*.rpm
 
@@ -188,6 +186,7 @@ jobs:
           chmod 700 ~/.gnupg
           printf '%s\n' "pinentry-mode loopback" > ~/.gnupg/gpg.conf
           printf '%s\n' "allow-loopback-pinentry" > ~/.gnupg/gpg-agent.conf
+          printf '%s\n' "allow-preset-passphrase" >> ~/.gnupg/gpg-agent.conf
           gpgconf --kill gpg-agent || true
           printf '%s' "$GPG_PRIVATE_KEY" | gpg --batch --import
           KEY_ID=$(gpg --list-secret-keys --with-colons | awk -F: '/^sec:/ {print $5; exit}')
@@ -254,14 +253,11 @@ jobs:
           cp "dist/cloudfs-${VERSION}-1.x86_64.rpm" "$repo/rpm/x86_64/"
           cp "dist/cloudfs-${VERSION}-1.aarch64.rpm" "$repo/rpm/aarch64/"
 
-          cat > ~/.rpmmacros <<MACROS
-          %_signature gpg
-          %_gpg_name $KEY_ID
-          %__gpg /usr/bin/gpg
-          %__gpg_sign_cmd %{__gpg} --batch --no-verbose --no-armor --pinentry-mode loopback %{?_gpg_sign_cmd_extra_args} -u "%{_gpg_name}" -sbo %{__signature_filename} %{__plaintext_filename}
-          MACROS
+          printf '%%_gpg_name %s\n' "$KEY_ID" > ~/.rpmmacros
           if [ -n "${GPG_PASSPHRASE:-}" ]; then
-            printf '%%_gpg_sign_cmd_extra_args --passphrase %s\n' "$GPG_PASSPHRASE" >> ~/.rpmmacros
+            keygrip=$(gpg --with-keygrip --list-secret-keys "$KEY_ID" | awk '/Keygrip/ { print $3; exit }')
+            preset=$(find /usr/lib -name gpg-preset-passphrase -type f 2>/dev/null | head -1)
+            printf '%s' "$GPG_PASSPHRASE" | "$preset" --preset "$keygrip"
           fi
 
           for arch in x86_64 aarch64; do
