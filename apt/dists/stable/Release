@@ -1,0 +1,32 @@
+Architectures: amd64 arm64
+Codename: stable
+Components: main
+Date: Tue, 01 Dec 2026 23:27:23 +0000
+Description: CloudFS apt repository
+Label: cloudfs
+Origin: cloudfs
+Suite: stable
+MD5Sum:
+ dfa50fda72d491af281fb0009bdef03f              180 Release
+ 3b5d092ad792ecf62c8b6f8e61726fdc              540 main/binary-amd64/Packages
+ 88d0b0df47ce3fc49518e5de9236bf0b              397 main/binary-amd64/Packages.gz
+ 866b74e9423d71fc23ad4bb967676a47              539 main/binary-arm64/Packages
+ 5f3a903a6c7b1b4fb0a2284949c263c1              397 main/binary-arm64/Packages.gz
+SHA1:
+ bcc8115daa5a2f6f07bcccd56c78a3c26c42b1ca              180 Release
+ 967c296be14d466420fc3c2fc06192325d21f09c              540 main/binary-amd64/Packages
+ e7ca07785a80af20a281bce211ab58a59f1d6bda              397 main/binary-amd64/Packages.gz
+ aa5020d4adcafc84a81920220680a10bf2663a43              539 main/binary-arm64/Packages
+ 32ba74789e1f85e9860c78b8c35d5bc86fe80395              397 main/binary-arm64/Packages.gz
+SHA256:
+ b9e6b54763d90aebb69dfce8e884b49a26926e016f85b23a1559f7b3d27fb582              180 Release
+ bdd702c9370e8e3b58de88549b2c8f86698ce5914b92bac3481afab45359c35a              540 main/binary-amd64/Packages
+ 05978ecf5eb582caa7f8983d4777ef580a3a601bacbb693297cbc8a4574f569c              397 main/binary-amd64/Packages.gz
+ ff15af4e35ff7fd3d83ff16d4f05471fab9b094c161367c6cfd042c280da66ee              539 main/binary-arm64/Packages
+ 253fc848b884e941e7edb98863c47918080db2835f440b38a940f63cd040ed9f              397 main/binary-arm64/Packages.gz
+SHA512:
+ 83e98d218a08e64a0bc300637ff129688c9e66eeb37e79d994bf41f893aabd3bcf1465c6c7263caf3d99ef038742188a6f06e2785299fdfd695ee57177bff0c6              180 Release
+ 035475411efd7d0b3b8aeee96266dcd7d430377b0815e35c40203164fbb116cf8b894d0a5d9b3e0ecb63f1c89aad6d5b2a1dab3a90bf8b47444f0bfa8042d529              540 main/binary-amd64/Packages
+ 5a4a063a9ad212fd9de44e2143353263c7c7a87bc911244febd7646c12e3f55f3520a7cb5306deac24ea6540d3720a06d15cc4ff2e2ba042e6210be832937ca1              397 main/binary-amd64/Packages.gz
+ 0e20b386d85bca4aac6ca980600f2644da669804a1c127b1e2c7cf1ef69047a514c5b894d383e3bc4de89129cf476a983aaecd7a6a5e8ab5023f8acbbaa9c7ac              539 main/binary-arm64/Packages
+ b1935c77174d76e92aea65b34763e6b90d5c873b20a77c601f7c1b1e606f92df5a2eb8c6749718e9d848baec753d131ca04a4f4cafcd6a659bdd1ab5e10bba1b              397 main/binary-arm64/Packages.gz

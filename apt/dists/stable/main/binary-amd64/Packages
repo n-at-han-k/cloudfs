@@ -1,0 +1,16 @@
+Package: cloudfs
+Version: 1.1.1
+Architecture: amd64
+Maintainer: Nathan K <nathankidd@hey.com>
+Installed-Size: 20191
+Filename: pool/main/c/cloudfs/cloudfs_1.1.1_amd64.deb
+Size: 10414104
+MD5sum: 340db162c82f030de567932403db9b6b
+SHA1: 6a6a01ecc395d60d10399ff02acbba7eb571c764
+SHA256: 23258123291b7ccef369a3da47f93c566530f0cdf392c5431a5c04606dc47586
+Section: utils
+Priority: optional
+Homepage: https://github.com/n-at-han-k/cloudfs
+Description: Virtual filesystem for cloud storage
+ CloudFS mounts cloud storage as a local virtual filesystem.
+
