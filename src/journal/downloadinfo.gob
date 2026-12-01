@@ -21,9 +21,12 @@ module Journal
     # Update hands the record to mutate and writes it back to the row, which
     # is created if it does not exist yet.
     def Update(mutate) # (func(*DownloadInfo)) -> error
+      self.downloads.mu.Lock()
+      defer self.downloads.mu.Unlock()
+
       mutate(self)
 
-      _, err = self.downloads.Exec(SET_DOWNLOADINFO_QUERY, self.Path, self.TmpFile, self.ETag, self.ErrorCount)
+      _, err = self.downloads.db.Exec(SET_DOWNLOADINFO_QUERY, self.Path, self.TmpFile, self.ETag, self.ErrorCount)
       if err
         return fmt.Errorf("journal: save downloadinfo %s: %w", self.Path, err)
       end
@@ -32,7 +35,10 @@ module Journal
     end
 
     protected def Delete # () -> error
-      _, err = self.downloads.Exec(DELETE_DOWNLOADINFO_QUERY, self.Path)
+      self.downloads.mu.Lock()
+      defer self.downloads.mu.Unlock()
+
+      _, err = self.downloads.db.Exec(DELETE_DOWNLOADINFO_QUERY, self.Path)
       if err
         return fmt.Errorf("journal: delete downloadinfo %s: %w", self.Path, err)
       end
@@ -45,7 +51,10 @@ module Journal
     include Table
 
     def FindByPath(path) # (string) -> (DownloadInfo, bool, error)
-      row = self.QueryRow(GET_DOWNLOADINFO_QUERY, path)
+      self.mu.Lock()
+      defer self.mu.Unlock()
+
+      row = self.db.QueryRow(GET_DOWNLOADINFO_QUERY, path)
       var :d, DownloadInfo
       err = row.Scan(@d.Path, @d.TmpFile, @d.ETag, @d.ErrorCount)
       if err == sql.ErrNoRows
@@ -60,7 +69,7 @@ module Journal
     end
   end
 
-  def NewDownloadInfoTable(db) # (*sql.DB) -> *DownloadInfoTable
-    return @DownloadInfoTable.new(Table: Table.new(db: db, name: "downloadinfo", createSQL: CREATE_DOWNLOADINFO_QUERY))
+  def NewDownloadInfoTable(db, mu) # (*sql.DB, *RecMutex) -> *DownloadInfoTable
+    return @DownloadInfoTable.new(Table: Table.new(db: db, mu: mu, name: "downloadinfo", createSQL: CREATE_DOWNLOADINFO_QUERY))
   end
 end

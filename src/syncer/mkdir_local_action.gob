@@ -14,14 +14,24 @@ module Syncer
 
       st, statErr = p.Stat()
       if statErr == nil
-        f, _, err = j.Files.FindByPath(self.Path)
-        if err
-          return err
+        jerr = j.Do(lambda { || # () -> error
+          f, _, ferr = j.Files.FindByPath(self.Path)
+          if ferr != nil
+            return ferr
+          end
+
+          ferr = f.RecordDir(directory.InodeOf(st), st.ModTime().Unix())
+          if ferr != nil
+            return ferr
+          end
+
+          return j.SetSynced(self.Entry.SyncedAt(self.Path, vfs.StateDownloaded, vfs.PinInherited, int64(0), int64(0)))
+        })
+        if jerr != nil
+          return jerr
         end
 
-        if (err = f.RecordDir(directory.InodeOf(st), st.ModTime().Unix()))
-          return err
-        end
+        return nil
       end
 
       return j.SetSynced(self.Entry.SyncedAt(self.Path, vfs.StateDownloaded, vfs.PinInherited, int64(0), int64(0)))

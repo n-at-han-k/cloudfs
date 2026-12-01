@@ -13,13 +13,15 @@ module Syncer
       st, serr = p.Stat()
       if serr != nil
         if errors.Is(serr, fs.ErrNotExist)
-          f, _, err = j.Files.FindByPath(self.Path)
-          if err
-            return err
-          end
+          return j.Do(lambda { || # () -> error
+            f, _, ferr = j.Files.FindByPath(self.Path)
+            if ferr != nil
+              return ferr
+            end
 
-          return f.Update(lambda { |row| # (*journal.File)
-            row.SyncError = "conflict: local missing"
+            return f.Update(lambda { |row| # (*journal.File)
+              row.SyncError = "conflict: local missing"
+            })
           })
         end
 
@@ -41,23 +43,26 @@ module Syncer
       # The record is keyed on the copy, since it is what identifies the base
       # version the copy was taken from. Keying it on the base would also have
       # it wiped by the Forget below.
-      rec, _, err = j.Conflicts.FindByPath(conflict)
-      if err
-        return err
-      end
+      return j.Do(lambda { || # () -> error
+        rec, _, ferr = j.Conflicts.FindByPath(conflict)
+        if ferr != nil
+          return ferr
+        end
 
-      if (err = rec.Update(lambda { |row| # (*journal.ConflictRecord)
-        row.BaseFileID = self.Entry.LastSyncedFileID
-        row.BaseEtag = self.Entry.LastSyncedEtag
-        row.BaseModTime = self.Entry.LastSyncedLocalMTime
-        row.BasePath = self.Path
-      }))
-        return err
-      end
+        ferr = rec.Update(lambda { |row| # (*journal.ConflictRecord)
+          row.BaseFileID = self.Entry.LastSyncedFileID
+          row.BaseEtag = self.Entry.LastSyncedEtag
+          row.BaseModTime = self.Entry.LastSyncedLocalMTime
+          row.BasePath = self.Path
+        })
+        if ferr != nil
+          return ferr
+        end
 
-      # The server's version is recreated at this path as a placeholder or as
-      # content on the next reconcile.
-      return j.Forget(self.Path)
+        # The server's version is recreated at this path as a placeholder or as
+        # content on the next reconcile.
+        return j.Forget(self.Path)
+      })
     end
   end
 end

@@ -16,24 +16,32 @@ module Journal
     include Table
 
     def Ensure(name) # (string) -> (int64, error)
-      _, err = self.Exec(INSERT_CHECKSUMTYPE_QUERY, name)
+      self.mu.Lock()
+      defer self.mu.Unlock()
+
+      _, err = self.db.Exec(INSERT_CHECKSUMTYPE_QUERY, name)
       if err
         return 0, err
       end
 
-      rec, ok, err = self.GetByName(name)
-      if err
-        return 0, err
-      end
-      if !ok
+      row = self.db.QueryRow(GET_CHECKSUMTYPE_BY_NAME_QUERY, name)
+      var :r, ChecksumTypeRecord
+      err = row.Scan(@r.ID, @r.Name)
+      if err == sql.ErrNoRows
         return 0, sql.ErrNoRows
       end
+      if err
+        return 0, err
+      end
 
-      return rec.ID, nil
+      return r.ID, nil
     end
 
     def GetByName(name) # (string) -> (ChecksumTypeRecord, bool, error)
-      row = self.QueryRow(GET_CHECKSUMTYPE_BY_NAME_QUERY, name)
+      self.mu.Lock()
+      defer self.mu.Unlock()
+
+      row = self.db.QueryRow(GET_CHECKSUMTYPE_BY_NAME_QUERY, name)
       var :r, ChecksumTypeRecord
       err = row.Scan(@r.ID, @r.Name)
       if err == sql.ErrNoRows
@@ -46,7 +54,10 @@ module Journal
     end
 
     def GetByID(id) # (int64) -> (ChecksumTypeRecord, bool, error)
-      row = self.QueryRow(GET_CHECKSUMTYPE_BY_ID_QUERY, id)
+      self.mu.Lock()
+      defer self.mu.Unlock()
+
+      row = self.db.QueryRow(GET_CHECKSUMTYPE_BY_ID_QUERY, id)
       var :r, ChecksumTypeRecord
       err = row.Scan(@r.ID, @r.Name)
       if err == sql.ErrNoRows
@@ -59,7 +70,7 @@ module Journal
     end
   end
 
-  def NewChecksumTypeTable(db) # (*sql.DB) -> *ChecksumTypeTable
-    return @ChecksumTypeTable.new(Table: Table.new(db: db, name: "checksumtype", createSQL: CREATE_CHECKSUMTYPE_QUERY))
+  def NewChecksumTypeTable(db, mu) # (*sql.DB, *RecMutex) -> *ChecksumTypeTable
+    return @ChecksumTypeTable.new(Table: Table.new(db: db, mu: mu, name: "checksumtype", createSQL: CREATE_CHECKSUMTYPE_QUERY))
   end
 end

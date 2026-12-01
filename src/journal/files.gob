@@ -292,7 +292,10 @@ module Journal
     # placeholder/file whose pin state asks for the content to be fetched or
     # given back.
     protected def Record(inode, mtime, size, localType) # (uint64, int64, int64, int) -> error
-      _, err = self.files.Exec(RECORD_LOCAL_QUERY, self.Path, inode, mtime, size, localType)
+      self.files.mu.Lock()
+      defer self.files.mu.Unlock()
+
+      _, err = self.files.db.Exec(RECORD_LOCAL_QUERY, self.Path, inode, mtime, size, localType)
       if err
         return fmt.Errorf("journal: record %s: %w", self.Path, err)
       end
@@ -301,7 +304,10 @@ module Journal
     end
 
     protected def RecordDir(inode, mtime) # (uint64, int64) -> error
-      _, err = self.files.Exec(RECORD_LOCAL_DIR_QUERY, self.Path, inode, mtime, int64(0), ItemTypeDirectory)
+      self.files.mu.Lock()
+      defer self.files.mu.Unlock()
+
+      _, err = self.files.db.Exec(RECORD_LOCAL_DIR_QUERY, self.Path, inode, mtime, int64(0), ItemTypeDirectory)
       if err
         return fmt.Errorf("journal: record dir %s: %w", self.Path, err)
       end
@@ -313,6 +319,9 @@ module Journal
     # fields the lambda leaves alone are written back as they were read, so
     # the path's local_seen is the only column Update does not touch.
     def Update(mutate) # (func(*File)) -> error
+      self.files.mu.Lock()
+      defer self.files.mu.Unlock()
+
       mutate(self)
 
       isDir = 0
@@ -330,7 +339,7 @@ module Journal
         hasDirtyPlaceholder = 1
       end
 
-      _, err = self.files.Exec(UPDATE_FILE_QUERY,
+      _, err = self.files.db.Exec(UPDATE_FILE_QUERY,
         isDir, self.Inode, self.LocalMTime, self.LocalSize,
         self.RemoteEtag, self.RemoteFileID, self.RemoteSize, self.RemotePerm,
         self.ContentChecksum, self.ContentChecksumType, self.State, self.PinState,
@@ -349,8 +358,11 @@ module Journal
     # given and marks every ancestor as having ignored remote children, so
     # reconcile does not read them as remote deletions.
     def Ignore(reason) # (string) -> error
+      self.files.mu.Lock()
+      defer self.files.mu.Unlock()
+
       if reason != ""
-        _, err = self.files.Exec("INSERT INTO files(path, sync_error) VALUES(?, ?) ON CONFLICT(path) DO UPDATE SET sync_error = excluded.sync_error", self.Path, reason)
+        _, err = self.files.db.Exec("INSERT INTO files(path, sync_error) VALUES(?, ?) ON CONFLICT(path) DO UPDATE SET sync_error = excluded.sync_error", self.Path, reason)
         if err
           return fmt.Errorf("journal: ignore %s: %w", self.Path, err)
         end
@@ -364,7 +376,7 @@ module Journal
         end
 
         p = p[0...i]
-        _, err = self.files.Exec("INSERT INTO files(path, ignored_children_remote) VALUES(?, 1) ON CONFLICT(path) DO UPDATE SET ignored_children_remote = 1", p)
+        _, err = self.files.db.Exec("INSERT INTO files(path, ignored_children_remote) VALUES(?, 1) ON CONFLICT(path) DO UPDATE SET ignored_children_remote = 1", p)
         if err
           return fmt.Errorf("journal: ignore ancestor %s: %w", p, err)
         end
@@ -376,11 +388,14 @@ module Journal
 
     # Children returns every record below the path.
     protected def Children # () -> ([]File, error)
+      self.files.mu.Lock()
+      defer self.files.mu.Unlock()
+
       if self.Path == ""
         return Array[File].new, nil
       end
 
-      rows, err = self.files.Query(CHILDREN_QUERY, self.likePrefix())
+      rows, err = self.files.db.Query(CHILDREN_QUERY, self.likePrefix())
       if err
         return nil, fmt.Errorf("journal: children of %s: %w", self.Path, err)
       end
@@ -393,7 +408,10 @@ module Journal
     # unchanged has to be marked seen, or reconcile reads the absence of a
     # sighting as the server having deleted it all.
     protected def MarkSubtreeSeen(scanGen) # (int64) -> error
-      _, err = self.files.Exec(MARK_SUBTREE_SEEN_QUERY, scanGen, self.Path, self.likePrefix())
+      self.files.mu.Lock()
+      defer self.files.mu.Unlock()
+
+      _, err = self.files.db.Exec(MARK_SUBTREE_SEEN_QUERY, scanGen, self.Path, self.likePrefix())
       if err
         return fmt.Errorf("journal: mark subtree seen %s: %w", self.Path, err)
       end
@@ -402,7 +420,10 @@ module Journal
     end
 
     protected def MarkSubtreeSeenLocal # () -> error
-      _, err = self.files.Exec(MARK_SUBTREE_SEEN_LOCAL_QUERY, self.Path, self.likePrefix())
+      self.files.mu.Lock()
+      defer self.files.mu.Unlock()
+
+      _, err = self.files.db.Exec(MARK_SUBTREE_SEEN_LOCAL_QUERY, self.Path, self.likePrefix())
       if err
         return fmt.Errorf("journal: mark subtree seen locally %s: %w", self.Path, err)
       end
@@ -414,7 +435,10 @@ module Journal
     # look at the path again. The row is created if it does not exist yet, so
     # a path the journal has never seen is still discoverable.
     protected def MakeLocalUnseen # () -> error
-      _, err = self.files.Exec(MAKE_LOCAL_UNSEEN_QUERY, self.Path)
+      self.files.mu.Lock()
+      defer self.files.mu.Unlock()
+
+      _, err = self.files.db.Exec(MAKE_LOCAL_UNSEEN_QUERY, self.Path)
       if err
         return fmt.Errorf("journal: make local unseen %s: %w", self.Path, err)
       end
@@ -426,7 +450,10 @@ module Journal
     # either it is touched itself, something below it is, it sits below
     # something that is, or the whole tree was requested.
     protected def AnyTouchedAt # () -> bool
-      row = self.files.QueryRow(ANY_TOUCHED_AT_QUERY, self.Path, self.likePrefix(), self.Path)
+      self.files.mu.Lock()
+      defer self.files.mu.Unlock()
+
+      row = self.files.db.QueryRow(ANY_TOUCHED_AT_QUERY, self.Path, self.likePrefix(), self.Path)
       var :one, int
       if (err = row.Scan(@one))
         return false
@@ -436,7 +463,10 @@ module Journal
     end
 
     protected def Forget # () -> error
-      _, err = self.files.Exec(FORGET_FILE_QUERY, self.Path)
+      self.files.mu.Lock()
+      defer self.files.mu.Unlock()
+
+      _, err = self.files.db.Exec(FORGET_FILE_QUERY, self.Path)
       if err
         return fmt.Errorf("journal: forget %s: %w", self.Path, err)
       end
@@ -451,11 +481,19 @@ module Journal
     # The empty path is the sync root. Cascading from there would empty the
     # table, so it only ever drops its own row.
     protected def ForgetSubtree # () -> error
+      self.files.mu.Lock()
+      defer self.files.mu.Unlock()
+
       if self.Path == ""
-        return self.Forget()
+        _, err = self.files.db.Exec(FORGET_FILE_QUERY, self.Path)
+        if err
+          return fmt.Errorf("journal: forget %s: %w", self.Path, err)
+        end
+
+        return nil
       end
 
-      _, err = self.files.Exec(FORGET_SUBTREE_QUERY, self.Path, self.likePrefix())
+      _, err = self.files.db.Exec(FORGET_SUBTREE_QUERY, self.Path, self.likePrefix())
       if err
         return fmt.Errorf("journal: forget subtree %s: %w", self.Path, err)
       end
@@ -468,8 +506,14 @@ module Journal
     include Table
 
     def Create # () -> error
-      if (err = self.Table.Create())
-        return err
+      self.mu.Lock()
+      defer self.mu.Unlock()
+
+      if self.createSQL != ""
+        _, err = self.db.Exec(self.createSQL)
+        if err
+          return err
+        end
       end
 
       Array[string].new(
@@ -500,7 +544,7 @@ module Journal
       ).each do |_, stmt|
         # A column that is already there fails here, which is how the
         # migration knows it has already been applied.
-        _, alterErr = self.Exec(stmt)
+        _, alterErr = self.db.Exec(stmt)
         if alterErr != nil
           log.Debug().Err(alterErr).Str("stmt", stmt).Msg("journal: migration already applied")
         end
@@ -510,7 +554,7 @@ module Journal
         "CREATE INDEX IF NOT EXISTS idx_files_inode ON files(inode)",
         "CREATE INDEX IF NOT EXISTS idx_files_remote_seen ON files(remote_seen)"
       ).each do |_, stmt|
-        _, err = self.Exec(stmt)
+        _, err = self.db.Exec(stmt)
         if err
           return err
         end
@@ -523,7 +567,10 @@ module Journal
     # comes back as an empty record bound to the table, so it can still be
     # recorded; ok says whether a row was there.
     def FindByPath(path) # (string) -> (File, bool, error)
-      f, ok, err = self.scanFile(self.QueryRow(GET_FILE_QUERY, path))
+      self.mu.Lock()
+      defer self.mu.Unlock()
+
+      f, ok, err = self.scanFile(self.db.QueryRow(GET_FILE_QUERY, path))
       if err
         return File.new(files: self, Path: path), false, fmt.Errorf("journal: find %s: %w", path, err)
       end
@@ -536,6 +583,9 @@ module Journal
     end
 
     def RecordRemote(e) # (File) -> (File, error)
+      self.mu.Lock()
+      defer self.mu.Unlock()
+
       e.files = self
 
       dir = 0
@@ -544,13 +594,13 @@ module Journal
       end
 
       if e.ContentChecksumType != ""
-        _, err = self.Exec(INSERT_CHECKSUMTYPE_QUERY, e.ContentChecksumType)
+        _, err = self.db.Exec(INSERT_CHECKSUMTYPE_QUERY, e.ContentChecksumType)
         if err
           return e, err
         end
       end
 
-      _, err = self.Exec(RECORD_REMOTE_QUERY, e.Path, dir, e.RemoteEtag, e.RemoteFileID, e.RemoteSize, e.RemotePerm, e.ContentChecksum, e.ContentChecksumType, e.RemoteSeen, e.RemoteModTime)
+      _, err = self.db.Exec(RECORD_REMOTE_QUERY, e.Path, dir, e.RemoteEtag, e.RemoteFileID, e.RemoteSize, e.RemotePerm, e.ContentChecksum, e.ContentChecksumType, e.RemoteSeen, e.RemoteModTime)
       if err
         return e, fmt.Errorf("journal: record remote %s: %w", e.Path, err)
       end
@@ -559,13 +609,16 @@ module Journal
     end
 
     def SetSynced(e) # (File) -> error
+      self.mu.Lock()
+      defer self.mu.Unlock()
+
       hdp = 0
       if e.HasDirtyPlaceholder
         hdp = 1
       end
 
       if e.ContentChecksumType != ""
-        _, err = self.Exec(INSERT_CHECKSUMTYPE_QUERY, e.ContentChecksumType)
+        _, err = self.db.Exec(INSERT_CHECKSUMTYPE_QUERY, e.ContentChecksumType)
         if err
           return err
         end
@@ -576,7 +629,7 @@ module Journal
         dir = 1
       end
 
-      _, err = self.Exec(SET_SYNCED_QUERY, e.Path, e.State, e.PinState, e.LastSyncedEtag, e.LastSyncedFileID, e.LastSyncedSize, e.RemotePerm, e.ContentChecksum, e.ContentChecksumType, e.LastSyncedLocalMTime, e.LastSyncedLocalSize, e.IgnoredChildrenRemote, hdp, e.Type, dir, e.LastSyncedPerm)
+      _, err = self.db.Exec(SET_SYNCED_QUERY, e.Path, e.State, e.PinState, e.LastSyncedEtag, e.LastSyncedFileID, e.LastSyncedSize, e.RemotePerm, e.ContentChecksum, e.ContentChecksumType, e.LastSyncedLocalMTime, e.LastSyncedLocalSize, e.IgnoredChildrenRemote, hdp, e.Type, dir, e.LastSyncedPerm)
       if err
         return fmt.Errorf("journal: set synced %s: %w", e.Path, err)
       end
@@ -585,7 +638,10 @@ module Journal
     end
 
     def DirtyPlaceholders # () -> ([]File, error)
-      rows, err = self.Query(DIRTY_PLACEHOLDERS_QUERY)
+      self.mu.Lock()
+      defer self.mu.Unlock()
+
+      rows, err = self.db.Query(DIRTY_PLACEHOLDERS_QUERY)
       if err
         return nil, fmt.Errorf("journal: list dirty placeholders: %w", err)
       end
@@ -638,7 +694,10 @@ module Journal
     end
 
     def Entries # () -> ([]File, error)
-      rows, err = self.Query(ALL_FILES_QUERY)
+      self.mu.Lock()
+      defer self.mu.Unlock()
+
+      rows, err = self.db.Query(ALL_FILES_QUERY)
       if err
         return nil, fmt.Errorf("journal: list files: %w", err)
       end
@@ -647,7 +706,10 @@ module Journal
     end
 
     def RemoteUnseen(scanGen) # (int64) -> ([]File, error)
-      rows, err = self.Query(REMOTE_UNSEEN_QUERY, scanGen)
+      self.mu.Lock()
+      defer self.mu.Unlock()
+
+      rows, err = self.db.Query(REMOTE_UNSEEN_QUERY, scanGen)
       if err
         return nil, err
       end
@@ -656,7 +718,10 @@ module Journal
     end
 
     def Paths(since) # (int64) -> ([]string, error)
-      rows, err = self.Query(ALL_PATHS_QUERY, since)
+      self.mu.Lock()
+      defer self.mu.Unlock()
+
+      rows, err = self.db.Query(ALL_PATHS_QUERY, since)
       if err
         return nil, fmt.Errorf("journal: list paths unseen since %d: %w", since, err)
       end
@@ -684,7 +749,10 @@ module Journal
     end
 
     def PathByInode(inode) # (uint64) -> (string, bool)
-      row = self.QueryRow(PATH_BY_INODE_QUERY, inode)
+      self.mu.Lock()
+      defer self.mu.Unlock()
+
+      row = self.db.QueryRow(PATH_BY_INODE_QUERY, inode)
       var :path, string
       if (err = row.Scan(@path))
         return "", false
@@ -697,7 +765,10 @@ module Journal
     # ClearIgnoredChildrenRemote resets the flag before a discovery run, so a
     # directory that no longer holds an ignored entry stops being protected.
     def ClearIgnoredChildrenRemote # () -> error
-      _, err = self.Exec(CLEAR_IGNORED_CHILDREN_QUERY)
+      self.mu.Lock()
+      defer self.mu.Unlock()
+
+      _, err = self.db.Exec(CLEAR_IGNORED_CHILDREN_QUERY)
       if err
         return fmt.Errorf("journal: clear ignored children: %w", err)
       end
@@ -706,6 +777,9 @@ module Journal
     end
 
     def ForgetUnseenLocalOnly(since, unreadable, jnl) # (int64, map[string]string, *Journal) -> error
+      self.mu.Lock()
+      defer self.mu.Unlock()
+
       paths, err = self.Paths(since)
       if err
         return err
@@ -784,7 +858,7 @@ module Journal
     end
   end
 
-  def NewFilesTable(db) # (*sql.DB) -> *FilesTable
-    return @FilesTable.new(Table: Table.new(db: db, name: "files", createSQL: CREATE_FILES_QUERY))
+  def NewFilesTable(db, mu) # (*sql.DB, *RecMutex) -> *FilesTable
+    return @FilesTable.new(Table: Table.new(db: db, mu: mu, name: "files", createSQL: CREATE_FILES_QUERY))
   end
 end

@@ -89,8 +89,58 @@
             gob-lang.source.sha256 = gobPack.sha256;
           };
         };
+        version = "1.0.0";
+
+        cloudfs = pkgs.buildGoModule {
+          pname = "cloudfs";
+          inherit version;
+          src = pkgs.stdenv.mkDerivation {
+            name = "cloudfs-transpiled-src";
+            src = self;
+            nativeBuildInputs = [ gems gems.wrappedRuby ];
+            buildPhase = ''
+              export HOME="$TMPDIR"
+              export LANG=C.UTF-8
+              export LC_ALL=C.UTF-8
+              mkdir -p out
+              gob transpile src -o ./out/src
+              cp go.mod go.sum out/
+            '';
+            installPhase = ''
+              cp -r out $out
+            '';
+          };
+
+          vendorHash = "sha256-nGwI4vzjvf9nd+GbjIWkFI0GcUtMW+GoK9hZrNwZPg0=";
+
+          nativeBuildInputs = [ pkgs.pkg-config ];
+          buildInputs = [ pkgs.fuse3 pkgs.libxml2 ];
+
+          env.CGO_ENABLED = "0";
+
+          subPackages = [ "./src" ];
+
+          postInstall = ''
+            mv $out/bin/src $out/bin/cloudfs
+          '';
+
+          meta = with pkgs.lib; {
+            description = "Virtual filesystem for cloud storage";
+            homepage = "https://github.com/n-at-han-k/cloudfs";
+            license = licenses.agpl3Plus;
+            mainProgram = "cloudfs";
+            platforms = platforms.linux;
+          };
+        };
       in
       {
+        packages = {
+          default = cloudfs;
+          inherit cloudfs;
+          deb = import ./debian.nix { inherit pkgs cloudfs version; };
+          rpm = import ./fedora.nix { inherit pkgs cloudfs version; };
+        };
+
         devShells.default = pkgs.mkShell {
           nativeBuildInputs = with pkgs; [
             pkg-config

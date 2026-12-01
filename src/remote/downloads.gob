@@ -179,12 +179,16 @@ module Remote
       err = self.download(ctx, job)
       if err
         if self.journal != nil
-          di, _, diErr = self.journal.DownloadInfo.FindByPath(job.Rel)
-          if diErr == nil
-            diErr = di.Update(lambda { |row| # (*journal.DownloadInfo)
+          diErr = self.journal.Do(lambda { || # () -> error
+            di, _, ferr = self.journal.DownloadInfo.FindByPath(job.Rel)
+            if ferr != nil
+              return ferr
+            end
+
+            return di.Update(lambda { |row| # (*journal.DownloadInfo)
               row.ErrorCount = row.ErrorCount + 1
             })
-          end
+          })
           if diErr != nil
             log.Warn().Err(diErr).Str("path", job.Rel).Msg("download: count error")
           end
@@ -213,36 +217,49 @@ module Remote
       resumed = false
       errCount = 0
       if self.journal != nil
-        di, ok, diErr = self.journal.DownloadInfo.FindByPath(job.Rel)
-        if diErr == nil && ok && di.TmpFile != ""
+        jerr = self.journal.Do(lambda { || # () -> error
+          di, ok, diErr = self.journal.DownloadInfo.FindByPath(job.Rel)
+          if diErr != nil
+            return diErr
+          end
+          unless ok
+            return nil
+          end
+          if di.TmpFile == ""
+            return nil
+          end
+
           if di.ETag != "" && job.FileID != "" && di.ETag != job.FileID
             rmErr = os.Remove(di.TmpFile)
             if rmErr != nil && !errors.Is(rmErr, fs.ErrNotExist)
               return rmErr
             end
 
-            if (err = di.Delete())
-              return err
-            end
-          else
-            stTmp, stErr = os.Stat(di.TmpFile)
-            if stErr == nil && !stTmp.IsDir()
-              f, openErr = os.OpenFile(di.TmpFile, os.O_RDWR, 0644)
-              if openErr == nil
-                _, seekErr = f.Seek(stTmp.Size(), io.SeekStart)
-                if seekErr != nil
-                  f.Close()
-                  return seekErr
-                end
+            return di.Delete()
+          end
 
-                tmp = f
-                job.TmpName = di.TmpFile
-                job.Offset = stTmp.Size()
-                errCount = di.ErrorCount
-                resumed = true
+          stTmp, stErr = os.Stat(di.TmpFile)
+          if stErr == nil && !stTmp.IsDir()
+            f, openErr = os.OpenFile(di.TmpFile, os.O_RDWR, 0644)
+            if openErr == nil
+              _, seekErr = f.Seek(stTmp.Size(), io.SeekStart)
+              if seekErr != nil
+                f.Close()
+                return seekErr
               end
+
+              tmp = f
+              job.TmpName = di.TmpFile
+              job.Offset = stTmp.Size()
+              errCount = di.ErrorCount
+              resumed = true
             end
           end
+
+          return nil
+        })
+        if jerr != nil
+          return jerr
         end
       end
 
@@ -257,16 +274,19 @@ module Remote
       end
 
       if self.journal != nil
-        di, _, err = self.journal.DownloadInfo.FindByPath(job.Rel)
-        if err
-          return err
-        end
+        err = self.journal.Do(lambda { || # () -> error
+          di, _, ferr = self.journal.DownloadInfo.FindByPath(job.Rel)
+          if ferr != nil
+            return ferr
+          end
 
-        if (err = di.Update(lambda { |row| # (*journal.DownloadInfo)
-          row.TmpFile = job.TmpName
-          row.ETag = job.FileID
-          row.ErrorCount = errCount
-        }))
+          return di.Update(lambda { |row| # (*journal.DownloadInfo)
+            row.TmpFile = job.TmpName
+            row.ETag = job.FileID
+            row.ErrorCount = errCount
+          })
+        })
+        if err != nil
           return err
         end
       end
@@ -329,50 +349,58 @@ module Remote
       end
 
       if self.journal != nil
-        st, statErr = os.Stat(job.Path)
-        if statErr == nil
-          f, _, err = self.journal.Files.FindByPath(job.Rel)
-          if err
-            return err
+        jerr = self.journal.Do(lambda { || # () -> error
+          st, statErr = os.Stat(job.Path)
+          if statErr == nil
+            f, _, ferr = self.journal.Files.FindByPath(job.Rel)
+            if ferr != nil
+              return ferr
+            end
+
+            ferr = f.Update(lambda { |row| # (*journal.File)
+              row.State = vfs.StateDownloaded
+              row.PinState = vfs.PinInherited
+            })
+            if ferr != nil
+              return ferr
+            end
+
+            ferr = f.Record(directory.InodeOf(st), st.ModTime().Unix(), st.Size(), journal.ItemTypeFile)
+            if ferr != nil
+              return ferr
+            end
+
+            f, _, ferr = self.journal.Files.FindByPath(job.Rel)
+            if ferr != nil
+              return ferr
+            end
+
+            if etag != ""
+              f.RemoteEtag = etag
+            end
+            if fileID != ""
+              f.RemoteFileID = fileID
+            end
+            if size > 0
+              f.RemoteSize = size
+            end
+
+            ferr = self.journal.SetSynced(f.SyncedAt(job.Rel, vfs.StateDownloaded, vfs.PinInherited, st.ModTime().Unix(), st.Size()))
+            if ferr != nil
+              return ferr
+            end
           end
 
-          if (err = f.Update(lambda { |row| # (*journal.File)
-            row.State = vfs.StateDownloaded
-            row.PinState = vfs.PinInherited
-          }))
-            return err
+          di, _, ferr = self.journal.DownloadInfo.FindByPath(job.Rel)
+          if ferr != nil
+            return ferr
           end
 
-          if (err = f.Record(directory.InodeOf(st), st.ModTime().Unix(), st.Size(), journal.ItemTypeFile))
-            return err
-          end
-
-          f, _, err = self.journal.Files.FindByPath(job.Rel)
-          if err
-            return err
-          end
-
-          if etag != ""
-            f.RemoteEtag = etag
-          end
-          if fileID != ""
-            f.RemoteFileID = fileID
-          end
-          if size > 0
-            f.RemoteSize = size
-          end
-
-          if (err = self.journal.SetSynced(f.SyncedAt(job.Rel, vfs.StateDownloaded, vfs.PinInherited, st.ModTime().Unix(), st.Size())))
-            return err
-          end
+          return di.Delete()
+        })
+        if jerr != nil
+          return jerr
         end
-
-        di, _, err = self.journal.DownloadInfo.FindByPath(job.Rel)
-        if err
-          return err
-        end
-
-        return di.Delete()
       end
 
       return nil

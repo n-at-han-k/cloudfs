@@ -15,6 +15,9 @@ module Journal
     include Table
 
     def Get(key) # (string) -> (string, bool, error)
+      self.mu.Lock()
+      defer self.mu.Unlock()
+
       row = self.QueryRow(GET_META_QUERY, key)
       var :v, string
       err = row.Scan(@v)
@@ -28,22 +31,28 @@ module Journal
     end
 
     def Set(key, value) # (string, string) -> error
-      _, err = self.Exec(SET_META_QUERY, key, value)
+      self.mu.Lock()
+      defer self.mu.Unlock()
+
+      _, err = self.db.Exec(SET_META_QUERY, key, value)
       return err
     end
 
     def NextScanGen # () -> (int64, error)
-      _, err = self.Exec(INIT_SCAN_GEN_QUERY)
+      self.mu.Lock()
+      defer self.mu.Unlock()
+
+      _, err = self.db.Exec(INIT_SCAN_GEN_QUERY)
       if err
         return 0, err
       end
 
-      _, err = self.Exec(BUMP_SCAN_GEN_QUERY)
+      _, err = self.db.Exec(BUMP_SCAN_GEN_QUERY)
       if err
         return 0, err
       end
 
-      row = self.QueryRow(GET_SCAN_GEN_QUERY)
+      row = self.db.QueryRow(GET_SCAN_GEN_QUERY)
       var :gen, int64
       if (err = row.Scan(@gen))
         return 0, err
@@ -53,7 +62,7 @@ module Journal
     end
   end
 
-  def NewMetaTable(db) # (*sql.DB) -> *MetaTable
-    return @MetaTable.new(Table: Table.new(db: db, name: "meta", createSQL: CREATE_META_QUERY))
+  def NewMetaTable(db, mu) # (*sql.DB, *RecMutex) -> *MetaTable
+    return @MetaTable.new(Table: Table.new(db: db, mu: mu, name: "meta", createSQL: CREATE_META_QUERY))
   end
 end

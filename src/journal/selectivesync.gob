@@ -22,12 +22,18 @@ module Journal
     include Table
 
     def Set(rec) # (SelectiveSyncRecord) -> error
-      _, err = self.Exec(SET_SELECTIVESYNC_QUERY, rec.Path, rec.Type)
+      self.mu.Lock()
+      defer self.mu.Unlock()
+
+      _, err = self.db.Exec(SET_SELECTIVESYNC_QUERY, rec.Path, rec.Type)
       return err
     end
 
     def Get(path, typ) # (string, int64) -> (SelectiveSyncRecord, bool, error)
-      row = self.QueryRow(GET_SELECTIVESYNC_QUERY, path, typ)
+      self.mu.Lock()
+      defer self.mu.Unlock()
+
+      row = self.db.QueryRow(GET_SELECTIVESYNC_QUERY, path, typ)
       var :r, SelectiveSyncRecord
       err = row.Scan(@r.Path, @r.Type)
       if err == sql.ErrNoRows
@@ -40,17 +46,26 @@ module Journal
     end
 
     def Delete(path) # (string) -> error
-      _, err = self.Exec(DELETE_SELECTIVESYNC_BY_PATH_QUERY, path)
+      self.mu.Lock()
+      defer self.mu.Unlock()
+
+      _, err = self.db.Exec(DELETE_SELECTIVESYNC_BY_PATH_QUERY, path)
       return err
     end
 
     def DeleteByPathAndType(path, typ) # (string, int64) -> error
-      _, err = self.Exec(DELETE_SELECTIVESYNC_BY_PATH_AND_TYPE_QUERY, path, typ)
+      self.mu.Lock()
+      defer self.mu.Unlock()
+
+      _, err = self.db.Exec(DELETE_SELECTIVESYNC_BY_PATH_AND_TYPE_QUERY, path, typ)
       return err
     end
 
     def List(typ) # (int64) -> ([]SelectiveSyncRecord, error)
-      rows, err = self.Query(LIST_SELECTIVESYNC_QUERY, typ)
+      self.mu.Lock()
+      defer self.mu.Unlock()
+
+      rows, err = self.db.Query(LIST_SELECTIVESYNC_QUERY, typ)
       if err
         return nil, err
       end
@@ -78,14 +93,17 @@ module Journal
     end
 
     def IsBlacklisted(path) # (string) -> bool
+      self.mu.Lock()
+      defer self.mu.Unlock()
+
       p = strings.Trim(path, "/")
       loop do
-        _, ok, err = self.Get(p, SelectiveSyncBlackList)
+        _, ok, err = self.getLocked(p, SelectiveSyncBlackList)
         if err == nil && ok
           return true
         end
 
-        _, ok, err = self.Get(p + "/", SelectiveSyncBlackList)
+        _, ok, err = self.getLocked(p + "/", SelectiveSyncBlackList)
         if err == nil && ok
           return true
         end
@@ -97,16 +115,29 @@ module Journal
         p = p[0...i]
       end
 
-      _, ok, err = self.Get("", SelectiveSyncBlackList)
+      _, ok, err = self.getLocked("", SelectiveSyncBlackList)
       if err == nil && ok
         return true
       end
 
       return false
     end
+
+    def getLocked(path, typ) # (string, int64) -> (SelectiveSyncRecord, bool, error)
+      row = self.db.QueryRow(GET_SELECTIVESYNC_QUERY, path, typ)
+      var :r, SelectiveSyncRecord
+      err = row.Scan(@r.Path, @r.Type)
+      if err == sql.ErrNoRows
+        return SelectiveSyncRecord.new(), false, nil
+      end
+      if err
+        return SelectiveSyncRecord.new(), false, err
+      end
+      return r, true, nil
+    end
   end
 
-  def NewSelectiveSyncTable(db) # (*sql.DB) -> *SelectiveSyncTable
-    return @SelectiveSyncTable.new(Table: Table.new(db: db, name: "selectivesync", createSQL: CREATE_SELECTIVESYNC_QUERY))
+  def NewSelectiveSyncTable(db, mu) # (*sql.DB, *RecMutex) -> *SelectiveSyncTable
+    return @SelectiveSyncTable.new(Table: Table.new(db: db, mu: mu, name: "selectivesync", createSQL: CREATE_SELECTIVESYNC_QUERY))
   end
 end

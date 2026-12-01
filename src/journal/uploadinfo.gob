@@ -23,9 +23,12 @@ module Journal
     # Update hands the record to mutate and writes it back to the row, which
     # is created if it does not exist yet.
     def Update(mutate) # (func(*UploadInfo)) -> error
+      self.uploads.mu.Lock()
+      defer self.uploads.mu.Unlock()
+
       mutate(self)
 
-      _, err = self.uploads.Exec(SET_UPLOADINFO_QUERY, self.Path, self.Size, self.ModTime, self.ContentChecksum, self.URL)
+      _, err = self.uploads.db.Exec(SET_UPLOADINFO_QUERY, self.Path, self.Size, self.ModTime, self.ContentChecksum, self.URL)
       if err
         return fmt.Errorf("journal: save uploadinfo %s: %w", self.Path, err)
       end
@@ -34,7 +37,10 @@ module Journal
     end
 
     protected def Delete # () -> error
-      _, err = self.uploads.Exec(DELETE_UPLOADINFO_QUERY, self.Path)
+      self.uploads.mu.Lock()
+      defer self.uploads.mu.Unlock()
+
+      _, err = self.uploads.db.Exec(DELETE_UPLOADINFO_QUERY, self.Path)
       if err
         return fmt.Errorf("journal: delete uploadinfo %s: %w", self.Path, err)
       end
@@ -47,7 +53,10 @@ module Journal
     include Table
 
     def FindByPath(path) # (string) -> (UploadInfo, bool, error)
-      row = self.QueryRow(GET_UPLOADINFO_QUERY, path)
+      self.mu.Lock()
+      defer self.mu.Unlock()
+
+      row = self.db.QueryRow(GET_UPLOADINFO_QUERY, path)
       var :u, UploadInfo
       err = row.Scan(@u.Path, @u.Size, @u.ModTime, @u.ContentChecksum, @u.URL)
       if err == sql.ErrNoRows
@@ -62,7 +71,7 @@ module Journal
     end
   end
 
-  def NewUploadInfoTable(db) # (*sql.DB) -> *UploadInfoTable
-    return @UploadInfoTable.new(Table: Table.new(db: db, name: "uploadinfo", createSQL: CREATE_UPLOADINFO_QUERY))
+  def NewUploadInfoTable(db, mu) # (*sql.DB, *RecMutex) -> *UploadInfoTable
+    return @UploadInfoTable.new(Table: Table.new(db: db, mu: mu, name: "uploadinfo", createSQL: CREATE_UPLOADINFO_QUERY))
   end
 end

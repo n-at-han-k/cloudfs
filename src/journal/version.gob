@@ -18,17 +18,23 @@ module Journal
     include Table
 
     def Set(v) # (VersionRecord) -> error
-      _, err = self.Exec(DELETE_VERSION_QUERY)
+      self.mu.Lock()
+      defer self.mu.Unlock()
+
+      _, err = self.db.Exec(DELETE_VERSION_QUERY)
       if err
         return err
       end
 
-      _, err = self.Exec(INSERT_VERSION_QUERY, v.Major, v.Minor, v.Patch, v.Custom)
+      _, err = self.db.Exec(INSERT_VERSION_QUERY, v.Major, v.Minor, v.Patch, v.Custom)
       return err
     end
 
     def Get # () -> (VersionRecord, bool, error)
-      row = self.QueryRow(GET_VERSION_QUERY)
+      self.mu.Lock()
+      defer self.mu.Unlock()
+
+      row = self.db.QueryRow(GET_VERSION_QUERY)
       var :v, VersionRecord
       err = row.Scan(@v.Major, @v.Minor, @v.Patch, @v.Custom)
       if err == sql.ErrNoRows
@@ -41,7 +47,7 @@ module Journal
     end
   end
 
-  def NewVersionTable(db) # (*sql.DB) -> *VersionTable
-    return @VersionTable.new(Table: Table.new(db: db, name: "version", createSQL: CREATE_VERSION_QUERY))
+  def NewVersionTable(db, mu) # (*sql.DB, *RecMutex) -> *VersionTable
+    return @VersionTable.new(Table: Table.new(db: db, mu: mu, name: "version", createSQL: CREATE_VERSION_QUERY))
   end
 end

@@ -291,11 +291,16 @@ module Remote
         end
 
         if self.journal != nil
-          info, _, infoErr = self.journal.UploadInfo.FindByPath(rel)
-          if infoErr == nil
-            if (err = info.Delete())
-              return err
+          derr = self.journal.Do(lambda { || # () -> error
+            info, _, infoErr = self.journal.UploadInfo.FindByPath(rel)
+            if infoErr != nil
+              return infoErr
             end
+
+            return info.Delete()
+          })
+          if derr != nil
+            return derr
           end
         end
 
@@ -311,16 +316,40 @@ module Remote
       var :up, tusgo.Upload
       resumed = false
       if self.journal != nil
-        prev, ok, prevErr = self.journal.UploadInfo.FindByPath(rel)
-        if prevErr == nil && ok && prev.URL != "" && prev.Size == st.Size() && prev.ModTime == st.ModTime().Unix()
-          got, getErr = cl.GetUpload(prev.URL)
+        var :prevURL, string
+        canResume = false
+        rerr = self.journal.Do(lambda { || # () -> error
+          prev, ok, prevErr = self.journal.UploadInfo.FindByPath(rel)
+          if prevErr != nil
+            return prevErr
+          end
+          if ok && prev.URL != "" && prev.Size == st.Size() && prev.ModTime == st.ModTime().Unix()
+            prevURL = prev.URL
+            canResume = true
+          end
+          return nil
+        })
+        if rerr != nil
+          return rerr
+        end
+
+        if canResume
+          got, getErr = cl.GetUpload(prevURL)
           if getErr == nil
             up = got
             resumed = true
             log.Debug().Str("path", rel).Str("location", up.Location).Int64("offset", up.RemoteOffset).Msg("upload: resume")
           else
-            if (err = prev.Delete())
-              log.Warn().Err(err).Str("path", rel).Msg("upload: drop stale uploadinfo")
+            derr = self.journal.Do(lambda { || # () -> error
+              prev, _, prevErr = self.journal.UploadInfo.FindByPath(rel)
+              if prevErr != nil
+                return prevErr
+              end
+
+              return prev.Delete()
+            })
+            if derr != nil
+              log.Warn().Err(derr).Str("path", rel).Msg("upload: drop stale uploadinfo")
             end
 
             log.Debug().Err(getErr).Str("path", rel).Msg("upload: stale uploadinfo, recreating")
@@ -343,18 +372,21 @@ module Remote
       end
 
       if self.journal != nil
-        info, _, err = self.journal.UploadInfo.FindByPath(rel)
-        if err
-          return err
-        end
+        uerr = self.journal.Do(lambda { || # () -> error
+          info, _, ferr = self.journal.UploadInfo.FindByPath(rel)
+          if ferr != nil
+            return ferr
+          end
 
-        if (err = info.Update(lambda { |row| # (*journal.UploadInfo)
-          row.Size = st.Size()
-          row.ModTime = st.ModTime().Unix()
-          row.ContentChecksum = ""
-          row.URL = up.Location
-        }))
-          return err
+          return info.Update(lambda { |row| # (*journal.UploadInfo)
+            row.Size = st.Size()
+            row.ModTime = st.ModTime().Unix()
+            row.ContentChecksum = ""
+            row.URL = up.Location
+          })
+        })
+        if uerr != nil
+          return uerr
         end
       end
 
@@ -394,13 +426,16 @@ module Remote
       end
 
       if self.journal != nil
-        info, _, err = self.journal.UploadInfo.FindByPath(rel)
-        if err
-          return err
-        end
+        derr = self.journal.Do(lambda { || # () -> error
+          info, _, ferr = self.journal.UploadInfo.FindByPath(rel)
+          if ferr != nil
+            return ferr
+          end
 
-        if (err = info.Delete())
-          return err
+          return info.Delete()
+        })
+        if derr != nil
+          return derr
         end
       end
 
@@ -428,12 +463,14 @@ module Remote
         e.LastSyncedEtag = entry.ETag
         e.LastSyncedFileID = entry.FileID
         e.LastSyncedSize = entry.SyncSize()
-        _, err = self.journal.Files.RecordRemote(e)
-        if err != nil
-          return err
-        end
+        return self.journal.Do(lambda { || # () -> error
+          _, rerr = self.journal.Files.RecordRemote(e)
+          if rerr != nil
+            return rerr
+          end
 
-        return self.journal.SetSynced(e)
+          return self.journal.SetSynced(e)
+        })
       end
 
       # Fallback to plain webdav stat if custom PROPFIND parsing fails.
@@ -444,12 +481,14 @@ module Remote
         e.RemoteSize = info.Size
         e.LastSyncedEtag = info.ETag
         e.LastSyncedSize = info.Size
-        _, err = self.journal.Files.RecordRemote(e)
-        if err != nil
-          return err
-        end
+        return self.journal.Do(lambda { || # () -> error
+          _, rerr = self.journal.Files.RecordRemote(e)
+          if rerr != nil
+            return rerr
+          end
 
-        return self.journal.SetSynced(e)
+          return self.journal.SetSynced(e)
+        })
       end
 
       e.LastSyncedSize = st.Size()

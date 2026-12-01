@@ -5,16 +5,13 @@ require "database/sql"
 require "fmt"
 require "os"
 require "path/filepath"
-require "runtime"
-require "strconv"
-require "strings"
-require "sync"
 
 require "modernc.org/sqlite", _
 
 module Journal
   class Journal
     attr_accessor :db, @@sql.DB
+    attr_accessor :mu, @@RecMutex
     attr_accessor :Files, @@FilesTable
     attr_accessor :Meta, @@MetaTable
     attr_accessor :UploadInfo, @@UploadInfoTable
@@ -25,11 +22,28 @@ module Journal
     attr_accessor :ChecksumType, @@ChecksumTypeTable
     attr_accessor :Version, @@VersionTable
 
+    def Do(fn) # (func() error) -> error
+      self.mu.Lock()
+      defer self.mu.Unlock()
+      return fn()
+    end
+
+    def Lock # ()
+      self.mu.Lock()
+    end
+
+    def Unlock # ()
+      self.mu.Unlock()
+    end
+
     def tables # () -> []TableCreator
       return Array[TableCreator].new(self.Files, self.Meta, self.UploadInfo, self.DownloadInfo, self.Conflicts, self.Blacklist, self.SelectiveSync, self.ChecksumType, self.Version)
     end
 
     def createTables # () -> error
+      self.mu.Lock()
+      defer self.mu.Unlock()
+
       self.tables().each do |_, t|
         if (err = t.Create())
           return err
@@ -52,6 +66,9 @@ module Journal
     # SetSynced records the entry as synced and drops the transfer state that
     # only exists while a path is in flight.
     def SetSynced(e) # (File) -> error
+      self.mu.Lock()
+      defer self.mu.Unlock()
+
       if (err = self.Files.SetSynced(e))
         return err
       end
@@ -61,6 +78,9 @@ module Journal
 
     # Forget drops the path from every table.
     def Forget(path) # (string) -> error
+      self.mu.Lock()
+      defer self.mu.Unlock()
+
       f, _, findErr = self.Files.FindByPath(path)
       if findErr != nil
         return findErr
@@ -77,6 +97,9 @@ module Journal
     # cannot be dropped on its own: its children would linger as stale rows
     # that the next discovery reads as local deletions.
     def ForgetSubtree(path) # (string) -> error
+      self.mu.Lock()
+      defer self.mu.Unlock()
+
       if path == ""
         # The sync root; it has no record worth dropping and cascading from
         # here would empty the journal.
@@ -151,6 +174,9 @@ module Journal
     end
 
     def Close # () -> error
+      self.mu.Lock()
+      defer self.mu.Unlock()
+
       return self.db.Close()
     end
   end
@@ -177,22 +203,27 @@ module Journal
       return nil, fmt.Errorf("journal: open %s: %w", path, err)
     end
 
+    db.SetMaxOpenConns(1)
+    db.SetMaxIdleConns(1)
+
     if (err = db.Ping())
       db.Close()
       return nil, fmt.Errorf("journal: ping %s: %w", path, err)
     end
 
+    mu = NewRecMutex()
     j = @Journal.new(
       db: db,
-      Files: NewFilesTable(db),
-      Meta: NewMetaTable(db),
-      UploadInfo: NewUploadInfoTable(db),
-      DownloadInfo: NewDownloadInfoTable(db),
-      Conflicts: NewConflictsTable(db),
-      Blacklist: NewBlacklistTable(db),
-      SelectiveSync: NewSelectiveSyncTable(db),
-      ChecksumType: NewChecksumTypeTable(db),
-      Version: NewVersionTable(db)
+      mu: mu,
+      Files: NewFilesTable(db, mu),
+      Meta: NewMetaTable(db, mu),
+      UploadInfo: NewUploadInfoTable(db, mu),
+      DownloadInfo: NewDownloadInfoTable(db, mu),
+      Conflicts: NewConflictsTable(db, mu),
+      Blacklist: NewBlacklistTable(db, mu),
+      SelectiveSync: NewSelectiveSyncTable(db, mu),
+      ChecksumType: NewChecksumTypeTable(db, mu),
+      Version: NewVersionTable(db, mu)
     )
 
     if (err = j.createTables())

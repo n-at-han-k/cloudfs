@@ -16,18 +16,21 @@ module Syncer
 
       st, stErr = tree.Join(self.Path).Stat()
       if stErr == nil
-        info, _, err = j.UploadInfo.FindByPath(self.Path)
-        if err
-          return err
-        end
+        jerr = j.Do(lambda { || # () -> error
+          info, _, ferr = j.UploadInfo.FindByPath(self.Path)
+          if ferr != nil
+            return ferr
+          end
 
-        if (err = info.Update(lambda { |row| # (*journal.UploadInfo)
-          row.Size = st.Size()
-          row.ModTime = st.ModTime().Unix()
-          row.ContentChecksum = ""
-          row.URL = ""
-        }))
-          return err
+          return info.Update(lambda { |row| # (*journal.UploadInfo)
+            row.Size = st.Size()
+            row.ModTime = st.ModTime().Unix()
+            row.ContentChecksum = ""
+            row.URL = ""
+          })
+        })
+        if jerr != nil
+          return jerr
         end
       end
 
@@ -35,12 +38,14 @@ module Syncer
         return err
       end
 
-      done, _, err = j.UploadInfo.FindByPath(self.Path)
-      if err
-        return err
-      end
+      return j.Do(lambda { || # () -> error
+        done, _, ferr = j.UploadInfo.FindByPath(self.Path)
+        if ferr != nil
+          return ferr
+        end
 
-      return done.Delete()
+        return done.Delete()
+      })
     end
   end
 end

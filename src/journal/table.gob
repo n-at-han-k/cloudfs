@@ -20,6 +20,7 @@ module Journal
 
   class Table
     attr_accessor :db, @@sql.DB
+    attr_accessor :mu, @@RecMutex
     attr_accessor :name, string
     attr_accessor :createSQL, string
 
@@ -32,12 +33,18 @@ module Journal
         return nil
       end
 
+      self.mu.Lock()
+      defer self.mu.Unlock()
+
       _, err = self.db.Exec(self.createSQL)
       return err
     end
 
     def Insert(query, args) # (string, ...any) -> (int64, error)
-      res, err = self.Exec(query, *args)
+      self.mu.Lock()
+      defer self.mu.Unlock()
+
+      res, err = self.db.Exec(query, *args)
       if err
         return 0, err
       end
@@ -46,6 +53,9 @@ module Journal
     end
 
     def Exec(query, args) # (string, ...any) -> (sql.Result, error)
+      self.mu.Lock()
+      defer self.mu.Unlock()
+
       return self.db.Exec(query, *args)
     end
 

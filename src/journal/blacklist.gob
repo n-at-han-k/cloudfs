@@ -32,9 +32,12 @@ module Journal
     # Update hands the record to mutate and writes it back to the row, which
     # is created if it does not exist yet.
     def Update(mutate) # (func(*BlacklistRecord)) -> error
+      self.blacklist.mu.Lock()
+      defer self.blacklist.mu.Unlock()
+
       mutate(self)
 
-      _, err = self.blacklist.Exec(SET_BLACKLIST_QUERY, self.Path, self.LastTryEtag, self.LastTryModtime, self.RetryCount, self.ErrorString, self.LastTryTime, self.IgnoreDuration, self.RenameTarget, self.ErrorCategory, self.RequestID)
+      _, err = self.blacklist.db.Exec(SET_BLACKLIST_QUERY, self.Path, self.LastTryEtag, self.LastTryModtime, self.RetryCount, self.ErrorString, self.LastTryTime, self.IgnoreDuration, self.RenameTarget, self.ErrorCategory, self.RequestID)
       if err
         return fmt.Errorf("journal: save blacklist %s: %w", self.Path, err)
       end
@@ -43,7 +46,10 @@ module Journal
     end
 
     protected def Delete # () -> error
-      _, err = self.blacklist.Exec(DELETE_BLACKLIST_QUERY, self.Path)
+      self.blacklist.mu.Lock()
+      defer self.blacklist.mu.Unlock()
+
+      _, err = self.blacklist.db.Exec(DELETE_BLACKLIST_QUERY, self.Path)
       if err
         return fmt.Errorf("journal: delete blacklist %s: %w", self.Path, err)
       end
@@ -56,8 +62,14 @@ module Journal
     include Table
 
     def Create # () -> error
-      if (err = self.Table.Create())
-        return err
+      self.mu.Lock()
+      defer self.mu.Unlock()
+
+      if self.createSQL != ""
+        _, err = self.db.Exec(self.createSQL)
+        if err
+          return err
+        end
       end
 
       Array[string].new(
@@ -69,7 +81,7 @@ module Journal
       ).each do |_, stmt|
         # A column that is already there fails here, which is how the
         # migration knows it has already been applied.
-        _, alterErr = self.Exec(stmt)
+        _, alterErr = self.db.Exec(stmt)
         if alterErr != nil
           log.Debug().Err(alterErr).Str("stmt", stmt).Msg("journal: migration already applied")
         end
@@ -79,7 +91,10 @@ module Journal
     end
 
     def FindByPath(path) # (string) -> (BlacklistRecord, bool, error)
-      row = self.QueryRow(GET_BLACKLIST_QUERY, path)
+      self.mu.Lock()
+      defer self.mu.Unlock()
+
+      row = self.db.QueryRow(GET_BLACKLIST_QUERY, path)
       var :b, BlacklistRecord
       err = row.Scan(@b.Path, @b.LastTryEtag, @b.LastTryModtime, @b.RetryCount, @b.ErrorString, @b.LastTryTime, @b.IgnoreDuration, @b.RenameTarget, @b.ErrorCategory, @b.RequestID)
       if err == sql.ErrNoRows
@@ -94,7 +109,7 @@ module Journal
     end
   end
 
-  def NewBlacklistTable(db) # (*sql.DB) -> *BlacklistTable
-    return @BlacklistTable.new(Table: Table.new(db: db, name: "blacklist", createSQL: CREATE_BLACKLIST_QUERY))
+  def NewBlacklistTable(db, mu) # (*sql.DB, *RecMutex) -> *BlacklistTable
+    return @BlacklistTable.new(Table: Table.new(db: db, mu: mu, name: "blacklist", createSQL: CREATE_BLACKLIST_QUERY))
   end
 end

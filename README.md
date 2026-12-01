@@ -23,6 +23,13 @@ Flags:
 Use "cloudfs [command] --help" for more information about a command.
 ```
 
+## Download
+
+Prebuilt binaries from the [latest release](https://github.com/n-at-han-k/cloudfs/releases/latest):
+
+- [cloudfs_linux_amd64](https://github.com/n-at-han-k/cloudfs/releases/latest/download/cloudfs_linux_amd64)
+- [cloudfs_linux_arm64](https://github.com/n-at-han-k/cloudfs/releases/latest/download/cloudfs_linux_arm64)
+
 ## Development
 
 ```sh

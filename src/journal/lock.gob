@@ -1,0 +1,67 @@
+require "runtime"
+require "strconv"
+require "strings"
+require "sync"
+
+module Journal
+  class RecMutex
+    attr_accessor :ch, Chan[Struct[]]
+    attr_accessor :mu, sync.Mutex
+    attr_accessor :owner, int64
+    attr_accessor :depth, int
+
+    def Lock # ()
+      id = goid()
+      self.mu.Lock()
+      owner = self.owner
+      self.mu.Unlock()
+
+      if owner == id
+        self.mu.Lock()
+        self.depth = self.depth + 1
+        self.mu.Unlock()
+        return
+      end
+
+      ←.self.ch
+      self.mu.Lock()
+      self.owner = id
+      self.depth = 1
+      self.mu.Unlock()
+    end
+
+    def Unlock # ()
+      self.mu.Lock()
+      self.depth = self.depth - 1
+      if self.depth == 0
+        self.owner = 0
+        self.mu.Unlock()
+        signal = Struct[].new()
+        self.ch.←.signal
+        return
+      end
+
+      self.mu.Unlock()
+    end
+  end
+
+  def goid # () -> int64
+    buf = make(Array[byte], 64)
+    n = runtime.Stack(buf, false)
+    s = strings.TrimPrefix(string(buf[...n]), "goroutine ")
+    i = strings.IndexByte(s, ' ')
+    id, err = strconv.ParseInt(s[...i], 10, 64)
+    if err != nil
+      return 0
+    end
+
+    return id
+  end
+
+  def NewRecMutex # () -> *RecMutex
+    m = @RecMutex.new(ch: make(Chan[Struct[]], 1))
+    signal = Struct[].new()
+    m.ch.←.signal
+    return m
+  end
+end

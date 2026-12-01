@@ -24,9 +24,12 @@ module Journal
     # Update hands the record to mutate and writes it back to the row, which
     # is created if it does not exist yet.
     def Update(mutate) # (func(*ConflictRecord)) -> error
+      self.conflicts.mu.Lock()
+      defer self.conflicts.mu.Unlock()
+
       mutate(self)
 
-      _, err = self.conflicts.Exec(SET_CONFLICT_QUERY, self.Path, self.BaseFileID, self.BaseEtag, self.BaseModTime, self.BasePath)
+      _, err = self.conflicts.db.Exec(SET_CONFLICT_QUERY, self.Path, self.BaseFileID, self.BaseEtag, self.BaseModTime, self.BasePath)
       if err
         return fmt.Errorf("journal: save conflict %s: %w", self.Path, err)
       end
@@ -35,7 +38,10 @@ module Journal
     end
 
     protected def Delete # () -> error
-      _, err = self.conflicts.Exec(DELETE_CONFLICT_QUERY, self.Path)
+      self.conflicts.mu.Lock()
+      defer self.conflicts.mu.Unlock()
+
+      _, err = self.conflicts.db.Exec(DELETE_CONFLICT_QUERY, self.Path)
       if err
         return fmt.Errorf("journal: delete conflict %s: %w", self.Path, err)
       end
@@ -48,8 +54,14 @@ module Journal
     include Table
 
     def Create # () -> error
-      if (err = self.Table.Create())
-        return err
+      self.mu.Lock()
+      defer self.mu.Unlock()
+
+      if self.createSQL != ""
+        _, err = self.db.Exec(self.createSQL)
+        if err
+          return err
+        end
       end
 
       Array[string].new(
@@ -57,7 +69,7 @@ module Journal
       ).each do |_, stmt|
         # A column that is already there fails here, which is how the
         # migration knows it has already been applied.
-        _, alterErr = self.Exec(stmt)
+        _, alterErr = self.db.Exec(stmt)
         if alterErr != nil
           log.Debug().Err(alterErr).Str("stmt", stmt).Msg("journal: migration already applied")
         end
@@ -67,7 +79,10 @@ module Journal
     end
 
     def FindByPath(path) # (string) -> (ConflictRecord, bool, error)
-      row = self.QueryRow(GET_CONFLICT_QUERY, path)
+      self.mu.Lock()
+      defer self.mu.Unlock()
+
+      row = self.db.QueryRow(GET_CONFLICT_QUERY, path)
       var :c, ConflictRecord
       err = row.Scan(@c.Path, @c.BaseFileID, @c.BaseEtag, @c.BaseModTime, @c.BasePath)
       if err == sql.ErrNoRows
@@ -82,7 +97,7 @@ module Journal
     end
   end
 
-  def NewConflictsTable(db) # (*sql.DB) -> *ConflictsTable
-    return @ConflictsTable.new(Table: Table.new(db: db, name: "conflicts", createSQL: CREATE_CONFLICTS_QUERY))
+  def NewConflictsTable(db, mu) # (*sql.DB, *RecMutex) -> *ConflictsTable
+    return @ConflictsTable.new(Table: Table.new(db: db, mu: mu, name: "conflicts", createSQL: CREATE_CONFLICTS_QUERY))
   end
 end
