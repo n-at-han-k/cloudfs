@@ -25,9 +25,13 @@ jobs:
         include:
           - goos: linux
             goarch: amd64
+            deb_arch: amd64
+            rpm_arch: x86_64
             runner: ubuntu-latest
           - goos: linux
             goarch: arm64
+            deb_arch: arm64
+            rpm_arch: aarch64
             runner: ubuntu-24.04-arm
 
     steps:
@@ -47,12 +51,14 @@ jobs:
           out=$(nix build .#deb --no-link --print-out-paths)
           mkdir -p dist
           cp "$out"/*.deb dist/
+          cp "$out"/*.deb "dist/cloudfs_${{ matrix.deb_arch }}.deb"
 
       - name: Build rpm
         run: |
           out=$(nix build .#rpm --no-link --print-out-paths)
           mkdir -p dist
           cp "$out"/*.rpm dist/
+          cp "$out"/*.rpm "dist/cloudfs_${{ matrix.rpm_arch }}.rpm"
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
