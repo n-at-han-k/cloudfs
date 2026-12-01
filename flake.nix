@@ -91,25 +91,29 @@
         };
         version = pkgs.lib.strings.trim (builtins.readFile ./VERSION);
 
+        cloudfsSrc = pkgs.stdenv.mkDerivation {
+          pname = "cloudfs-src";
+          inherit version;
+          src = self;
+          nativeBuildInputs = [ gems gems.wrappedRuby ];
+          buildPhase = ''
+            export HOME="$TMPDIR"
+            export LANG=C.UTF-8
+            export LC_ALL=C.UTF-8
+            mkdir -p out
+            gob transpile src -o ./out/src
+            cp go.mod go.sum out/
+            cp LICENSE README.md out/
+          '';
+          installPhase = ''
+            cp -r out $out
+          '';
+        };
+
         cloudfs = pkgs.buildGoModule {
           pname = "cloudfs";
           inherit version;
-          src = pkgs.stdenv.mkDerivation {
-            name = "cloudfs-transpiled-src";
-            src = self;
-            nativeBuildInputs = [ gems gems.wrappedRuby ];
-            buildPhase = ''
-              export HOME="$TMPDIR"
-              export LANG=C.UTF-8
-              export LC_ALL=C.UTF-8
-              mkdir -p out
-              gob transpile src -o ./out/src
-              cp go.mod go.sum out/
-            '';
-            installPhase = ''
-              cp -r out $out
-            '';
-          };
+          src = cloudfsSrc;
 
           vendorHash = "sha256-nGwI4vzjvf9nd+GbjIWkFI0GcUtMW+GoK9hZrNwZPg0=";
 
@@ -129,7 +133,7 @@
           meta = with pkgs.lib; {
             description = "Virtual filesystem for cloud storage";
             homepage = "https://github.com/n-at-han-k/cloudfs";
-            license = licenses.agpl3Plus;
+            license = licenses.gpl3Plus;
             mainProgram = "cloudfs";
             platforms = platforms.linux;
           };
@@ -139,8 +143,9 @@
         packages = {
           default = cloudfs;
           inherit cloudfs;
-          deb = import ./debian.nix { inherit pkgs cloudfs version; };
-          rpm = import ./fedora.nix { inherit pkgs cloudfs version; };
+          source = cloudfsSrc;
+          deb = import ./debian.nix { inherit pkgs cloudfs cloudfsSrc version; };
+          rpm = import ./fedora.nix { inherit pkgs cloudfs cloudfsSrc version; };
         };
 
         devShells.default = pkgs.mkShell {

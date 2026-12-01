@@ -1,8 +1,9 @@
-# Debian/Ubuntu .deb package for cloudfs.
+# Debian/Ubuntu source package build for cloudfs.
 #
-# cloudfs is a single statically-linked Go binary, so packaging is just staging
-# the binary and writing control metadata - no compilation inside a distro image.
-{ pkgs, cloudfs, version }:
+# Builds from the transpiled Go source (cloudfsSrc) using dpkg-buildpackage.
+# The Go module dependencies are vendored from the Nix buildGoModule goModules
+# output for offline/reproducible builds.
+{ pkgs, cloudfs, cloudfsSrc, version }:
 
 let
   arch = {
@@ -16,32 +17,120 @@ pkgs.stdenv.mkDerivation {
   inherit version;
 
   dontUnpack = true;
-  nativeBuildInputs = [ pkgs.dpkg ];
+  nativeBuildInputs = [ pkgs.dpkg pkgs.gnumake pkgs.go_1_27 pkgs.git ];
 
   buildPhase = ''
     runHook preBuild
 
-    staging="$TMPDIR/cloudfs_${version}_${arch}"
-    mkdir -p "$staging/DEBIAN" "$staging/usr/bin"
+    export HOME="$TMPDIR/home"
+    mkdir -p "$HOME"
 
-    install -Dm755 ${cloudfs}/bin/cloudfs "$staging/usr/bin/cloudfs"
+    pkgname="cloudfs"
+    srcdir="$TMPDIR/$pkgname-${version}"
+    cp -r ${cloudfsSrc} "$srcdir"
+    chmod -R u+w "$srcdir"
+    cp -r ${cloudfs.goModules} "$srcdir/vendor"
+    chmod -R u+w "$srcdir/vendor"
 
-    cat > "$staging/DEBIAN/control" <<EOF
-    Package: cloudfs
-    Version: ${version}
+    mkdir -p "$srcdir/debian/source"
+
+    cat > "$srcdir/debian/source/format" <<'EOF'
+    3.0 (native)
+    EOF
+
+    cat > "$srcdir/debian/control" <<'EOF'
+    Source: cloudfs
     Section: utils
     Priority: optional
-    Architecture: ${arch}
-    Maintainer: Nathan Han-Kidd <nathankidd@hey.com>
+    Maintainer: Nathan K <nathankidd@hey.com>
+    Build-Depends: golang-any, git
+    Standards-Version: 4.7.0
     Homepage: https://github.com/n-at-han-k/cloudfs
+    Rules-Requires-Root: no
+
+    Package: cloudfs
+    Architecture: amd64 arm64
     Description: Virtual filesystem for cloud storage
      CloudFS mounts cloud storage as a local virtual filesystem.
     EOF
-    # Strip the leading spaces from the heredoc.
-    sed -i 's/^    //' "$staging/DEBIAN/control"
+
+    cat > "$srcdir/debian/rules" <<'RULES'
+    #!/usr/bin/make -f
+
+    export GOPATH=$(CURDIR)/.gopath
+    export GOCACHE=$(CURDIR)/.gocache
+    export GO111MODULE=on
+    export GOFLAGS=-mod=vendor
+    export GOPROXY=off
+    export GOSUMDB=off
+    export CGO_ENABLED=0
+
+    %:
+    	@true
+
+    clean:
+    	rm -rf cloudfs .gopath .gocache debian/cloudfs debian/files debian/substvars
+
+    build:
+    	go build -ldflags "-X main.Version=${version}" -o cloudfs ./src
+
+    binary: binary-arch
+
+    binary-arch: build
+    	rm -rf debian/cloudfs
+    	install -Dm755 cloudfs debian/cloudfs/usr/bin/cloudfs
+    	install -d debian/cloudfs/DEBIAN
+    	: > debian/substvars
+    	dpkg-gencontrol -pcloudfs -Pdebian/cloudfs
+    	dpkg-deb --root-owner-group --build debian/cloudfs ..
+    RULES
+    chmod +x "$srcdir/debian/rules"
+    sed -i "1s|^#!.*|#!$(command -v make) -f|" "$srcdir/debian/rules"
+
+    cat > "$srcdir/debian/changelog" <<'EOF'
+    cloudfs (${version}) unstable; urgency=medium
+
+      * Release ${version}.
+
+     -- Nathan K <nathankidd@hey.com>  Tue, 01 Dec 2026 00:00:00 +0000
+    EOF
+
+    cat > "$srcdir/debian/copyright" <<'EOF'
+    Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
+    Upstream-Name: cloudfs
+    Source: https://github.com/n-at-han-k/cloudfs
+
+    Files: *
+    Copyright: 2026 Nathan K
+    License: GPL-3.0-or-later
+    EOF
+
+    mkdir -p "$TMPDIR/dpkg/updates" "$TMPDIR/bin"
+    touch "$TMPDIR/dpkg/status" "$TMPDIR/dpkg/available"
+
+    real_genchanges=$(command -v dpkg-genchanges)
+    cat > "$TMPDIR/bin/dpkg-genchanges" <<WRAP
+    #!/bin/sh
+    args=""
+    for a in "\$@"; do
+      case "\$a" in
+        --admindir=*) ;;
+        *) args="\$args \"\$a\"" ;;
+      esac
+    done
+    eval exec "$real_genchanges" \$args
+    WRAP
+    chmod +x "$TMPDIR/bin/dpkg-genchanges"
+    export PATH="$TMPDIR/bin:$PATH"
+
+    cd "$srcdir"
+    dpkg-buildpackage -us -uc -b -d \
+      --buildinfo-option=--admindir="$TMPDIR/dpkg"
 
     mkdir -p "$out"
-    dpkg-deb --root-owner-group --build "$staging" "$out/cloudfs_${version}_${arch}.deb"
+    cp "$TMPDIR"/*.deb "$out/"
+    cp "$TMPDIR"/*.changes "$out/" || true
+    cp "$TMPDIR"/*.buildinfo "$out/" || true
 
     runHook postBuild
   '';
