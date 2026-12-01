@@ -21,6 +21,7 @@ module Main
     appCmd = @cobra.Command.new(
       Use: "cloudfs",
       Short: "CloudFS - virtual filesystem for cloud storage",
+      Version: "1.0.0",
       SilenceUsage: true
     )
 
