@@ -81,6 +81,49 @@ jobs:
           path: dist
           merge-multiple: true
 
+      - name: Install signing tools
+        if: steps.tag.outputs.exists != 'true'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gnupg rpm
+
+      - name: Import GPG key
+        if: steps.tag.outputs.exists != 'true'
+        env:
+          GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
+          GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
+        run: |
+          if [ -z "$GPG_PRIVATE_KEY" ]; then
+            echo "::error::GPG_PRIVATE_KEY secret is required to sign release packages"
+            exit 1
+          fi
+          mkdir -p ~/.gnupg
+          chmod 700 ~/.gnupg
+          printf '%s\n' "pinentry-mode loopback" > ~/.gnupg/gpg.conf
+          printf '%s\n' "allow-loopback-pinentry" > ~/.gnupg/gpg-agent.conf
+          gpgconf --kill gpg-agent || true
+          printf '%s' "$GPG_PRIVATE_KEY" | gpg --batch --import
+          KEY_ID=$(gpg --list-secret-keys --with-colons | awk -F: '/^sec:/ {print $5; exit}')
+          echo "KEY_ID=$KEY_ID" >> "$GITHUB_ENV"
+          if [ -n "$GPG_PASSPHRASE" ]; then
+            echo "GPG_PASSPHRASE=$GPG_PASSPHRASE" >> "$GITHUB_ENV"
+          fi
+
+      - name: Sign RPMs
+        if: steps.tag.outputs.exists != 'true'
+        run: |
+          set -euo pipefail
+          cat > ~/.rpmmacros <<MACROS
+          %_signature gpg
+          %_gpg_name $KEY_ID
+          %__gpg /usr/bin/gpg
+          %__gpg_sign_cmd %{__gpg} gpg --batch --no-verbose --no-armor --pinentry-mode loopback %{?_gpg_sign_cmd_extra_args} -u "%{_gpg_name}" -sbo %{__signature_filename} %{__plaintext_filename}
+          MACROS
+          if [ -n "${GPG_PASSPHRASE:-}" ]; then
+            printf '%%_gpg_sign_cmd_extra_args --passphrase %s\n' "$GPG_PASSPHRASE" >> ~/.rpmmacros
+          fi
+          rpmsign --addsign dist/*.rpm
+
       - name: Checksums
         run: |
           cd dist
@@ -130,7 +173,7 @@ jobs:
       - name: Install repo tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y dpkg-dev apt-utils createrepo-c gnupg
+          sudo apt-get install -y dpkg-dev apt-utils createrepo-c gnupg rpm
 
       - name: Import GPG key
         env:
@@ -211,7 +254,18 @@ jobs:
           cp "dist/cloudfs-${VERSION}-1.x86_64.rpm" "$repo/rpm/x86_64/"
           cp "dist/cloudfs-${VERSION}-1.aarch64.rpm" "$repo/rpm/aarch64/"
 
+          cat > ~/.rpmmacros <<MACROS
+          %_signature gpg
+          %_gpg_name $KEY_ID
+          %__gpg /usr/bin/gpg
+          %__gpg_sign_cmd %{__gpg} gpg --batch --no-verbose --no-armor --pinentry-mode loopback %{?_gpg_sign_cmd_extra_args} -u "%{_gpg_name}" -sbo %{__signature_filename} %{__plaintext_filename}
+          MACROS
+          if [ -n "${GPG_PASSPHRASE:-}" ]; then
+            printf '%%_gpg_sign_cmd_extra_args --passphrase %s\n' "$GPG_PASSPHRASE" >> ~/.rpmmacros
+          fi
+
           for arch in x86_64 aarch64; do
+            rpmsign --addsign "$repo/rpm/$arch/"*.rpm
             createrepo_c --update "$repo/rpm/$arch" || createrepo_c "$repo/rpm/$arch"
             gpg_args=(--batch --yes --pinentry-mode loopback --default-key "$KEY_ID" --armor --detach-sign)
             if [ -n "${GPG_PASSPHRASE:-}" ]; then
@@ -225,7 +279,7 @@ jobs:
           name=cloudfs
           baseurl=https://n-at-han-k.github.io/cloudfs/rpm/$basearch
           enabled=1
-          gpgcheck=0
+          gpgcheck=1
           repo_gpgcheck=1
           gpgkey=https://n-at-han-k.github.io/cloudfs/public.gpg
           EOF
