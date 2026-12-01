@@ -404,7 +404,8 @@ module E2E
     end
 
     def dav(method, path, body, expect:, headers: {})
-      uri = URI.join(config.dav_url, path)
+      escaped = path.to_s.split("/").map { |s| URI.encode_www_form_component(s).gsub("+", "%20") }.join("/")
+      uri = URI.join(config.dav_url, escaped)
       req = Net::HTTPGenericRequest.new(method, !body.nil?, true, uri.request_uri)
       req.basic_auth(config.dav_user, config.dav_pass)
       headers.each { |k, v| req[k] = v }
