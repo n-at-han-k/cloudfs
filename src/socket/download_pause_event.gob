@@ -1,5 +1,6 @@
 require "fmt"
 require "github.com/n-at-han-k/cloudfs/src/remote"
+require "github.com/rs/zerolog/log"
 
 module Socket
   const :DownloadPauseType, "downloads.pause"
@@ -23,6 +24,7 @@ module Socket
     end
 
     ok = downloader.Pause(ev.ID)
+    log.Info().Int64("id", ev.ID).Bool("ok", ok).Msg("socket: download paused")
     return Hash[string, any].new("ok" => ok), nil
   end
 end

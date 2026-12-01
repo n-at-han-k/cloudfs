@@ -1,6 +1,7 @@
 require "context"
 require "fmt"
 require "github.com/n-at-han-k/cloudfs/src/remote"
+require "github.com/rs/zerolog/log"
 
 module Socket
   const :UploadResumeType, "uploads.resume"
@@ -24,6 +25,7 @@ module Socket
     end
 
     ok = uploader.Resume(ctx, ev.ID)
+    log.Info().Int64("id", ev.ID).Bool("ok", ok).Msg("socket: upload resumed")
     return Hash[string, any].new("ok" => ok), nil
   end
 end
