@@ -1,7 +1,0 @@
-name: cloudfs-dev
-root: .
-
-windows:
-  - dev:
-      panes:
-        -
