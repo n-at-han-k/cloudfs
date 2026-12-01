@@ -28,7 +28,9 @@ module E2E
 
       steps.each_with_index do |(name, block), index|
         number = index + 1
-        next if number <= progress.completed        break if number > limit
+        next if number <= progress.completed
+        break if number > limit
+
         E2E.reporter&.step_started(number, name)
         started = Time.now
         begin
@@ -38,7 +40,8 @@ module E2E
           snapshot = facts.snapshot!(label(number, name))
           progress.passed(number, elapsed, snapshot)
           E2E.reporter&.step_passed(elapsed, snapshot)
-        rescue Exception => e          elapsed = Time.now - started
+        rescue Exception => e
+          elapsed = Time.now - started
           snapshot = facts.snapshot!(label(number, name))
           progress.failed(number, elapsed, snapshot, e.message)
           E2E.reporter&.step_failed(elapsed, e, snapshot, facts.complaints)
