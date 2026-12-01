@@ -1,3 +1,4 @@
+require "bytes"
 require "context"
 require "crypto/tls"
 require "encoding/xml"
@@ -170,6 +171,27 @@ module Remote
       end
 
       return res.Body, nil
+    end
+
+    def Put(ctx, p, body) # (context.Context, string, []byte) -> error
+      url = self.urlFor(p)
+      req, err = http.NewRequestWithContext(ctx, http.MethodPut, url, bytes.NewReader(body))
+      if err
+        return fmt.Errorf("webdav put %s: %w", p, err)
+      end
+
+      req.ContentLength = int64(len(body))
+      res, doErr = self.hc.Do(req)
+      if doErr != nil
+        return fmt.Errorf("webdav put %s: %w", p, doErr)
+      end
+      defer res.Body.Close()
+
+      if res.StatusCode != http.StatusOK && res.StatusCode != http.StatusCreated && res.StatusCode != http.StatusNoContent
+        return fmt.Errorf("webdav put %s: %s", p, res.Status)
+      end
+
+      return nil
     end
 
     def Mkdir(ctx, p) # (context.Context, string) -> error

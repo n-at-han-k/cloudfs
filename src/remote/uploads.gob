@@ -220,6 +220,30 @@ module Remote
       end
       defer f.Close()
 
+      if st.Size() == 0
+        log.Debug().Str("path", rel).Msg("upload: zero-byte put")
+        err = self.client.Put(ctx, rel, make(Array[byte], 0))
+        if err != nil
+          return fmt.Errorf("upload %s: %w", rel, err)
+        end
+
+        if (err = self.recordRemoteSynced(ctx, rel, st))
+          return err
+        end
+
+        if self.journal != nil
+          info, _, infoErr = self.journal.UploadInfo.FindByPath(rel)
+          if infoErr == nil
+            if (err = info.Delete())
+              return err
+            end
+          end
+        end
+
+        log.Debug().Str("path", rel).Msg("upload: done")
+        return nil
+      end
+
       cl = tusgo.NewClient(baseURL)
       cl.Client = @http.Client.new(
         Transport: @UploadExpiresTransport.new(Base: self.client.hc)
