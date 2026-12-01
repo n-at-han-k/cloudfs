@@ -1,4 +1,4 @@
-module example.com/project
+module github.com/n-at-han-k/cloudfs
 
 go 1.27.0
 

@@ -2,7 +2,7 @@ require "os"
 require "testing"
 require "time"
 
-require "example.com/project/src/journal"
+require "github.com/n-at-han-k/cloudfs/src/journal"
 
 module Directory
   def TestPathBaseAndDir(t) # (*testing.T) -> ()

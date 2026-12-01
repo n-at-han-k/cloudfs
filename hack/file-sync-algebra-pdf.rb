@@ -1,7 +1,7 @@
 #!/usr/bin/env ruby
 # frozen_string_literal: true
 
-# Builds a PDF describing OpenVFS's file synchronization in the command algebra
+# Builds a PDF describing CloudFS's file synchronization in the command algebra
 # of Ramsey and Csirmaz, "An Algebraic Approach to File Synchronization"
 # (FSE 2001) -- docs/algebra.pdf.
 #
@@ -104,7 +104,7 @@ build
 open_pdf if ARGV.include?("--open")
 
 __END__
-% OpenVFS file synchronization in the command algebra
+% CloudFS file synchronization in the command algebra
 
 The sync process of `src/syncer.gob`, written in the algebra of Ramsey and
 Csirmaz, *An Algebraic Approach to File Synchronization* (FSE 2001). Law
@@ -152,7 +152,7 @@ $$
 Each sequence is taken in canonical order: edit on directories, create in
 preorder, remove in postorder, edit on files.
 
-## 3. Change tests, as OpenVFS instantiates them
+## 3. Change tests, as CloudFS instantiates them
 
 The ETag is the paper's content fingerprint, and g is the scan generation
 counter.

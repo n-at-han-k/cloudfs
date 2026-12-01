@@ -2,7 +2,7 @@ require "fmt"
 require "os"
 require "path/filepath"
 
-require "example.com/project/src/journal"
+require "github.com/n-at-han-k/cloudfs/src/journal"
 require "github.com/spf13/cobra"
 
 module Cmd
@@ -18,7 +18,7 @@ module Cmd
         end
 
         if output == ""
-          output = filepath.Join("/tmp/opencode", "openvfs-schema.db")
+          output = filepath.Join("/tmp/opencode", "cloudfs-schema.db")
         end
 
         if (err = os.MkdirAll(filepath.Dir(output), 0755))
@@ -45,7 +45,7 @@ module Cmd
       }
     )
 
-    cmd.Flags().StringP("output", "o", "", "output database path (default /tmp/opencode/openvfs-schema.db)")
+    cmd.Flags().StringP("output", "o", "", "output database path (default /tmp/opencode/cloudfs-schema.db)")
 
     return cmd
   end

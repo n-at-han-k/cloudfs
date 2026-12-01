@@ -1,6 +1,6 @@
 # E2E Tests
 
-End-to-end tests for OpenVFS. The suite is written in Ruby with Minitest and Specinfra. Each scenario boots an OpenCloud server in Docker, runs the OpenVFS CLI/daemon against it, and asserts on facts gathered from both sides.
+End-to-end tests for CloudFS. The suite is written in Ruby with Minitest and Specinfra. Each scenario boots an OpenCloud server in Docker, runs the CloudFS CLI/daemon against it, and asserts on facts gathered from both sides.
 
 ## Prerequisites
 
@@ -17,13 +17,13 @@ bundle install
 
 ## Build
 
-The e2e tasks build OpenVFS before running scenarios. You can also build explicitly:
+The e2e tasks build CloudFS before running scenarios. You can also build explicitly:
 
 ```sh
 rake build
 ```
 
-This transpiles `src/` into `build/src/` and produces `build/openvfs`, which the tests execute.
+This transpiles `src/` into `build/src/` and produces `build/cloudfs`, which the tests execute.
 
 ## Running Tests
 
@@ -83,7 +83,7 @@ rake 'test:e2e:standard-client-a-solo[stop]'
 
 If a scenario is already complete, rerunning it without advancing past completion is a no-op. A failed scenario is left standing at the failing step so it can be inspected.
 
-Teardown unmounts every FUSE mount under the scenario's scratch tree and reaps the `openvfs mount run` daemons serving them, found in `/proc/mounts` and `/proc/<pid>/cmdline` rather than through the pid files `openvfs mount down` relies on. If a mount survives, teardown says so and leaves the progress file in place rather than reporting the scenario as gone.
+Teardown unmounts every FUSE mount under the scenario's scratch tree and reaps the `cloudfs mount run` daemons serving them, found in `/proc/mounts` and `/proc/<pid>/cmdline` rather than through the pid files `cloudfs mount down` relies on. If a mount survives, teardown says so and leaves the progress file in place rather than reporting the scenario as gone.
 
 Sweep anything already orphaned - a scratch tree deleted while its daemon was still running leaves a daemon no pid file can reach:
 
@@ -118,7 +118,7 @@ The status line shows whether the scenario is fresh, paused, failed, or done, ho
 
 ### 2. Inspect snapshots
 
-Snapshots are the fastest way to understand a failure. They contain CLI status, mount config, mount status, journal rows, conflicts, blacklist/selectivesync rows, local paths, mountpoint tree/content, unreadable files, OpenVFS logs, server container facts, server files/sizes, and server logs.
+Snapshots are the fastest way to understand a failure. They contain CLI status, mount config, mount status, journal rows, conflicts, blacklist/selectivesync rows, local paths, mountpoint tree/content, unreadable files, CloudFS logs, server container facts, server files/sizes, and server logs.
 
 ```sh
 ls tmp/e2e/standard-client-a-solo/snapshots
@@ -128,12 +128,12 @@ jq . tmp/e2e/standard-client-a-solo/snapshots/step-03-*.json
 
 Compare the failing step snapshot with the previous one to see what changed.
 
-### 3. Inspect OpenVFS logs
+### 3. Inspect CloudFS logs
 
 The daemon log for a mount is captured in snapshots and also lives in the scratch XDG data dir:
 
 ```sh
-cat tmp/e2e/standard-client-a-solo/scratch/client/data/openvfs/mounts/ta/openvfs.log
+cat tmp/e2e/standard-client-a-solo/scratch/client/data/cloudfs/mounts/ta/cloudfs.log
 ```
 
 ### 4. Inspect the journal database
@@ -141,9 +141,9 @@ cat tmp/e2e/standard-client-a-solo/scratch/client/data/openvfs/mounts/ta/openvfs
 The mount journal is a SQLite database:
 
 ```sh
-sqlite3 tmp/e2e/standard-client-a-solo/scratch/client/data/openvfs/mounts/ta/journal.db '.tables'
-sqlite3 tmp/e2e/standard-client-a-solo/scratch/client/data/openvfs/mounts/ta/journal.db 'SELECT * FROM files;'
-sqlite3 tmp/e2e/standard-client-a-solo/scratch/client/data/openvfs/mounts/ta/journal.db 'SELECT * FROM conflicts;'
+sqlite3 tmp/e2e/standard-client-a-solo/scratch/client/data/cloudfs/mounts/ta/journal.db '.tables'
+sqlite3 tmp/e2e/standard-client-a-solo/scratch/client/data/cloudfs/mounts/ta/journal.db 'SELECT * FROM files;'
+sqlite3 tmp/e2e/standard-client-a-solo/scratch/client/data/cloudfs/mounts/ta/journal.db 'SELECT * FROM conflicts;'
 ```
 
 Use read-only inspection when debugging a live scenario.
@@ -173,11 +173,11 @@ Run CLI commands against the same XDG dirs the test used:
 ```sh
 XDG_CONFIG_HOME=tmp/e2e/standard-client-a-solo/scratch/client/config \
 XDG_DATA_HOME=tmp/e2e/standard-client-a-solo/scratch/client/data \
-./build/openvfs status
+./build/cloudfs status
 
 XDG_CONFIG_HOME=tmp/e2e/standard-client-a-solo/scratch/client/config \
 XDG_DATA_HOME=tmp/e2e/standard-client-a-solo/scratch/client/data \
-./build/openvfs mount status ta
+./build/cloudfs mount status ta
 ```
 
 ### 7. Clean up

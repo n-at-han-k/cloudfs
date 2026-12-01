@@ -4,8 +4,8 @@ require "strings"
 require "syscall"
 require "time"
 
-require "example.com/project/src/journal"
-require "example.com/project/src/vfs"
+require "github.com/n-at-han-k/cloudfs/src/journal"
+require "github.com/n-at-han-k/cloudfs/src/vfs"
 
 module Directory
   # MAX_BASENAME_LENGTH is the longest basename we sync. Whenever this

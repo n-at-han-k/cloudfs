@@ -63,7 +63,7 @@ module E2E
 
     def fetch(key, &block) = @cache.key?(key) ? @cache[key] : @cache[key] = block.call
 
-    def openvfs(*args) = ([@config.openvfs] + args).shelljoin
+    def cloudfs(*args) = ([@config.cloudfs] + args).shelljoin
 
     def configs
       fetch(:configs) do
@@ -77,8 +77,8 @@ module E2E
     end
 
     def gather_cli
-      status = @client.run(openvfs("status"))
-      ls = @client.run(openvfs("mount", "ls"))
+      status = @client.run(cloudfs("status"))
+      ls = @client.run(cloudfs("mount", "ls"))
       tree = @client.sh("find #{@config.config_dir.shellescape} -type f 2>/dev/null")
 
       {
@@ -111,7 +111,7 @@ module E2E
 
     def mount_facts(cfg)
       name = cfg["name"]
-      status = yaml(@client.sh(openvfs("mount", "status", name)))
+      status = yaml(@client.sh(cloudfs("mount", "status", name)))
       running = status["running"] == true
 
       db = json(@client.sh(db_script(name)), {})
@@ -129,9 +129,9 @@ module E2E
       {
         config: cfg,
         status: status,
-        auth: yaml(@client.sh(openvfs("auth", "status", name))),
-        uploads: running ? json(@client.sh(openvfs("uploads", "ls", "--mount", name))) : nil,
-        downloads: running ? json(@client.sh(openvfs("downloads", "ls", "--mount", name))) : nil,
+        auth: yaml(@client.sh(cloudfs("auth", "status", name))),
+        uploads: running ? json(@client.sh(cloudfs("uploads", "ls", "--mount", name))) : nil,
+        downloads: running ? json(@client.sh(cloudfs("downloads", "ls", "--mount", name))) : nil,
         mounted: @client.check(:check_file_is_mounted, cfg["mountpoint"]),
         db: db,
         journal: db["files"] || [],

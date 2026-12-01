@@ -1,4 +1,4 @@
-require "example.com/project/src/journal"
+require "github.com/n-at-han-k/cloudfs/src/journal"
 
 module Syncer
   class UpdateMetadataAction

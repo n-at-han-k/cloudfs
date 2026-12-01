@@ -3,8 +3,8 @@ require "io"
 require "os"
 require "strings"
 
-require "example.com/project/src/auth"
-require "example.com/project/src/mounts"
+require "github.com/n-at-han-k/cloudfs/src/auth"
+require "github.com/n-at-han-k/cloudfs/src/mounts"
 require "github.com/spf13/cobra"
 
 module Cmd

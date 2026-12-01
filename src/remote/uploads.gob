@@ -11,8 +11,8 @@ require "time"
 
 require "github.com/migadu/go-webdav"
 
-require "example.com/project/src/journal"
-require "example.com/project/src/vfs"
+require "github.com/n-at-han-k/cloudfs/src/journal"
+require "github.com/n-at-han-k/cloudfs/src/vfs"
 require "github.com/bdragon300/tusgo/v2"
 require "github.com/rs/zerolog/log"
 

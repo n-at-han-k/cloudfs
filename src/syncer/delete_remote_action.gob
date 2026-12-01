@@ -1,8 +1,8 @@
 require "context"
 require "fmt"
 
-require "example.com/project/src/journal"
-require "example.com/project/src/remote"
+require "github.com/n-at-han-k/cloudfs/src/journal"
+require "github.com/n-at-han-k/cloudfs/src/remote"
 
 module Syncer
   class DeleteRemoteAction

@@ -15,7 +15,7 @@ module Mounts
       dir = filepath.Join(home, ".config")
     end
 
-    return filepath.Join(dir, "openvfs")
+    return filepath.Join(dir, "cloudfs")
   end
 
   def StateHome # () -> string
@@ -29,7 +29,7 @@ module Mounts
       dir = filepath.Join(home, ".local", "state")
     end
 
-    return filepath.Join(dir, "openvfs")
+    return filepath.Join(dir, "cloudfs")
   end
 
   def DataHome # () -> string
@@ -43,7 +43,7 @@ module Mounts
       dir = filepath.Join(home, ".local", "share")
     end
 
-    return filepath.Join(dir, "openvfs")
+    return filepath.Join(dir, "cloudfs")
   end
 
   def RuntimeHome # () -> string
@@ -52,7 +52,7 @@ module Mounts
       dir = StateHome()
     end
 
-    return filepath.Join(dir, "openvfs")
+    return filepath.Join(dir, "cloudfs")
   end
 
   def MountConfigDir # () -> string
@@ -84,7 +84,7 @@ module Mounts
   end
 
   def MountLogPath(name) # (string) -> string
-    return filepath.Join(MountDataDir(name), "openvfs.log")
+    return filepath.Join(MountDataDir(name), "cloudfs.log")
   end
 
   def MountDBPath(name) # (string) -> string

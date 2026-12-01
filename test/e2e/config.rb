@@ -16,7 +16,7 @@ module E2E
     end
 
     def repo = REPO
-    def openvfs = File.join(REPO, "build", "openvfs")
+    def cloudfs = File.join(REPO, "build", "cloudfs")
     def compose = "docker compose -f docker-compose.yml -f test/compose.test.yml"
 
     def home = "#{TMP}/#{name}"
@@ -29,13 +29,13 @@ module E2E
 
     def xdg_config = "#{scratch}/client/config"
     def xdg_data = "#{scratch}/client/data"
-    def config_dir = "#{xdg_config}/openvfs"
-    def data_dir = "#{xdg_data}/openvfs"
+    def config_dir = "#{xdg_config}/cloudfs"
+    def data_dir = "#{xdg_data}/cloudfs"
 
     def root(mount) = "#{scratch}/root-#{mount}"
     def mnt(mount) = "#{scratch}/mnt-#{mount}"
     def journal(mount) = "#{data_dir}/mounts/#{mount}/journal.db"
-    def log(mount) = "#{data_dir}/mounts/#{mount}/openvfs.log"
+    def log(mount) = "#{data_dir}/mounts/#{mount}/cloudfs.log"
 
     def poll_interval = "#{POLL_SECONDS}s"
     def settle_seconds = POLL_SECONDS * 3

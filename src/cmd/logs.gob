@@ -4,7 +4,7 @@ require "io"
 require "os"
 require "time"
 
-require "example.com/project/src/mounts"
+require "github.com/n-at-han-k/cloudfs/src/mounts"
 require "github.com/spf13/cobra"
 
 module Cmd

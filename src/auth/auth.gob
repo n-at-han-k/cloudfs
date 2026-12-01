@@ -12,7 +12,7 @@ module Auth
   end
 
   def serviceName # () -> string
-    return "openvfs"
+    return "cloudfs"
   end
 
   def normalizeMount(mount) # (string) -> (string, error)

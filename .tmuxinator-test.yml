@@ -1,11 +1,11 @@
-name: openvfs-test
+name: cloudfs-test
 root: .
 
 windows:
   - test:
       layout: tiled
       panes:
-        - tail -F "${XDG_DATA_HOME:-$HOME/.local/share}/openvfs/mounts/smoke-a/openvfs.log"
-        - tail -F "${XDG_DATA_HOME:-$HOME/.local/share}/openvfs/mounts/smoke-b/openvfs.log"
+        - tail -F "${XDG_DATA_HOME:-$HOME/.local/share}/cloudfs/mounts/smoke-a/cloudfs.log"
+        - tail -F "${XDG_DATA_HOME:-$HOME/.local/share}/cloudfs/mounts/smoke-b/cloudfs.log"
         -
         - ./hack/test-file-transfer

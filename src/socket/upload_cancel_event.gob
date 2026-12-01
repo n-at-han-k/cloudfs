@@ -1,5 +1,5 @@
 require "fmt"
-require "example.com/project/src/remote"
+require "github.com/n-at-han-k/cloudfs/src/remote"
 
 module Socket
   const :UploadCancelType, "uploads.cancel"

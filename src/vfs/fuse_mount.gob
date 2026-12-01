@@ -13,11 +13,11 @@ require "github.com/rs/zerolog/log"
 require "github.com/vmihailenco/msgpack/v5"
 
 module Vfs
-  const :OpenVFSVersion, 1
+  const :CloudFSVersion, 1
 
-  const :XAttrData,         "user.openvfs.data"
-  const :XAttrRealSize,     "user.openvfs.realsize"
-  const :XAttrRegistration, "user.openvfs.registration"
+  const :XAttrData,         "user.cloudfs.data"
+  const :XAttrRealSize,     "user.cloudfs.realsize"
+  const :XAttrRegistration, "user.cloudfs.registration"
 
   const :StateDownloaded,   0
   const :StatePlaceholder, 1
@@ -188,7 +188,7 @@ module Vfs
       EntryTimeout:    @noCache,
       NegativeTimeout: @noCache,
       MountOptions: gofuse.MountOptions.new(
-        Name: "openvfs",
+        Name: "cloudfs",
         FsName: mountpoint,
         Debug: debug
       )

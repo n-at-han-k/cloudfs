@@ -6,15 +6,15 @@ require "strings"
 require "text/tabwriter"
 require "time"
 
-require "example.com/project/src/auth"
-require "example.com/project/src/mounts"
+require "github.com/n-at-han-k/cloudfs/src/auth"
+require "github.com/n-at-han-k/cloudfs/src/mounts"
 require "github.com/spf13/cobra"
 
 module Cmd
   def Mount # () -> *cobra.Command
     cmd = @cobra.Command.new(
       Use: "mount",
-      Short: "Manage OpenVFS mounts",
+      Short: "Manage CloudFS mounts",
     )
 
     cmd.AddCommand(mountAdd())
@@ -38,7 +38,7 @@ module Cmd
 
     cmd.Flags().String("name", "", "mount name (used for credential lookup)")
     cmd.Flags().String("db", "", "journal database path (required, outside the synced root)")
-    cmd.Flags().String("owner", "", "registered OpenVFS owner to verify")
+    cmd.Flags().String("owner", "", "registered CloudFS owner to verify")
     cmd.Flags().StringP("socket", "s", "", "desktop/client control socket path")
     cmd.Flags().String("remote", "", "remote WebDAV base URL")
     cmd.Flags().Bool("remote-insecure", false, "skip TLS verification for remote WebDAV")
@@ -54,7 +54,7 @@ module Cmd
       Annotations: Hash[string, string].new("stdin" => "password"),
       Short: "Register a mount configuration",
       Long: "Register a mount configuration in the local XDG mount registry.\n\nArguments:\n  name        Unique mount name\n  root        Local sync/root directory\n  mountpoint  FUSE mountpoint path\n\nThe remote password is read from stdin and stored in the system keyring.",
-      Example: "  echo 'secret' | openvfs mount add work ~/OpenCloud ~/mnt/work --remote https://cloud.example.com/remote.php/dav/files/admin/ --remote-user admin\n  openvfs auth set work --username admin < password.txt",
+      Example: "  echo 'secret' | cloudfs mount add work ~/OpenCloud ~/mnt/work --remote https://cloud.example.com/remote.php/dav/files/admin/ --remote-user admin\n  cloudfs auth set work --username admin < password.txt",
       Args: cobra.ExactArgs(3),
       RunE: lambda { |c, args| # (*cobra.Command, []string) -> error
         remote, err = c.Flags().GetString("remote")
@@ -153,7 +153,7 @@ module Cmd
     cmd.Flags().String("remote", "", "remote WebDAV base URL")
     cmd.Flags().String("remote-user", "", "remote WebDAV username")
     cmd.Flags().Bool("remote-insecure", false, "skip TLS verification for remote WebDAV")
-    cmd.Flags().String("owner", "", "registered OpenVFS owner to verify")
+    cmd.Flags().String("owner", "", "registered CloudFS owner to verify")
     cmd.Flags().Bool("force", false, "overwrite existing mount config")
     cmd.Flags().String("poll-interval", "", "how often to rescan the remote, e.g. 30s (default 30s)")
 

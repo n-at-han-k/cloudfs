@@ -3,7 +3,7 @@ require "fmt"
 require "os"
 require "strings"
 
-require "example.com/project/src/vfs"
+require "github.com/n-at-han-k/cloudfs/src/vfs"
 require "github.com/rs/zerolog/log"
 
 module Journal

@@ -1,4 +1,4 @@
-module openvfs/hack/math2img
+module cloudfs/hack/math2img
 
 go 1.27.3
 

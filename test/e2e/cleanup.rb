@@ -24,7 +24,7 @@ module E2E
     def self.daemons(dir)
       Dir["/proc/[0-9]*/cmdline"].filter_map do |path|
         args = File.read(path).split("\0")
-        next unless File.basename(args[0].to_s) == "openvfs"
+        next unless File.basename(args[0].to_s) == "cloudfs"
         next unless mount_run?(args)
         next unless args.any? { |arg| under?(arg, dir) }
 
@@ -34,9 +34,9 @@ module E2E
       end
     end
 
-    # `openvfs mount up` passes its own global flags through to the daemon it
+    # `cloudfs mount up` passes its own global flags through to the daemon it
     # spawns, so `mount run` is not always at argv[1..2] - a verbose `mount up`
-    # leaves `openvfs -v mount run ...` behind.
+    # leaves `cloudfs -v mount run ...` behind.
     def self.mount_run?(args)
       index = args.index("mount")
       !index.nil? && index.positive? && args[index + 1] == "run"

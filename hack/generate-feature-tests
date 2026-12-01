@@ -5,7 +5,7 @@ require "yaml"
 require "fileutils"
 require "set"
 
-# Generates OpenVFS e2e test skeletons from hack/feature-tests.yaml.
+# Generates CloudFS e2e test skeletons from hack/feature-tests.yaml.
 #
 # Usage:
 #   ruby hack/generate-feature-tests [--all] [--dry-run] [YAML] [OUTDIR]

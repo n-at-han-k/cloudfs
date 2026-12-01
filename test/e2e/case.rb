@@ -102,19 +102,19 @@ module E2E
       FileUtils.mkdir_p([config.root(name), config.mnt(name)])
       password = File.join(config.scratch, "dav-password")
       File.write(password, config.dav_pass)
-      sh!([config.openvfs, "mount", "add", name,
+      sh!([config.cloudfs, "mount", "add", name,
            config.root(name), config.mnt(name), "--force",
            "--remote", config.dav_url, "--remote-insecure",
            "--remote-user", config.dav_user,
            "--poll-interval", config.poll_interval].shelljoin +
           " < #{password.shellescape}")
-      sh!([config.openvfs, "-v", "mount", "up", name].shelljoin)
+      sh!([config.cloudfs, "-v", "mount", "up", name].shelljoin)
       wait_until("#{name} is mounted", timeout: 30) { mounted?(config.mnt(name)) }
       facts.refresh!
     end
 
     def mount_down(name)
-      local.run([config.openvfs, "mount", "down", name].shelljoin)
+      local.run([config.cloudfs, "mount", "down", name].shelljoin)
       facts.refresh!
     end
 
@@ -287,7 +287,7 @@ module E2E
       server_exec("setfattr -n user.oc.tmp.etag -v #{etag.shellescape} #{node.shellescape} 2>/dev/null || true")
       if dav_path
         # Trigger ocis metadata refresh so the new tmp.etag is served by PROPFIND.
-        server_proppatch(dav_path, '<x:openvfs-etag-bump xmlns:x="http://example.com/ns">1</x:openvfs-etag-bump>')
+        server_proppatch(dav_path, '<x:cloudfs-etag-bump xmlns:x="http://example.com/ns">1</x:cloudfs-etag-bump>')
       else
         facts.refresh!
       end

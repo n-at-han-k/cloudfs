@@ -2,7 +2,7 @@
 
 These `.feature` files are copied from the OpenCloud Desktop GUI test suite
 (`https://github.com/opencloud-eu/desktop`, `test/gui/features/`) as reference
-material for OpenVFS e2e test generation.
+material for CloudFS e2e test generation.
 
 ## Included
 

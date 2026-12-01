@@ -1,4 +1,4 @@
-name: openvfs-dev
+name: cloudfs-dev
 root: .
 
 windows:

@@ -3,7 +3,7 @@ require "errors"
 require "path"
 require "strings"
 
-require "example.com/project/src/directory"
+require "github.com/n-at-han-k/cloudfs/src/directory"
 require "github.com/rs/zerolog/log"
 
 module Remote

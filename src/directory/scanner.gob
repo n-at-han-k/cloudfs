@@ -7,7 +7,7 @@ require "path/filepath"
 require "strings"
 require "time"
 
-require "example.com/project/src/journal"
+require "github.com/n-at-han-k/cloudfs/src/journal"
 require "github.com/rs/zerolog/log"
 
 module Directory

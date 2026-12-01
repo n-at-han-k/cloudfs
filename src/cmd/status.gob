@@ -2,14 +2,14 @@ require "fmt"
 require "os"
 require "text/tabwriter"
 
-require "example.com/project/src/mounts"
+require "github.com/n-at-han-k/cloudfs/src/mounts"
 require "github.com/spf13/cobra"
 
 module Cmd
   def Status # () -> *cobra.Command
     cmd = @cobra.Command.new(
       Use: "status",
-      Short: "Show overall OpenVFS status",
+      Short: "Show overall CloudFS status",
       RunE: lambda { |c, args| # (*cobra.Command, []string) -> error
         configs, err = mounts.ListConfigs()
         if err

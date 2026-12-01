@@ -22,7 +22,7 @@ module Vfs
     end
 
     # RealSize is the on-disk size. When the fuse layer provides
-    # user.openvfs.realsize that value wins; otherwise fall back to stat.
+    # user.cloudfs.realsize that value wins; otherwise fall back to stat.
     def RealSize # () -> uint64
       data, err = LocalPath(self.AbsolutePath).GetXAttr(XAttrRealSize)
       unless err
@@ -41,7 +41,7 @@ module Vfs
     end
   end
 
-  # RemoteFileInfoFromAttributes reads user.openvfs.data. ok is false when absent.
+  # RemoteFileInfoFromAttributes reads user.cloudfs.data. ok is false when absent.
   def RemoteFileInfoFromAttributes(path) # (string) -> (RemoteFileInfo, bool)
     data, err = LocalPath(path).GetXAttr(XAttrData)
     if err
@@ -74,7 +74,7 @@ module Vfs
     ), true
   end
 
-  # DefaultPlaceHolderData is returned for files with no user.openvfs.data.
+  # DefaultPlaceHolderData is returned for files with no user.cloudfs.data.
   def DefaultPlaceHolderData # () -> ([]byte, error)
     return msgpack.Marshal(Hash[string, any].new(
       "etag" => "",
@@ -85,7 +85,7 @@ module Vfs
     ))
   end
 
-  # PlaceholderData marshals OpenVFS xattr data for a remote file.
+  # PlaceholderData marshals CloudFS xattr data for a remote file.
   def PlaceholderData(etag, fileID, size, state, pinState) # (string, string, int64, int, int) -> ([]byte, error)
     return msgpack.Marshal(Hash[string, any].new(
       "etag" => etag,
@@ -97,7 +97,7 @@ module Vfs
   end
 
   # WriteDedownloaddPlaceholder creates or updates a 0-byte placeholder file with
-  # OpenVFS metadata. It does not overwrite downloadd file content.
+  # CloudFS metadata. It does not overwrite downloadd file content.
   def WriteDedownloaddPlaceholder(path, etag, fileID, size) # (string, string, string, int64) -> error
     if (err = os.MkdirAll(filepath.Dir(path), 0755))
       return fmt.Errorf("placeholder: mkdir for %s: %w", path, err)

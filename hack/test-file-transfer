@@ -4,7 +4,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 
-BIN="${BIN:-./build/openvfs}"
+BIN="${BIN:-./build/cloudfs}"
 REMOTE="${REMOTE:-https://localhost:18473/remote.php/dav/files/admin/}"
 REMOTE_USER="${REMOTE_USER:-admin}"
 REMOTE_PASS="${REMOTE_PASS:-admin}"
@@ -35,8 +35,8 @@ dump_diagnostics() {
 
   for n in "$NAME_A" "$NAME_B"; do
     local log db
-    log="$HOME/.local/share/openvfs/mounts/$n/openvfs.log"
-    db="$HOME/.local/share/openvfs/mounts/$n/journal.db"
+    log="$HOME/.local/share/cloudfs/mounts/$n/cloudfs.log"
+    db="$HOME/.local/share/cloudfs/mounts/$n/journal.db"
     echo "--- $n recent log ($file/upload/sync/delete/remote) ---"
     if [ -f "$log" ]; then
       grep -nE "$file|upload:|remote file|DeleteLocal|DeleteRemote|discover remote|sync action|sync: done|sync propagate" "$log" | tail -n 60 || true
@@ -106,9 +106,9 @@ fi
 
 purge_mount() {
   local name="$1"
-  local state="${XDG_STATE_HOME:-$HOME/.local/state}/openvfs/mounts/$name"
-  local data="${XDG_DATA_HOME:-$HOME/.local/share}/openvfs/mounts/$name"
-  local runtime="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/openvfs/mounts/$name"
+  local state="${XDG_STATE_HOME:-$HOME/.local/state}/cloudfs/mounts/$name"
+  local data="${XDG_DATA_HOME:-$HOME/.local/share}/cloudfs/mounts/$name"
+  local runtime="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/cloudfs/mounts/$name"
   rm -rf "$state" "$data" "$runtime"
 }
 

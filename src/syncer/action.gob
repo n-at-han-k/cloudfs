@@ -1,4 +1,4 @@
-require "example.com/project/src/journal"
+require "github.com/n-at-han-k/cloudfs/src/journal"
 
 module Syncer
   var SyncOp = Class.new(uint8) do

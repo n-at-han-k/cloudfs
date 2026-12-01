@@ -19,7 +19,7 @@ class ServerOpMetadataUpdateTest < E2E::Case
     before = journal_row("ta", "meta.txt")
 
     # ocis blocks PROPPATCH on oc:favorite (managed via Graph API) but allows arbitrary metadata.
-    server_proppatch "meta.txt", '<x:openvfs-test xmlns:x="http://example.com/ns">1</x:openvfs-test>'
+    server_proppatch "meta.txt", '<x:cloudfs-test xmlns:x="http://example.com/ns">1</x:cloudfs-test>'
     settle
 
     mount("ta")[:mounted].should.be.true

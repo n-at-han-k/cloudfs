@@ -3,7 +3,7 @@ services:
     build:
       context: .
       dockerfile: test/Dockerfile.test
-    image: openvfs-opencloud-test:9.0.0
+    image: cloudfs-opencloud-test:9.0.0
     user: "${OC_UID}:${OC_GID}"
     volumes:
       - ${OC_ETC}:/etc/opencloud

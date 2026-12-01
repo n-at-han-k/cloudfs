@@ -7,9 +7,9 @@ require "strings"
 require "syscall"
 require "time"
 
-require "example.com/project/src/cmd"
-require "example.com/project/src/mounts"
-require "example.com/project/src/service"
+require "github.com/n-at-han-k/cloudfs/src/cmd"
+require "github.com/n-at-han-k/cloudfs/src/mounts"
+require "github.com/n-at-han-k/cloudfs/src/service"
 require "github.com/rs/zerolog"
 require "github.com/rs/zerolog/log"
 require "github.com/spf13/cobra"
@@ -19,8 +19,8 @@ module Main
     log.Logger = log.Output(zerolog.ConsoleWriter.new(Out: os.Stderr, TimeFormat: time.RFC3339))
 
     appCmd = @cobra.Command.new(
-      Use: "openvfs",
-      Short: "OpenVFS - virtual filesystem for cloud storage",
+      Use: "cloudfs",
+      Short: "CloudFS - virtual filesystem for cloud storage",
       SilenceUsage: true
     )
 
@@ -159,7 +159,7 @@ module Main
     appCmd.AddCommand(cmd.Spec())
 
     if (err = appCmd.Execute())
-      log.Fatal().Err(err).Msg("openvfs")
+      log.Fatal().Err(err).Msg("cloudfs")
     end
   end
 end

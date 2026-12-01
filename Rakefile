@@ -26,7 +26,7 @@ task :build do
   FileUtils.cp("go.mod", "#{BUILD_DIR}/go.mod")
   FileUtils.cp("go.sum", "#{BUILD_DIR}/go.sum")
   cd BUILD_DIR do
-    sh "go build -o openvfs ./src"
+    sh "go build -o cloudfs ./src"
   end
 end
 
@@ -46,7 +46,7 @@ namespace :mount do
   task setup: [:build] do
     cfg = dev_mount_config
     cmd = [
-      "./#{BUILD_DIR}/openvfs", "mount", "add",
+      "./#{BUILD_DIR}/cloudfs", "mount", "add",
       cfg[:name], cfg[:root], cfg[:mountpoint],
       "--remote", cfg[:remote],
       "--remote-user", cfg[:remote_user],
@@ -67,7 +67,7 @@ end
 namespace :test do
   desc "Start file-transfer smoke test in tmuxinator (restarts existing session)"
   task :file_transfer do
-    session = "openvfs-test"
+    session = "cloudfs-test"
     config = ".tmuxinator-test.yml"
     system("tmux", "kill-session", "-t", session, out: File::NULL, err: File::NULL)
     sh "tmuxinator", "start", "-p", config
@@ -124,10 +124,10 @@ end
 namespace :db do
   desc "Generate the journal schema diagram and open it"
   task diagram: [:build] do
-    db = "/tmp/opencode/openvfs-schema.db"
-    svg = "/tmp/opencode/openvfs-schema.svg"
+    db = "/tmp/opencode/cloudfs-schema.db"
+    svg = "/tmp/opencode/cloudfs-schema.svg"
     FileUtils.mkdir_p("/tmp/opencode")
-    sh "./#{BUILD_DIR}/openvfs", "schema", "-o", db
+    sh "./#{BUILD_DIR}/cloudfs", "schema", "-o", db
     sh "tbls", "out", "-c", ".tbls.yml", "-t", "svg", "-o", svg, "sqlite://#{db}"
     sh "xdg-open", svg
   end

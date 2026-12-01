@@ -1,8 +1,8 @@
 require "errors"
 require "io/fs"
 
-require "example.com/project/src/directory"
-require "example.com/project/src/journal"
+require "github.com/n-at-han-k/cloudfs/src/directory"
+require "github.com/n-at-han-k/cloudfs/src/journal"
 
 module Syncer
   class DeleteLocalAction

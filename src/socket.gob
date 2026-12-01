@@ -9,12 +9,12 @@ require "os"
 require "strconv"
 require "strings"
 
-require "example.com/project/src/vfs"
-require "example.com/project/src/socket"
+require "github.com/n-at-han-k/cloudfs/src/vfs"
+require "github.com/n-at-han-k/cloudfs/src/socket"
 require "github.com/rs/zerolog/log"
 
 # Socket is the desktop-client update/notification channel.
-# OpenVFS service handles downloads; this socket is the control/interface channel.
+# CloudFS service handles downloads; this socket is the control/interface channel.
 module Main
   class Socket
     attr_accessor :path,     string

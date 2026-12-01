@@ -1,12 +1,12 @@
-# tbls config for the OpenVFS journal SQLite schema.
+# tbls config for the CloudFS journal SQLite schema.
 # Generate/update the temp DB, then render docs/diagram:
 #   rake db:diagram
 # Or manually:
-#   ./build/openvfs schema -o /tmp/opencode/openvfs-schema.db
-#   tbls out -c .tbls.yml -t svg -o /tmp/opencode/openvfs-schema.svg
-name: OpenVFS Journal
-desc: SQLite journal recording sync state for files under an OpenVFS sync root. Schema is created by journal.Open() in src/journal/*.gob.
-dsn: sqlite:///tmp/opencode/openvfs-schema.db
+#   ./build/cloudfs schema -o /tmp/opencode/cloudfs-schema.db
+#   tbls out -c .tbls.yml -t svg -o /tmp/opencode/cloudfs-schema.svg
+name: CloudFS Journal
+desc: SQLite journal recording sync state for files under an CloudFS sync root. Schema is created by journal.Open() in src/journal/*.gob.
+dsn: sqlite:///tmp/opencode/cloudfs-schema.db
 docPath: docs/journal-schema
 
 er:

@@ -1,4 +1,4 @@
-# openvfs-go
+# cloudfs
 
 ## Rakefile
 
@@ -8,10 +8,10 @@ rake --tasks
 
 ```sh
 
-OpenVFS - virtual filesystem for cloud storage
+CloudFS - virtual filesystem for cloud storage
 
 Usage:
-  openvfs [command]
+  cloudfs [command]
 
 Available Commands:
   auth        Manage mount credentials
@@ -19,13 +19,13 @@ Available Commands:
   downloads   Manage downloads for a mount
   help        Help about any command
   logs        Show mount logs
-  mount       Manage OpenVFS mounts
-  status      Show overall OpenVFS status
+  mount       Manage CloudFS mounts
+  status      Show overall CloudFS status
   uploads     Manage uploads for a mount
 
 Flags:
-  -h, --help      help for openvfs
+  -h, --help      help for cloudfs
   -v, --verbose   verbose logging
 
-Use "openvfs [command] --help" for more information about a command.
+Use "cloudfs [command] --help" for more information about a command.
 ```
