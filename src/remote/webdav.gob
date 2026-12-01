@@ -108,7 +108,13 @@ module Remote
         return base + "/"
       end
 
-      return base + "/" + clean
+      parts = strings.Split(clean, "/")
+      escaped = Array[string].new
+      parts.each do |_, part|
+        escaped = append(escaped, url.PathEscape(part))
+      end
+
+      return base + "/" + strings.Join(escaped, "/")
     end
 
     # List returns the entries inside dir (Depth 1). The directory's own
