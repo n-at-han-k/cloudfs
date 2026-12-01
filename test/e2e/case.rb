@@ -99,16 +99,17 @@ module E2E
       facts.refresh!
     end
 
-    def mount_up(name)
+    def mount_up(name, transfer_speed: nil)
       FileUtils.mkdir_p([config.root(name), config.mnt(name)])
       password = File.join(config.scratch, "dav-password")
       File.write(password, config.dav_pass)
-      sh!([config.cloudfs, "mount", "add", name,
-           config.root(name), config.mnt(name), "--force",
-           "--remote", config.dav_url, "--remote-insecure",
-           "--remote-user", config.dav_user,
-           "--poll-interval", config.poll_interval].shelljoin +
-          " < #{password.shellescape}")
+      add = [config.cloudfs, "mount", "add", name,
+             config.root(name), config.mnt(name), "--force",
+             "--remote", config.dav_url, "--remote-insecure",
+             "--remote-user", config.dav_user,
+             "--poll-interval", config.poll_interval]
+      add += ["--transfer-speed", transfer_speed] if transfer_speed
+      sh!(add.shelljoin + " < #{password.shellescape}")
       sh!([config.cloudfs, "-v", "mount", "up", name].shelljoin)
       wait_until("#{name} is mounted", timeout: 30) { mounted?(config.mnt(name)) }
       facts.refresh!
@@ -117,6 +118,26 @@ module E2E
     def mount_down(name)
       local.run([config.cloudfs, "mount", "down", name].shelljoin)
       facts.refresh!
+    end
+
+    def uploads(name) = mount(name)[:uploads] || []
+
+    def upload_pause(name, id)
+      sh!([config.cloudfs, "uploads", "pause", id.to_s, "--mount", name].shelljoin)
+      facts.refresh!
+    end
+
+    def upload_resume(name, id)
+      sh!([config.cloudfs, "uploads", "resume", id.to_s, "--mount", name].shelljoin)
+      facts.refresh!
+    end
+
+    def wait_upload(name, rel, state:, timeout: 60)
+      wait_until("#{rel} upload is #{state}", timeout: timeout) do
+        facts.refresh!
+        uploads(name).any? { |u| u["rel"] == rel && u["state"] == state }
+      end
+      uploads(name).find { |u| u["rel"] == rel && u["state"] == state }
     end
 
     def client_write(name, path, content)

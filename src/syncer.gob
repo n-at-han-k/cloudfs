@@ -31,8 +31,10 @@ module Main
     def Request(req) # (SyncRequest) -> bool
       case
       when self.requests.←.req
+        log.Debug().Str("cause", req.Cause.Kind.String()).Str("path", req.Cause.Path).Int("queued", len(self.requests)).Int("cap", cap(self.requests)).Msg("sync: enqueued")
         return true
       else
+        log.Warn().Str("cause", req.Cause.Kind.String()).Str("path", req.Cause.Path).Int("queued", len(self.requests)).Int("cap", cap(self.requests)).Msg("sync: dropped request")
         return false
       end
     end
