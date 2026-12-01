@@ -58,7 +58,7 @@ jobs:
           out=$(nix build .#rpm --no-link --print-out-paths)
           mkdir -p dist
           cp "$out"/*.rpm dist/
-          cp "$out"/*.rpm "dist/cloudfs_${{ matrix.rpm_arch }}.rpm"
+          cp "$out"/*.${{ matrix.rpm_arch }}.rpm "dist/cloudfs_${{ matrix.rpm_arch }}.rpm"
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
