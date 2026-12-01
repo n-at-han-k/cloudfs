@@ -1,0 +1,141 @@
+require "context"
+require "testing"
+require "time"
+
+module Remote
+  def newTestDownloader # () -> *Downloader
+    return NewDownloader("/tmp/mnt", nil, nil)
+  end
+
+  def newTestDownloadJob(id, state) # (int, DownloadState) -> *DownloadJob
+    return @DownloadJob.new(
+      ID: id,
+      Rel: "file.bin",
+      Path: "/tmp/mnt/file.bin",
+      State: state,
+      pause: make(Chan[Struct[]], 1),
+      resume: make(Chan[Struct[]], 1),
+      cancel: make(Chan[Struct[]], 1)
+    )
+  end
+
+  def TestDownloadPauseSignalsRunningJob(t) # (*testing.T) -> ()
+    d = newTestDownloader()
+    job = newTestDownloadJob(1, DownloadRunning)
+    d.jobs[1] = job
+
+    ok = d.Pause(1)
+    if !ok
+      t.Errorf("expected pause to succeed")
+    end
+
+    case
+    when ←.job.pause
+    else
+      t.Errorf("expected pause signal")
+    end
+  end
+
+  def TestDownloadPauseUnknownJob(t) # (*testing.T) -> ()
+    d = newTestDownloader()
+    ok = d.Pause(99)
+    if ok
+      t.Errorf("expected pause to fail for unknown job")
+    end
+  end
+
+  def TestDownloadResumeSignalsJob(t) # (*testing.T) -> ()
+    d = newTestDownloader()
+    job = newTestDownloadJob(1, DownloadPaused)
+    d.jobs[1] = job
+
+    ok = d.Resume(1)
+    if !ok
+      t.Errorf("expected resume to succeed")
+    end
+
+    case
+    when ←.job.resume
+    else
+      t.Errorf("expected resume signal")
+    end
+  end
+
+  def TestDownloadCancelSignalsJob(t) # (*testing.T) -> ()
+    d = newTestDownloader()
+    job = newTestDownloadJob(1, DownloadRunning)
+    d.jobs[1] = job
+
+    ok = d.Cancel(1)
+    if !ok
+      t.Errorf("expected cancel to succeed")
+    end
+
+    case
+    when ←.job.cancel
+    else
+      t.Errorf("expected cancel signal")
+    end
+  end
+
+  def TestDownloadWaitResumeOnResume(t) # (*testing.T) -> ()
+    d = newTestDownloader()
+    job = newTestDownloadJob(1, DownloadPaused)
+    d.jobs[1] = job
+
+    go lambda { # ()
+      time.Sleep(10 * time.Millisecond)
+      signal = Struct[].new()
+      job.resume.←.signal
+    }.()
+
+    ctx = context.Background()
+    err = d.waitResume(ctx, job)
+    if err != nil
+      t.Errorf("expected nil error, got %v", err)
+    end
+
+    if job.State != DownloadRunning
+      t.Errorf("expected running state, got %s", job.State.String())
+    end
+  end
+
+  def TestDownloadWaitResumeOnCancel(t) # (*testing.T) -> ()
+    d = newTestDownloader()
+    job = newTestDownloadJob(1, DownloadPaused)
+    d.jobs[1] = job
+
+    go lambda { # ()
+      time.Sleep(10 * time.Millisecond)
+      signal = Struct[].new()
+      job.cancel.←.signal
+    }.()
+
+    ctx = context.Background()
+    err = d.waitResume(ctx, job)
+    if err != context.Canceled
+      t.Errorf("expected context.Canceled, got %v", err)
+    end
+
+    if job.State != DownloadCanceled
+      t.Errorf("expected canceled state, got %s", job.State.String())
+    end
+  end
+
+  def TestDownloadWaitResumeOnContextDone(t) # (*testing.T) -> ()
+    d = newTestDownloader()
+    job = newTestDownloadJob(1, DownloadPaused)
+    d.jobs[1] = job
+
+    ctx, cancel = context.WithCancel(context.Background())
+    go lambda { # ()
+      time.Sleep(10 * time.Millisecond)
+      cancel()
+    }.()
+
+    err = d.waitResume(ctx, job)
+    if err != context.Canceled
+      t.Errorf("expected context.Canceled, got %v", err)
+    end
+  end
+end

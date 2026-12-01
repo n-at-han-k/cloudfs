@@ -118,20 +118,31 @@ module Remote
     end
 
     def UploadNow(ctx, rel) # (context.Context, string) -> error
-      self.setStateForRel(rel, UploadRunning)
-      err = self.uploadFile(ctx, rel)
+      job = self.jobForRel(rel)
+      self.setState(job, UploadRunning)
+
+      err = self.uploadFile(ctx, job)
       if err
-        self.setStateForRel(rel, UploadFailed)
+        if err == context.Canceled
+          self.setState(job, UploadCanceled)
+        else
+          log.Warn().Err(err).Str("path", rel).Msg("upload failed")
+          self.setState(job, UploadFailed)
+        end
         return err
       end
 
-      self.setStateForRel(rel, UploadDone)
+      self.setState(job, UploadDone)
       return nil
     end
 
     def run(ctx, job) # (context.Context, *UploadJob)
       self.setState(job, UploadRunning)
-      if (err = self.uploadFile(ctx, job.Rel))
+      if (err = self.uploadFile(ctx, job))
+        if err == context.Canceled
+          self.setState(job, UploadCanceled)
+          return
+        end
         log.Warn().Err(err).Str("path", job.Rel).Int("id", job.ID).Msg("upload failed")
         self.setState(job, UploadFailed)
         return
@@ -140,7 +151,47 @@ module Remote
       self.setState(job, UploadDone)
     end
 
-    def uploadFile(ctx, rel) # (context.Context, string) -> error
+    def jobForRel(rel) # (string) -> *UploadJob
+      self.mu.Lock()
+      defer self.mu.Unlock()
+
+      self.jobs.each do |_, job|
+        if job.Rel == rel
+          if job.State == UploadDone || job.State == UploadFailed || job.State == UploadCanceled
+            self.next = self.next + 1
+            replacement = @UploadJob.new(
+              ID:     self.next,
+              Rel:    rel,
+              Path:   filepath.Join(self.mountpoint, rel),
+              State:  UploadQueued,
+              pause:  make(Chan[Struct[]], 1),
+              resume: make(Chan[Struct[]], 1),
+              cancel: make(Chan[Struct[]], 1)
+            )
+            self.jobs[replacement.ID] = replacement
+            return replacement
+          end
+
+          return job
+        end
+      end
+
+      self.next = self.next + 1
+      job = @UploadJob.new(
+        ID:     self.next,
+        Rel:    rel,
+        Path:   filepath.Join(self.mountpoint, rel),
+        State:  UploadQueued,
+        pause:  make(Chan[Struct[]], 1),
+        resume: make(Chan[Struct[]], 1),
+        cancel: make(Chan[Struct[]], 1)
+      )
+      self.jobs[job.ID] = job
+      return job
+    end
+
+    def uploadFile(ctx, job) # (context.Context, *UploadJob) -> error
+      rel = job.Rel
       abs = filepath.Join(self.mountpoint, rel)
       st, err = os.Stat(abs)
       if err
@@ -192,9 +243,13 @@ module Remote
         end
 
         attempt = attempt + 1
-        lastErr = self.uploadFileOnce(ctx, rel, abs, st, baseURL)
+        lastErr = self.uploadFileOnce(ctx, job, abs, st, baseURL)
         if lastErr == nil
           return nil
+        end
+
+        if lastErr == context.Canceled
+          return lastErr
         end
 
         if !tusgo.IsErrorRetryable(lastErr)
@@ -212,7 +267,10 @@ module Remote
       end
     end
 
-    def uploadFileOnce(ctx, rel, abs, st, baseURL) # (context.Context, string, string, os.FileInfo, *url.URL) -> error
+    def uploadFileOnce(ctx, job, abs, st, baseURL) # (context.Context, *UploadJob, string, os.FileInfo, *url.URL) -> error
+      rel = job.Rel
+      job.BytesTotal = st.Size()
+      job.UpdatedAt = time.Now().Unix()
       log.Debug().Str("path", rel).Int64("size", st.Size()).Msg("upload: open")
       f, err = os.Open(abs)
       if err
@@ -311,6 +369,7 @@ module Remote
       end
       log.Debug().Str("path", rel).Int64("offset", stream.Tell()).Msg("upload: synced")
 
+      job.BytesSent = stream.Tell()
       if stream.Tell() >= st.Size()
         log.Debug().Str("path", rel).Msg("upload: already complete on server")
       else
@@ -323,15 +382,8 @@ module Remote
 
         log.Debug().Str("path", rel).Msg("upload: copy")
         writer = tusgo.NewChunkedWriter(stream, 2 * 1024 * 1024)
-        _, err = io.Copy(writer, f)
-        if err
-          return fmt.Errorf("tus upload: %w", err)
-        end
-        log.Debug().Str("path", rel).Msg("upload: flush")
-
-        _, err = writer.Flush()
-        if err != nil
-          return fmt.Errorf("tus flush: %w", err)
+        if (err = self.copyWithControl(ctx, job, f, writer, stream))
+          return err
         end
       end
 
@@ -424,6 +476,7 @@ module Remote
     def setState(job, state) # (*UploadJob, UploadState)
       self.mu.Lock()
       job.State = state
+      job.UpdatedAt = time.Now().Unix()
       self.mu.Unlock()
     end
 
@@ -453,20 +506,19 @@ module Remote
     def Pause(id) # (int64) -> bool
       self.mu.Lock()
       job, ok = self.jobs[int(id)]
-      if !ok
-        self.mu.Unlock()
-        return false
-      end
-
-      if job.State != UploadRunning && job.State != UploadQueued
-        self.mu.Unlock()
-        return false
-      end
-
-      job.State = UploadPaused
-      job.UpdatedAt = time.Now().Unix()
       self.mu.Unlock()
-      return true
+
+      unless ok
+        return false
+      end
+
+      signal = Struct[].new()
+      case
+      when job.pause.←.signal
+        return true
+      else
+        return false
+      end
     end
 
     def Resume(ctx, id) # (context.Context, int64) -> bool
@@ -477,7 +529,18 @@ module Remote
         return false
       end
 
-      if job.State != UploadPaused && job.State != UploadFailed && job.State != UploadCanceled
+      if job.State == UploadPaused
+        self.mu.Unlock()
+        signal = Struct[].new()
+        case
+        when job.resume.←.signal
+          return true
+        else
+          return false
+        end
+      end
+
+      if job.State != UploadFailed && job.State != UploadCanceled
         self.mu.Unlock()
         return false
       end
@@ -494,20 +557,91 @@ module Remote
     def Cancel(id) # (int64) -> bool
       self.mu.Lock()
       job, ok = self.jobs[int(id)]
-      if !ok
-        self.mu.Unlock()
-        return false
-      end
-
-      if job.State == UploadDone || job.State == UploadCanceled
-        self.mu.Unlock()
-        return false
-      end
-
-      job.State = UploadCanceled
-      job.UpdatedAt = time.Now().Unix()
       self.mu.Unlock()
-      return true
+
+      unless ok
+        return false
+      end
+
+      signal = Struct[].new()
+      case
+      when job.cancel.←.signal
+        return true
+      else
+        return false
+      end
+    end
+
+    def waitResume(ctx, job) # (context.Context, *UploadJob) -> error
+      loop do
+        case
+        when ←.ctx.Done()
+          return ctx.Err()
+        when ←.job.cancel
+          self.setState(job, UploadCanceled)
+          return context.Canceled
+        when ←.job.resume
+          self.setState(job, UploadRunning)
+          return nil
+        end
+      end
+    end
+
+    def copyWithControl(ctx, job, f, writer, stream) # (context.Context, *UploadJob, *os.File, *tusgo.ChunkedWriter, *tusgo.Stream) -> error
+      buf = make(Array[byte], 32 * 1024)
+
+      loop do
+        case
+        when ←.ctx.Done()
+          return ctx.Err()
+        when ←.job.cancel
+          self.setState(job, UploadCanceled)
+          return context.Canceled
+        when ←.job.pause
+          self.setState(job, UploadPaused)
+          if (err = self.waitResume(ctx, job))
+            return err
+          end
+
+          _, syncErr = stream.Sync()
+          if syncErr != nil
+            return fmt.Errorf("tus sync: %w", syncErr)
+          end
+
+          _, seekErr = f.Seek(stream.Tell(), io.SeekStart)
+          if seekErr != nil
+            return seekErr
+          end
+
+          writer = tusgo.NewChunkedWriter(stream, 2 * 1024 * 1024)
+        else
+          n, readErr = f.Read(buf)
+          if n > 0
+            _, werr = writer.Write(buf[...n])
+            if werr != nil
+              return fmt.Errorf("tus upload: %w", werr)
+            end
+
+            job.BytesSent = stream.Tell()
+            job.UpdatedAt = time.Now().Unix()
+          end
+
+          if readErr == io.EOF
+            _, ferr = writer.Flush()
+            if ferr != nil
+              return fmt.Errorf("tus flush: %w", ferr)
+            end
+
+            job.BytesSent = stream.Tell()
+            job.UpdatedAt = time.Now().Unix()
+            return nil
+          end
+
+          if readErr != nil
+            return readErr
+          end
+        end
+      end
     end
   end
 
