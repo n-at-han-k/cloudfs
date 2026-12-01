@@ -100,7 +100,13 @@ module E2E
     end
 
     def mount_up(name, transfer_speed: nil)
-      FileUtils.mkdir_p([config.root(name), config.mnt(name)])
+      FileUtils.mkdir_p(config.root(name))
+      begin
+        FileUtils.mkdir_p(config.mnt(name))
+      rescue Errno::EEXIST, Errno::ENOTCONN
+        local.run("fusermount3 -uz #{config.mnt(name).shellescape} 2>/dev/null || umount -l #{config.mnt(name).shellescape} 2>/dev/null || true")
+        FileUtils.mkdir_p(config.mnt(name))
+      end
       password = File.join(config.scratch, "dav-password")
       File.write(password, config.dav_pass)
       add = [config.cloudfs, "mount", "add", name,
@@ -117,6 +123,11 @@ module E2E
 
     def mount_down(name)
       local.run([config.cloudfs, "mount", "down", name].shelljoin)
+      wait_until("#{name} is unmounted", timeout: 30) { !mounted?(config.mnt(name)) }
+    rescue Minitest::Assertion
+      local.run("fusermount3 -uz #{config.mnt(name).shellescape} 2>/dev/null || umount -l #{config.mnt(name).shellescape} 2>/dev/null || true")
+      wait_until("#{name} is unmounted", timeout: 15) { !mounted?(config.mnt(name)) }
+    ensure
       facts.refresh!
     end
 

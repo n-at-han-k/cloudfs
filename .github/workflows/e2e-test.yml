@@ -83,6 +83,9 @@ jobs:
         if: failure()
         run: |
           if [ -d tmp/e2e ]; then
+            while IFS= read -r mp; do
+              fusermount3 -uz "$mp" 2>/dev/null || umount -l "$mp" 2>/dev/null || true
+            done < <(find tmp/e2e -mindepth 1 -type d 2>/dev/null | sort -r)
             find tmp/e2e -depth -name '*[:\"<>|*?\r\n]*' | while IFS= read -r p; do
               safe=$(printf '%s' "$p" | tr ':\"<>|*?\r\n' '__________')
               if [ "$p" != "$safe" ]; then
