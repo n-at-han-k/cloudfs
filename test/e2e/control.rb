@@ -27,18 +27,14 @@ module E2E
       puts Run.for(scenario).line
     end
 
-    # `rake test:e2e:all` sets every scenario's target and then runs them in
-    # one process, so there is one reporter and one summary. They run at the
-    # same time on minitest's thread pool (see Case.parallelize_me!), which is
-    # what --parallel reports on: the live dashboard, rather than the
-    # step-at-a-time reporter a single scenario gets.
+    # `rake test:e2e:all` sets every scenario's target, runs them one after
+    # another in a single process so there is one reporter and one summary,
+    # then reports where each of them ended up.
     def self.all(files)
       files.each { |file| Run.for(scenario(file)).advance!(to: "all") }
-      # `--` or ruby takes --parallel for one of its own options rather than
-      # leaving it in ARGV for minitest to parse.
       system(RbConfig.ruby, "-I", "test", "-e",
-             'Dir["test/*_test.rb"].sort.each { |f| require File.expand_path(f) }',
-             "--", "--parallel")
+             'Dir["test/*_test.rb"].sort.each { |f| require File.expand_path(f) }')
+      puts
       files.each { |file| puts Run.for(scenario(file)).line }
     end
 

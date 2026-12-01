@@ -3,7 +3,7 @@
 # The end-to-end suite: minitest drives the steps, specinfra runs the commands
 # the facts are gathered with.
 #
-#   rake test:e2e:all                                # every scenario, at once
+#   rake test:e2e:all                                # every scenario
 #   rake test:e2e:status                             # what is still standing
 #   rake test:e2e:standard-client-a-solo             # run it to the end
 #   rake test:e2e:standard-client-a-solo[status]     # where this one is
@@ -43,14 +43,12 @@ require "specinfra"
 
 module E2E; end
 
-require "e2e/mutex"
 require "e2e/exec_result"
 require "e2e/config"
 require "e2e/run"
 require "e2e/target"
 require "e2e/facts"
 require "e2e/reporter"
-require "e2e/parallel_reporter"
 require "e2e/case"
 require "e2e/should"
 

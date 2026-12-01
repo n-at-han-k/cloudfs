@@ -13,12 +13,6 @@ module E2E
   # The first failing step stops the scenario, because every step after it
   # would be asserting against a state no one meant to create.
   class Case < Minitest::Test
-    # Scenarios go on minitest's thread pool. Its Parallel::Test::ClassMethods
-    # replaces Runnable.run with one that pushes onto a queue shared by every
-    # parallel suite, so three classes holding one test each still run at the
-    # same time. Inherited by every scenario, and a no-op when MT_CPU is 1.
-    parallelize_me!
-
     class << self
       attr_reader :config
 

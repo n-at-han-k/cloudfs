@@ -16,8 +16,7 @@ module E2E
   # complaining about at the time.
   #
   # One scenario at a time: a step's line is opened when it starts and closed
-  # when it ends, which two scenarios would interleave into nonsense. A run of
-  # several at once uses ParallelReporter instead.
+  # when it ends, which two scenarios would interleave into nonsense.
   #
   # The failure's own detail and the run's totals are left to minitest's
   # SummaryReporter, which still runs alongside this one.
@@ -77,34 +76,14 @@ module E2E
     def red(str) = @color ? "\e[31m#{str}\e[0m" : str
   end
 
-  # Swaps minitest's dot-per-test progress reporter for one of ours, and puts
-  # it ahead of SummaryReporter so a live region is torn down before the
-  # failure details and totals are printed — CompositeReporter#report walks its
-  # reporters in order.
+  # Swaps the dot-per-test progress reporter for the one above, leaving
+  # minitest's summary in place.
   module Plugin
-    def self.minitest_plugin_options(opts, options)
-      opts.on "--parallel", "Live dashboard for scenarios running at once" do
-        options[:e2e_parallel] = true
-      end
-    end
-
     def self.minitest_plugin_init(options)
-      io = options[:io] || $stdout
       composite = Minitest.reporter
       composite.reporters.reject! { |r| r.is_a?(Minitest::ProgressReporter) }
-
-      E2E.reporter =
-        if options[:e2e_parallel]
-          begin
-            ParallelReporter.new(io)
-          rescue ParallelReporter::NoTerminal => e
-            abort "e2e: #{e.message}"
-          end
-        else
-          Reporter.new(io)
-        end
-
-      composite.reporters.unshift(E2E.reporter)
+      E2E.reporter = Reporter.new(options[:io] || $stdout)
+      composite << E2E.reporter
     end
   end
 end

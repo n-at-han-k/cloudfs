@@ -33,22 +33,9 @@ module E2E
   #    JSON.generate raise `"\xC2" from ASCII-8BIT to UTF-8`, which is to say
   #    a step's snapshot silently fails to be written at exactly the moment
   #    something interesting is in the log.
-  #
-  # 3. Two scenarios running at once would corrupt each other's environment.
-  #
-  #    `run_command` wraps every command in `with_env`, which sets the
-  #    *process's* ENV, spawns, and restores it. With scenarios on minitest's
-  #    thread pool one would overwrite the other's XDG dirs and
-  #    COMPOSE_PROJECT_NAME, then spawn `openvfs` against the wrong mount.
-  #
-  #    So one command runs at a time. The lock covers only the command, not the
-  #    sleeping — `settle` and the health wait are where a run's time actually
-  #    goes, and they stay concurrent. It also subsumes the image build: every
-  #    scenario runs `compose up --build` against the same tag and only one can
-  #    be inside it.
   module ExecResult
     def run_command(cmd, opts = {})
-      result = E2E.mutex(:command) { super }
+      result = super
       signal = Process.last_status&.termsig
 
       Specinfra::CommandResult.new(
