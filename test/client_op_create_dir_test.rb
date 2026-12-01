@@ -20,8 +20,17 @@ class ClientOpCreateDirTest < E2E::Case
     mount("ta")[:dirs].should.include "subdir"
     server[:dirs].should.include "subdir"
 
+    row_a = journal_row("ta", "subdir")
+    row_a["remote_fileid"].to_s.should.not.be.empty
+    row_a["remote_etag"].to_s.should.not.be.empty
+    row_a["sync_error"].to_s.should.be.empty
+
     settle
 
     mount("tb")[:dirs].should.include "subdir"
+    mount("tb")[:files].none? { |f| f.include?("conflict") }.should.be.true
+    row_b = journal_row("tb", "subdir")
+    row_b["remote_fileid"].to_s.should == row_a["remote_fileid"].to_s
+    row_b["sync_error"].to_s.should.be.empty
   end
 end

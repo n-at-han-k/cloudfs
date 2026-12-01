@@ -19,6 +19,11 @@ class ClientOpMoveDirTest < E2E::Case
   end
 
   step "a directory moved on client A is moved on the server and client B" do
+    before_dir = journal_row("ta", "docs")
+    before_file = journal_row("ta", "docs/readme.txt")
+    before_dir["remote_fileid"].to_s.should.not.be.empty
+    before_file["remote_fileid"].to_s.should.not.be.empty
+
     client_mv "ta", "docs", "archive"
     settle
 
@@ -31,7 +36,16 @@ class ClientOpMoveDirTest < E2E::Case
     content("ta", "archive/readme.txt").should == "hello\n"
     server[:dirs].should.not.include "docs"
     server[:dirs].should.include "archive"
+    server[:files].should.not.include "docs/readme.txt"
     server[:files].should.include "archive/readme.txt"
+    mount("ta")[:files].none? { |f| f.include?("conflict") }.should.be.true
+
+    journal_row("ta", "archive")["remote_fileid"].to_s.should == before_dir["remote_fileid"].to_s
+    journal_row("ta", "archive/readme.txt")["remote_fileid"].to_s.should == before_file["remote_fileid"].to_s
+    journal_row("ta", "archive")["sync_error"].to_s.should.be.empty
+    journal_row("ta", "archive/readme.txt")["sync_error"].to_s.should.be.empty
+    journal_row("ta", "docs")["path"].should.be.nil
+    journal_row("ta", "docs/readme.txt")["path"].should.be.nil
 
     settle
 
@@ -40,5 +54,10 @@ class ClientOpMoveDirTest < E2E::Case
     mount("tb")[:files].should.not.include "docs/readme.txt"
     mount("tb")[:files].should.include "archive/readme.txt"
     content("tb", "archive/readme.txt").should == "hello\n"
+    mount("tb")[:files].none? { |f| f.include?("conflict") }.should.be.true
+    journal_row("tb", "archive")["remote_fileid"].to_s.should == before_dir["remote_fileid"].to_s
+    journal_row("tb", "archive/readme.txt")["remote_fileid"].to_s.should == before_file["remote_fileid"].to_s
+    journal_row("tb", "docs")["path"].should.be.nil
+    journal_row("tb", "docs/readme.txt")["path"].should.be.nil
   end
 end

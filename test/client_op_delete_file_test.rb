@@ -24,9 +24,13 @@ class ClientOpDeleteFileTest < E2E::Case
     mount("tb")[:mounted].should.be.true
     mount("ta")[:files].should.not.include "gone.txt"
     server[:files].should.not.include "gone.txt"
+    mount("ta")[:files].none? { |f| f.include?("conflict") }.should.be.true
 
     settle
 
     mount("tb")[:files].should.not.include "gone.txt"
+    mount("tb")[:files].none? { |f| f.include?("conflict") }.should.be.true
+    journal_row("ta", "gone.txt")["path"].should.be.nil
+    journal_row("tb", "gone.txt")["path"].should.be.nil
   end
 end

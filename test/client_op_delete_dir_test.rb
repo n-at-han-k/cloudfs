@@ -30,10 +30,16 @@ class ClientOpDeleteDirTest < E2E::Case
     mount("ta")[:files].should.not.include "docs/readme.txt"
     server[:dirs].should.not.include "docs"
     server[:files].should.not.include "docs/readme.txt"
+    mount("ta")[:files].none? { |f| f.include?("conflict") }.should.be.true
 
     settle
 
     mount("tb")[:dirs].should.not.include "docs"
     mount("tb")[:files].should.not.include "docs/readme.txt"
+    mount("tb")[:files].none? { |f| f.include?("conflict") }.should.be.true
+    journal_row("ta", "docs")["path"].should.be.nil
+    journal_row("ta", "docs/readme.txt")["path"].should.be.nil
+    journal_row("tb", "docs")["path"].should.be.nil
+    journal_row("tb", "docs/readme.txt")["path"].should.be.nil
   end
 end

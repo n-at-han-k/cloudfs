@@ -17,6 +17,9 @@ class ClientOpUpdateFileTest < E2E::Case
   end
 
   step "a file updated on client A is updated on the server and client B" do
+    before = journal_row("ta", "note.txt")
+    before["remote_fileid"].to_s.should.not.be.empty
+
     client_write "ta", "note.txt", "v2-from-a\n"
     settle
 
@@ -25,9 +28,19 @@ class ClientOpUpdateFileTest < E2E::Case
     content("ta", "note.txt").should == "v2-from-a\n"
     server[:files].should.include "note.txt"
     server[:sizes]["note.txt"].should == "v2-from-a\n".bytesize
+    mount("ta")[:files].none? { |f| f.include?("conflict") }.should.be.true
+
+    row_a = journal_row("ta", "note.txt")
+    row_a["remote_fileid"].to_s.should == before["remote_fileid"].to_s
+    row_a["remote_etag"].to_s.should.not.be.empty
+    row_a["sync_error"].to_s.should.be.empty
 
     settle
 
     content("tb", "note.txt").should == "v2-from-a\n"
+    mount("tb")[:files].none? { |f| f.include?("conflict") }.should.be.true
+    row_b = journal_row("tb", "note.txt")
+    row_b["remote_fileid"].to_s.should == before["remote_fileid"].to_s
+    row_b["sync_error"].to_s.should.be.empty
   end
 end
