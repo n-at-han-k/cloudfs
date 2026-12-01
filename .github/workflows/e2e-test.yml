@@ -54,3 +54,23 @@ jobs:
         run: |
           eval "$(printf '\n' | gnome-keyring-daemon --unlock --components=secrets)"
           nix develop --command rake test:e2e:${{ matrix.test }}
+
+      - name: Dump e2e logs on failure
+        if: failure()
+        run: |
+          echo "== docker compose logs =="
+          docker compose -f docker-compose.yml -f test/compose.test.yml -p "ovfs-${{ matrix.test }}" logs --no-color --tail=400 || true
+          echo "== openvfs logs =="
+          find "tmp/e2e/${{ matrix.test }}" -name '*.log' -print -exec tail -n 200 {} \; || true
+          echo "== snapshots =="
+          find "tmp/e2e/${{ matrix.test }}/snapshots" -name '*.json' -print || true
+
+      - name: Upload e2e artifacts on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-${{ matrix.test }}
+          path: |
+            tmp/e2e/${{ matrix.test }}/
+          if-no-files-found: warn
+          retention-days: 7
