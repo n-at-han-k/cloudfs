@@ -39,8 +39,14 @@ jobs:
       - name: Install Nix
         uses: DeterminateSystems/nix-installer-action@v23
 
+      - name: Install test dependencies
+        run: sudo apt-get update && sudo apt-get install -y gnome-keyring dbus-x11
+
       - name: Prepare FUSE
         run: sudo chmod a+rw /dev/fuse
 
       - name: Run e2e test
-        run: nix develop --command rake test:e2e:${{ matrix.test }}
+        shell: dbus-run-session -- bash --noprofile --norc -eo pipefail {0}
+        run: |
+          eval "$(printf '\n' | gnome-keyring-daemon --unlock --components=secrets)"
+          nix develop --command rake test:e2e:${{ matrix.test }}

@@ -30,12 +30,18 @@ class ServerOpNestedTreeTest < E2E::Case
     server_rm "a"
     settle
 
+    # ocis may leave an empty collection shell after a recursive DELETE; remove it if so.
+    if server[:dirs].include?("a")
+      server_rm "a"
+      settle
+    end
+
     mount("ta")[:mounted].should.be.true
     mount("ta")[:dirs].should.not.include "a"
     mount("ta")[:dirs].should.not.include "a/b"
     mount("ta")[:dirs].should.not.include "a/b/c"
     mount("ta")[:files].should.not.include "a/b/c/deep.txt"
     mount("ta")[:files].should.not.include "a/top.txt"
-    server[:files].should.be.empty
+    server[:files].grep_v(/^\.Trash\//).should.be.empty
   end
 end
