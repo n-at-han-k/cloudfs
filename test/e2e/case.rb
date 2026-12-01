@@ -193,7 +193,29 @@ module E2E
       flunk "bad fileid #{fileid.inspect}" if space.to_s.empty? || node.to_s.empty?
 
       root = "/var/lib/opencloud/storage/users"
-      File.join(root, "spaces", pathify(space, 1, 2), "nodes", pathify(node, 4, 2))
+      computed = File.join(root, "spaces", pathify(space, 1, 2), "nodes", pathify(node, 4, 2))
+      return computed if server_exec("test -e #{computed.shellescape} && echo yes || echo no").strip == "yes"
+
+      py = <<~PY
+        import os, sys
+        needle = sys.argv[1].encode()
+        for base in ['/var/lib/opencloud/storage/users/users', '/var/lib/opencloud/storage/users/spaces']:
+          for dirpath, dirs, files in os.walk(base):
+            dirs[:] = [d for d in dirs if d not in ['.oc-nodes']]
+            for name in dirs + files:
+              p = os.path.join(dirpath, name)
+              try:
+                v = os.getxattr(p, 'user.oc.id')
+              except Exception:
+                continue
+              if v == needle:
+                print(p)
+                sys.exit(0)
+        sys.exit(1)
+      PY
+      found = server_exec("python3 -c #{py.shellescape} #{node.shellescape}").strip
+      flunk "could not locate decomposedfs node for #{fileid}" if found.empty?
+      found
     end
 
     def server_mpk_path(fileid)

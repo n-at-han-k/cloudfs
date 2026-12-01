@@ -194,4 +194,22 @@ namespace :gob do
     File.write("gob-lang.nix", body)
     puts "Wrote gob-lang.nix for gob-lang #{version}"
   end
+
+  desc "Update docs/ from the latest gob docs on GitHub"
+  task :"update-docs" do
+    api = "https://api.github.com/repos/n-at-han-k/gob/contents/docs"
+    files = JSON.parse(`curl -fsSL #{api}`)
+    abort("Failed to fetch gob docs listing from #{api}") unless $?.success? && files.is_a?(Array)
+
+    FileUtils.mkdir_p("docs")
+    files.select { |f| f["type"] == "file" }.each do |f|
+      name = f["name"]
+      url = f["download_url"]
+      dest = File.join("docs", name)
+      abort("Missing download_url for #{name}") unless url
+
+      puts "Fetching #{url}"
+      sh "curl", "-fsSL", "-o", dest, url
+    end
+  end
 end

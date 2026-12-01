@@ -18,9 +18,8 @@ class ServerOpMetadataUpdateTest < E2E::Case
   step "a server-side metadata update is handled without corrupting the file" do
     before = journal_row("ta", "meta.txt")
 
-    # Best-effort metadata-only change: PROPPATCH may be accepted or ignored by the
-    # server; the client must remain healthy and keep the file correct either way.
-    server_proppatch "meta.txt", '<oc:favorite xmlns:oc="http://owncloud.org/ns">1</oc:favorite>'
+    # ocis blocks PROPPATCH on oc:favorite (managed via Graph API) but allows arbitrary metadata.
+    server_proppatch "meta.txt", '<x:openvfs-test xmlns:x="http://example.com/ns">1</x:openvfs-test>'
     settle
 
     mount("ta")[:mounted].should.be.true
