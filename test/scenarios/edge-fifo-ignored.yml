@@ -1,4 +1,3 @@
-# Overlay/state: fifo should be ignored silently.
 state:
   client:
     special:

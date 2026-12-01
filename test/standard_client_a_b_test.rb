@@ -1,12 +1,5 @@
-# frozen_string_literal: true
-
 require "helper"
 
-# Two mounts of the same remote, both up from the start.
-#
-# Everything standard-client-a-solo covers, plus the part only two clients
-# sharing a remote can show: a change made on one has to reach the other
-# through the server, so every step here asserts on both mounts.
 class StandardClientABTest < E2E::Case
   host "standard-client-a-b", port: 18504
 
@@ -89,8 +82,6 @@ class StandardClientABTest < E2E::Case
     mount("ta")[:tree].should.not.include "from-b.txt"
   end
 
-  # Either outcome is allowed; what is not allowed is losing the file or
-  # wedging either mount.
   step "a file changed on mount A and the server conflicts or converges" do
     client_write "ta", "from-a.txt", "edited-on-a\n"
     server_write "from-a.txt", "edited-on-server\n"

@@ -1,4 +1,3 @@
-# Overlay/state: old remote_seen generation; must not be treated as remote deletion.
 state:
   client:
     database:

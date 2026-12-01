@@ -1,12 +1,5 @@
-# frozen_string_literal: true
-
 require "helper"
 
-# Mount A alone, then mount B added to a remote that already holds a file.
-#
-# The part neither other scenario covers: a client that joins late has to
-# discover what is already on the server rather than receive it as a change,
-# and A must not lose anything while it does.
 class StandardClientDelayedBTest < E2E::Case
   host "standard-client-delayed-b", port: 18505
 
@@ -88,8 +81,6 @@ class StandardClientDelayedBTest < E2E::Case
     server[:files].should.not.include "from-b.txt"
   end
 
-  # Either outcome is allowed; what is not allowed is losing the file or
-  # wedging either mount.
   step "a file changed on mount A and the server conflicts or converges" do
     client_write "ta", "from-a.txt", "edited-on-a\n"
     server_write "from-a.txt", "edited-on-server\n"

@@ -1,4 +1,3 @@
-# Overlay/state: local file where journal says dir.
 state:
   client:
     files:

@@ -1,4 +1,3 @@
-# Overlay/state: symlink should be ignored / error recorded, not synced.
 state:
   client:
     special:

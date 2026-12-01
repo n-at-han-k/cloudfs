@@ -1,4 +1,3 @@
-# Overlay/state: local dir unreadable; children must survive.
 state:
   client:
     dirs:

@@ -1,26 +1,11 @@
-# frozen_string_literal: true
-
 module E2E
-  # One test's slice of the machine: its scratch tree, the opencloud port and
-  # compose project it gets to itself, and the environment both sides run in.
-  #
-  # A scenario names itself and its port; everything else is derived, so two
-  # scenarios never share a mount, a database, a container or a port and the
-  # suite can be run in any order.
   class Config
-    # This file lives at <repo>/test/e2e.
     REPO = File.expand_path("../..", __dir__)
 
-    # Everything a run produces lives here: one state file and one directory
-    # per scenario.
     TMP = File.join(REPO, "tmp", "e2e")
 
-    # A scenario's progress, which outlives the process that wrote it.
     def self.state(scenario) = File.join(TMP, "#{scenario}.json")
 
-    # How often a mount rescans the remote. The daemon's own default is 30s,
-    # which paces a whole run at one step per half minute; tests pass this to
-    # `mount add` instead and settle in multiples of it.
     POLL_SECONDS = 2
 
     attr_reader :name, :port
@@ -40,17 +25,13 @@ module E2E
     def container = "#{project}-opencloud-1"
     def state = Config.state(name)
 
-    # Sibling of the scratch tree, not inside it: teardown deletes the scratch
-    # tree, and a failing step's snapshot is the evidence for the failure.
     def snapshots = "#{home}/snapshots"
 
-    # Where the client keeps its state, given the XDG redirect in #env.
     def xdg_config = "#{scratch}/client/config"
     def xdg_data = "#{scratch}/client/data"
     def config_dir = "#{xdg_config}/openvfs"
     def data_dir = "#{xdg_data}/openvfs"
 
-    # A mount's two directories, named after the mount itself.
     def root(mount) = "#{scratch}/root-#{mount}"
     def mnt(mount) = "#{scratch}/mnt-#{mount}"
     def journal(mount) = "#{data_dir}/mounts/#{mount}/journal.db"
@@ -63,8 +44,6 @@ module E2E
     def dav_user = "admin"
     def dav_pass = "admin"
 
-    # Both sides' environment: the client's XDG dirs and the server's compose
-    # project, port and bind mounts. Every command the suite runs gets this.
     def env
       {
         "XDG_CONFIG_HOME" => xdg_config,
@@ -82,7 +61,6 @@ module E2E
       }
     end
 
-    # The tree a test starts from, as the environment above expects it.
     def dirs
       ["#{scratch}/server/etc", "#{scratch}/server/var",
        xdg_config, xdg_data, "#{scratch}/client/state",

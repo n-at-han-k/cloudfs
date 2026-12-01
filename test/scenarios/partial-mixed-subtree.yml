@@ -1,4 +1,3 @@
-# Overlay/state: one dir, mixed clean/dirty/error/remote-changed children.
 state:
   server:
     dirs: [d]

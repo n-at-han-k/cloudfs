@@ -1,35 +1,15 @@
-# frozen_string_literal: true
-
 module E2E
-  # The whole state of both sides, gathered through specinfra and cached until
-  # something changes it.
-  #
-  # This is the only thing in the suite that reads either side. A step sets
-  # state and asserts against these facts; it probes nothing itself, so what a
-  # step asserts is exactly what its snapshot under /tmp/ovfs/snapshots holds.
-  #
-  # Every command is best-effort. Gathering runs *because* something is wrong
-  # as often as it runs when everything is right, and a catalog that aborts
-  # half way tells you nothing.
   class Facts
-    # A wedged mount makes any read of it block forever, so every read of the
-    # client's mountpoints is bounded. A non-zero rc is itself a data point.
     MOUNT_TIMEOUT = 15
 
-    # How much of the server's log is worth keeping beside a failure.
     LOG_LINES = 300
 
-    # Where the posix storage driver keeps user content. Everything under a
-    # space root is what a client sees; .oc-* is the driver's own bookkeeping.
     STORAGE = "/var/lib/opencloud/storage/users"
     SPACE = %r{^.*/storage/users/users/[^/]+/}
     SPACE_FILE = %r{^f .*/storage/users/users/[^/]+/}
     SPACE_DIR = %r{^d .*/storage/users/users/[^/]+/}
     BOOKKEEPING = %r{/storage/users/users/[^/]+/\.oc-}
 
-    # The two sides, as specinfra backends. Actions run their commands through
-    # the same targets the facts are gathered with, so there is exactly one way
-    # into either side.
     attr_reader :client_target, :server_target
 
     def initialize(config)
@@ -39,30 +19,21 @@ module E2E
       refresh!
     end
 
-    # Drop everything gathered so far; the next read gathers again.
-    #
-    # Every action calls this and every step is bracketed by it, so no
-    # assertion can read a fact from before the thing it is asserting about.
     def refresh!
       @cache = {}
       self
     end
 
-    # The CLI's own view: `status`, `mount ls`, and its config directory.
     def cli = fetch(:cli) { gather_cli }
 
-    # Per registered mount, keyed by mount name.
     def client = fetch(:client) { gather_client }
 
-    # The server's storage, container and log.
     def server = fetch(:server) { gather_server }
 
     def mount(name) = client.fetch(name, {})
 
     def to_h = { cli: cli, client: client, server: server }
 
-    # Everything either side complained about, which is what names the step
-    # that went wrong.
     def complaints
       client.flat_map { |name, m| m[:warnings].map { |l| "#{name}: #{l}" } } +
         server[:errors].map { |l| "server: #{l}" }
@@ -70,8 +41,6 @@ module E2E
       ["facts: #{e.message}"]
     end
 
-    # One file per step, holding the whole state of both sides at that point,
-    # so a step that does not hold is read rather than debugged.
     def snapshot!(label)
       path = File.join(@config.snapshots, "#{label}.json")
       body = JSON.pretty_generate({ snapshot: label }.merge(to_h))
@@ -90,7 +59,6 @@ module E2E
 
     def openvfs(*args) = ([@config.openvfs] + args).shelljoin
 
-    # The mounts the CLI has registered, as the config files themselves.
     def configs
       fetch(:configs) do
         listing = @client.sh("ls -1 #{@config.config_dir.shellescape}/mounts/*.json 2>/dev/null")
@@ -123,9 +91,6 @@ module E2E
       }
     end
 
-    # `status` and `mount ls` print the same tabwriter table — NAME STATUS PID
-    # MOUNTPOINT REMOTE — and `status` follows it with an "n/m mounts running"
-    # summary. The names are the first column of every line after the header.
     def table_names(stdout)
       stdout.lines.drop(1)
             .select { |l| l.match?(/^\S/) }
@@ -152,37 +117,25 @@ module E2E
         config: cfg,
         status: status,
         auth: yaml(@client.sh(openvfs("auth", "status", name))),
-        # Only a running mount has queues to ask about; asking a stopped one
-        # is an error, not an empty queue.
         uploads: running ? json(@client.sh(openvfs("uploads", "ls", "--mount", name))) : nil,
         downloads: running ? json(@client.sh(openvfs("downloads", "ls", "--mount", name))) : nil,
-        # What the kernel thinks, which is not what the daemon thinks.
         mounted: @client.check(:check_file_is_mounted, cfg["mountpoint"]),
         db: db,
         journal: db["files"] || [],
         conflicts: db["conflicts"] || [],
         blacklist: db["blacklist"] || [],
         selectivesync: db["selectivesync"] || [],
-        # The local tree, which is the daemon's own cache, not the mountpoint.
         paths: tree_of(cfg["root"]).keys.sort,
-        # What the mountpoint shows, as data rather than as `ls` text:
-        # presence, absence and content are all asserted off this.
         tree: tree,
         files: tree.select { |_, e| e[:type] == "f" }.keys.sort,
         dirs: tree.select { |_, e| e[:type] == "d" }.keys.sort,
         content: content,
-        # A file the mountpoint lists but will not open is the interesting
-        # case, so it is recorded as such rather than left out — which would
-        # look exactly like a path that was never there.
         unreadable: unreadable,
         log: log,
         warnings: log.grep(/\b(WRN|ERR|FTL|warn|error)\b/i)
       }
     end
 
-    # Read-only, so gathering can never take a write lock or checkpoint the WAL
-    # out from under the daemon: a harness that perturbs what it measures is
-    # worse than no harness.
     def db_script(mount)
       db = @config.journal(mount).shellescape
       <<~SH
@@ -201,14 +154,11 @@ module E2E
       SH
     end
 
-    # The daemon's own account of what it did. The colour escapes are stripped
-    # so a snapshot stays greppable.
     def log_script(mount)
       log = @config.log(mount).shellescape
       "[ -f #{log} ] && sed 's/\\x1b\\[[0-9;]*m//g' #{log} || true"
     end
 
-    # path => {type:, size:}, relative to dir.
     def tree_of(dir)
       out = @client.sh("timeout #{MOUNT_TIMEOUT} find #{dir.shellescape} " \
                        "-mindepth 1 -printf '%y\\t%s\\t%P\\n' 2>/dev/null")
@@ -237,8 +187,6 @@ module E2E
     end
 
     def gather_server
-      # Listed inside the container: the posix driver keeps user content as
-      # plain files under storage/users/users/<owner>/.
       tree = @server.sh("find #{STORAGE} -printf '%y %10s %p\\n' 2>/dev/null")
                     .lines.map(&:chomp)
       nodes = tree.grep(SPACE_FILE).grep_v(BOOKKEEPING)
@@ -248,7 +196,6 @@ module E2E
       {
         container: container_facts,
         tree: tree,
-        # The same `find` output, as the paths a client sees.
         files: nodes.map { |l| l.sub(SPACE, "") }.sort,
         dirs: tree.grep(SPACE_DIR).grep_v(BOOKKEEPING)
                   .map { |l| l.sub(SPACE, "") }.sort,

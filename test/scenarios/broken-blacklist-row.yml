@@ -1,4 +1,3 @@
-# Overlay/state: blacklist row seeded; sync should respect retry/error state.
 state:
   client:
     database:

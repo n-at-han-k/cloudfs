@@ -1,4 +1,3 @@
-# Overlay/state: conflicts table row seeded for a conflict copy.
 state:
   client:
     files:

@@ -1,25 +1,8 @@
-# frozen_string_literal: true
-
 module E2E
   class << self
-    # The reporter the steps talk to. Set when minitest initialises plugins.
     attr_accessor :reporter
   end
 
-  # Prints a scenario as its steps.
-  #
-  # It replaces minitest's ProgressReporter, which prints one character per
-  # test. A scenario here is one test and takes minutes, so that character
-  # arrives once the whole thing is over and says nothing about which stage it
-  # reached. This prints each step as it starts, how long it took, and — when
-  # one does not hold — the snapshot it left behind and what either side was
-  # complaining about at the time.
-  #
-  # One scenario at a time: a step's line is opened when it starts and closed
-  # when it ends, which two scenarios would interleave into nonsense.
-  #
-  # The failure's own detail and the run's totals are left to minitest's
-  # SummaryReporter, which still runs alongside this one.
   class Reporter < Minitest::AbstractReporter
     WIDTH = 56
 
@@ -33,8 +16,6 @@ module E2E
       @io.puts
     end
 
-    # A scenario is about to start. `name` is the generated test method, so the
-    # scenario's own name comes off the class.
     def prerecord(klass, _name)
       @io.puts
       scenario = klass.respond_to?(:config) && klass.config
@@ -76,8 +57,6 @@ module E2E
     def red(str) = @color ? "\e[31m#{str}\e[0m" : str
   end
 
-  # Swaps the dot-per-test progress reporter for the one above, leaving
-  # minitest's summary in place.
   module Plugin
     def self.minitest_plugin_init(options)
       composite = Minitest.reporter

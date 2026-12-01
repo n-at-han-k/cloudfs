@@ -1,4 +1,3 @@
-# Overlay/state: directory marked as containing ignored remote children.
 state:
   client:
     database:

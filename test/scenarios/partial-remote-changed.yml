@@ -1,4 +1,3 @@
-# Overlay/state: server changed, download pending. Apply after baseline sync.
 state:
   server:
     files:

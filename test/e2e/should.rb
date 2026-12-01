@@ -1,29 +1,5 @@
-# frozen_string_literal: true
-
-# `"a".should == "b"`.
-#
-# Scampi's (and Bacon's) method API, with minitest doing the asserting. Every
-# `should` ends in a call on the running minitest test, so it counts towards
-# the assertion total, fails as a Minitest::Assertion, and carries minitest's
-# own message — including its diff:
-#
-#   "edited-on-a\n".should == "edited-on-server\n"
-#
-#     --- expected
-#     +++ actual
-#     @@ -1 +1 @@
-#     -"edited-on-server\n"
-#     +"edited-on-a\n"
-#
-# There is no gem for this. bacon has the syntax and is unmaintained, minitest
-# 6 dropped the Object monkeypatch that made `x.must_equal y` work in favour of
-# `_(x).must_equal y`, and rspec-expectations' `:should` syntax means bringing
-# rspec along.
 module E2E
   class Should
-    # Where the wrapped object goes in minitest's call. Its argument order is
-    # not uniform: assert_equal takes the expectation first, assert_includes
-    # the collection first, assert_respond_to the object first.
     ASSERTIONS = {
       :== => [:assert_equal, :refute_equal, :expected_first],
       :=~ => [:assert_match, :refute_match, :expected_first],
@@ -36,14 +12,10 @@ module E2E
       :nil? => [:assert_nil, :refute_nil, :target_only]
     }.freeze
 
-    # `.should.be.true` and `.should.be.false` answer about the object itself,
-    # so they are resolved here rather than sent to it.
     LITERALS = { :true? => true, :false? => false }.freeze
 
-    # `5.should.be > 3` — minitest states these as assert_operator.
     OPERATORS = [:<, :>, :<=, :>=, :===].freeze
 
-    # Operators and predicates have to miss for method_missing to see them.
     instance_methods.each { |name| undef_method(name) if name.match?(/\?|\A\W+\z/) }
 
     def initialize(object, context)
@@ -52,14 +24,11 @@ module E2E
       @negated = false
     end
 
-    # `.should.not == x`, and `.should.not.be.empty`.
     def not(*args, &block)
       @negated = !@negated
       args.empty? ? self : be(*args, &block)
     end
 
-    # With no arguments, reads as English: `.should.be.empty`. With one, a
-    # custom matcher: `.should.be(palindrome)`.
     def be(*args, &block)
       return self if args.empty?
 
@@ -69,7 +38,6 @@ module E2E
     alias a be
     alias an be
 
-    # The general case: the block has to hold for the wrapped object.
     def satisfy(message = nil, &block)
       result = yield(@object)
       @context.assert(@negated ^ !!result, message || describe(:satisfy))
@@ -86,7 +54,6 @@ module E2E
     private
 
     def method_missing(name, *args, &block)
-      # A bare word is a predicate: `.should.be.empty` means `empty?`.
       name = :"#{name}?" if name.match?(/\w\z/)
 
       if LITERALS.key?(name)
@@ -113,16 +80,12 @@ module E2E
       @context.__send__(@negated ? refute : assert, *target)
     end
 
-    # In minitest's voice, since a reader sees this beside its own messages.
     def describe(name, args = [])
       call = args.empty? ? name.to_s : "#{name}(#{args.map(&:inspect).join(", ")})"
       "Expected #{@object.inspect}.#{call} to be #{@negated ? "falsey" : "truthy"}."
     end
   end
 
-  # minitest 6 has no global "current test" — `_(x).must_equal` carries the
-  # test along in the Expectation it returns. A bare `should` on Object has
-  # nowhere to carry one, so the running test is recorded for its duration.
   module CurrentTest
     def before_setup
       super

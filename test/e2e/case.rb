@@ -1,23 +1,8 @@
-# frozen_string_literal: true
-
 module E2E
-  # One scenario, run as one minitest test.
-  #
-  # A scenario is a state and a series of steps. Its steps run in the order
-  # they are declared, each one acting on a side and then asserting against the
-  # facts, and the facts are regathered around every one of them: dropped
-  # before the step runs, gathered again the moment the step reads them, and
-  # snapshotted to /tmp/ovfs/snapshots/<scenario> once it returns. Nothing a step asserts
-  # was read before the thing it is asserting about.
-  #
-  # The first failing step stops the scenario, because every step after it
-  # would be asserting against a state no one meant to create.
   class Case < Minitest::Test
     class << self
       attr_reader :config
 
-      # Names this scenario and the opencloud port it gets to itself, and
-      # defines the one minitest test that walks its steps.
       def host(name, port:)
         @config = Config.new(name, port: port)
         define_method(:"test_#{name.tr("-", "_")}") { run_steps }
@@ -25,8 +10,6 @@ module E2E
 
       def steps = @steps ||= []
 
-      # Declares one stage of the scenario: what it does, and what must then be
-      # true. `settle` inside the block is how a step waits for sync.
       def step(name, &block)
         steps << [name, block]
       end
@@ -36,14 +19,8 @@ module E2E
 
     def facts = @facts ||= Facts.new(config)
 
-    # The scenario's progress on disk. It decides which steps this process
-    # runs and whether anything is torn down when it exits. Not `run`, which
-    # is Minitest::Test's own method for executing the test.
     def progress = @progress ||= Run.for(config.name)
 
-    # Steps are ordered and stateful, so the suite holds one test per scenario
-    # rather than one per step: minitest may run tests in any order, and a step
-    # on its own has nothing to assert.
     def run_steps
       steps = self.class.steps
       progress.started(config, steps.map(&:first))
@@ -51,9 +28,7 @@ module E2E
 
       steps.each_with_index do |(name, block), index|
         number = index + 1
-        next if number <= progress.completed   # already run, and still standing
-        break if number > limit           # stop here, leave both sides up
-
+        next if number <= progress.completed        break if number > limit
         E2E.reporter&.step_started(number, name)
         started = Time.now
         begin
@@ -63,8 +38,7 @@ module E2E
           snapshot = facts.snapshot!(label(number, name))
           progress.passed(number, elapsed, snapshot)
           E2E.reporter&.step_passed(elapsed, snapshot)
-        rescue Exception => e # rubocop:disable Lint/RescueException
-          elapsed = Time.now - started
+        rescue Exception => e          elapsed = Time.now - started
           snapshot = facts.snapshot!(label(number, name))
           progress.failed(number, elapsed, snapshot, e.message)
           E2E.reporter&.step_failed(elapsed, e, snapshot, facts.complaints)
@@ -75,10 +49,6 @@ module E2E
       progress.done!(steps.size) if progress.completed >= steps.size
     end
 
-    # Both sides come down only when the scenario finished every step, or when
-    # `[stop]` asked for it. A scenario that is part way through or that failed
-    # is left standing — daemons running, server up, snapshots in place — so
-    # the step it stopped at can be inspected where it stopped.
     def teardown
       return unless progress.teardown?
 
@@ -86,10 +56,6 @@ module E2E
       FileUtils.rm_rf(config.scratch)
       progress.clear!
     end
-
-    # Facts ----------------------------------------------------------------
-    # What a step asserts against. All of it comes from Facts; a step never
-    # reads a side itself.
 
     def mount(name) = facts.mount(name)
     def server = facts.server
@@ -101,12 +67,6 @@ module E2E
       mount(name)[:journal].find { |row| row["path"] == path } || {}
     end
 
-    # Actions --------------------------------------------------------------
-    # Everything a step does to either side. Each one invalidates the facts, so
-    # the next read gathers the side as the action left it.
-
-    # Whatever an earlier run left behind is stopped and deleted, so a scenario
-    # starts from nothing even if its predecessor was interrupted.
     def reset
       stop_everything
       FileUtils.rm_rf(config.scratch)
@@ -115,8 +75,6 @@ module E2E
       facts.refresh!
     end
 
-    # The health wait is outside the lock, which is where the time goes: only
-    # the build and the container start are serialised.
     def server_up
       with_build_lock do
         sh!("cd #{config.repo.shellescape} && #{config.compose} up -d --build")
@@ -125,13 +83,8 @@ module E2E
       facts.refresh!
     end
 
-    # Registers a mount, brings it up and waits for the kernel to show it. Its
-    # two directories are named after it: <scratch>/root-<name> and
-    # <scratch>/mnt-<name>.
     def mount_up(name)
       FileUtils.mkdir_p([config.root(name), config.mnt(name)])
-      # The CLI takes the password on stdin, and specinfra's Exec backend does
-      # not pipe one, so it comes from a file inside the scratch tree.
       password = File.join(config.scratch, "dav-password")
       File.write(password, config.dav_pass)
       sh!([config.openvfs, "mount", "add", name,
@@ -150,8 +103,6 @@ module E2E
       facts.refresh!
     end
 
-    # Client state: written through FUSE on the mountpoint, exactly as an
-    # application would.
     def client_write(name, path, content)
       full = File.join(config.mnt(name), path)
       FileUtils.mkdir_p(File.dirname(full))
@@ -164,15 +115,11 @@ module E2E
       facts.refresh!
     end
 
-    # rm_r, not rm_rf: rm_rf swallows every error, so an unlink the mount
-    # refuses would look exactly like one that worked.
     def client_rm(name, path)
       FileUtils.rm_r(File.join(config.mnt(name), path))
       facts.refresh!
     end
 
-    # Server state: straight at the DAV endpoint, so the change arrives the way
-    # another client's would.
     def server_write(path, content)
       dav("PUT", path, content, expect: [201, 204])
       facts.refresh!
@@ -188,8 +135,6 @@ module E2E
       facts.refresh!
     end
 
-    # Sync is asynchronous: a step that changed state lets a few poll cycles
-    # pass before it looks.
     def settle(cycles = 3)
       sleep(Config::POLL_SECONDS * cycles)
       facts.refresh!
@@ -197,7 +142,6 @@ module E2E
 
     private
 
-    # The client side, as the same specinfra backend the facts come from.
     def local = facts.client_target
 
     def mounted?(path) = local.check(:check_file_is_mounted, path)
@@ -225,7 +169,6 @@ module E2E
       flunk "#{method} #{uri} answered #{res.code}: #{res.body}"
     end
 
-    # A command whose failure is the test's failure, rather than a data point.
     def sh!(cmd)
       res = local.run(cmd)
       return res.stdout if res.success?
@@ -233,13 +176,8 @@ module E2E
       flunk "#{cmd}\nexit #{res.exit_status}\n#{res.stdout}#{res.stderr}"
     end
 
-    # Safe to run when nothing is up, so `reset` can use it to clear whatever
-    # an earlier run left behind.
     def stop_everything
       cli[:config][:mounts].each_key { |name| mount_down(name) }
-      # Every mountpoint under the scratch tree, not just the ones this
-      # scenario registered: one interrupted before its teardown leaves mounts
-      # behind that make the scratch tree undeletable.
       local.run(<<~SH)
         grep ' #{config.scratch}/' /proc/mounts | awk '{print $2}' | while read -r m; do
           fusermount3 -uz "$m" || umount -l "$m" || true
@@ -249,9 +187,6 @@ module E2E
       facts.refresh!
     end
 
-    # Scenarios run in parallel but every one of them builds the same image
-    # tag, so only one may be inside `--build` at a time. A file lock rather
-    # than a Mutex: each scenario is its own process.
     def with_build_lock
       FileUtils.mkdir_p(Config::TMP)
       File.open(File.join(Config::TMP, "build.lock"), File::CREAT | File::RDWR) do |lock|
