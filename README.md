@@ -1,11 +1,5 @@
 # cloudfs
 
-## Rakefile
-
-```sh
-rake --tasks
-```
-
 ```
 CloudFS - virtual filesystem for cloud storage
 
@@ -27,4 +21,10 @@ Flags:
   -v, --verbose   verbose logging
 
 Use "cloudfs [command] --help" for more information about a command.
+```
+
+## Development
+
+```sh
+rake --tasks
 ```
