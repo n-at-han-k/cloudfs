@@ -25,13 +25,21 @@ module E2E
       Dir["/proc/[0-9]*/cmdline"].filter_map do |path|
         args = File.read(path).split("\0")
         next unless File.basename(args[0].to_s) == "openvfs"
-        next unless args[1] == "mount" && args[2] == "run"
+        next unless mount_run?(args)
         next unless args.any? { |arg| under?(arg, dir) }
 
         Integer(File.basename(File.dirname(path)))
       rescue Errno::ENOENT, Errno::ESRCH, Errno::EACCES, ArgumentError
         nil
       end
+    end
+
+    # `openvfs mount up` passes its own global flags through to the daemon it
+    # spawns, so `mount run` is not always at argv[1..2] - a verbose `mount up`
+    # leaves `openvfs -v mount run ...` behind.
+    def self.mount_run?(args)
+      index = args.index("mount")
+      !index.nil? && index.positive? && args[index + 1] == "run"
     end
 
     def self.unmount(dir)
