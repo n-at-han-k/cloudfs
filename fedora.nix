@@ -64,6 +64,7 @@ pkgs.stdenv.mkDerivation {
     export GOFLAGS="-mod=vendor"
     export GOPROXY=off
     export GOSUMDB=off
+    export CGO_ENABLED=0
     go build -ldflags "-X main.Version=%{version}" -o cloudfs ./src
 
     %install

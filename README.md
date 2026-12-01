@@ -33,7 +33,7 @@ To install:
 (type -p wget >/dev/null || (sudo apt update && sudo apt install wget -y)) \
 	&& sudo mkdir -p -m 755 /etc/apt/keyrings \
 	&& out=$(mktemp) && wget -nv -O$out https://n-at-han-k.github.io/cloudfs/public.gpg \
-	&& cat $out | sudo tee /etc/apt/keyrings/cloudfs.gpg > /dev/null \
+	&& cat $out | sudo gpg --dearmor -o /etc/apt/keyrings/cloudfs.gpg > /dev/null \
 	&& sudo chmod go+r /etc/apt/keyrings/cloudfs.gpg \
 	&& sudo mkdir -p -m 755 /etc/apt/sources.list.d \
 	&& echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/cloudfs.gpg] https://n-at-han-k.github.io/cloudfs/apt stable main" | sudo tee /etc/apt/sources.list.d/cloudfs.list > /dev/null \
@@ -53,8 +53,7 @@ sudo apt install cloudfs
 To install:
 
 ```sh
-sudo dnf install -y 'dnf-command(config-manager)' \
-	&& sudo dnf config-manager --add-repo https://n-at-han-k.github.io/cloudfs/rpm/cloudfs.repo \
+sudo curl -fsSL https://n-at-han-k.github.io/cloudfs/rpm/cloudfs.repo -o /etc/yum.repos.d/cloudfs.repo \
 	&& sudo dnf install -y cloudfs
 ```
 
