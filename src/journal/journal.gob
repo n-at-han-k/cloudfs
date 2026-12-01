@@ -5,6 +5,10 @@ require "database/sql"
 require "fmt"
 require "os"
 require "path/filepath"
+require "runtime"
+require "strconv"
+require "strings"
+require "sync"
 
 require "modernc.org/sqlite", _
 
