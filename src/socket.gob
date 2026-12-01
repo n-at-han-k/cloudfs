@@ -9,7 +9,6 @@ require "os"
 require "strconv"
 require "strings"
 
-require "github.com/n-at-han-k/cloudfs/src/vfs"
 require "github.com/n-at-han-k/cloudfs/src/socket"
 require "github.com/rs/zerolog/log"
 
@@ -20,21 +19,6 @@ module Main
     attr_accessor :path,     string
     attr_accessor :listener, net.Listener
     attr_accessor :conn,     net.Conn
-    attr_accessor :requests, Chan[vfs.MountEvent]
-
-    attr_accessor :pending,   Hash[int, Chan[bool]]
-    attr_accessor :nextID,    int
-    attr_accessor :clientPID, int64
-
-    def SendMessage(event) # (vfs.MountEvent) -> bool
-      case
-      when self.requests.←.event
-        return true
-      else
-        event.Reply.←.false
-        return false
-      end
-    end
 
     def RunListener(ctx, onEvent) # (context.Context, func(socket.SocketEvent))
       if self.listener == nil
@@ -86,22 +70,15 @@ module Main
 
           ev, ok = self.parseEvent(line, c)
           if ok
+            log.Debug().Str("type", ev.Type).Int("id", ev.ID).Msg("socket: incoming event")
             onEvent(ev)
           end
-        when event = ←.self.requests
-          self.forward(event)
         end
       end
     end
 
     def disconnect # ()
       self.conn = nil
-      self.clientPID = 0
-
-      self.pending.each do |id, reply|
-        reply.←.false
-        delete(self.pending, id)
-      end
     end
 
     def scan(ch) # (chan<- string)
@@ -116,41 +93,6 @@ module Main
 
         ch.←.scanner.Text()
       end
-    end
-
-    def SetClientPID(pid) # (int64)
-      self.clientPID = pid
-    end
-
-    def Finish(id, succeeded) # (int, bool) -> bool
-      reply, waiting = self.pending[id]
-      unless waiting
-        return false
-      end
-
-      delete(self.pending, id)
-      reply.←.succeeded
-
-      return true
-    end
-
-    def forward(event) # (vfs.MountEvent)
-      if event.Caller.IsProcess(self.clientPID)
-        event.Reply.←.true
-        return
-      end
-
-      self.nextID = self.nextID + 1
-      id = self.nextID
-      self.pending[id] = event.Reply
-
-      if (err = self.send("V2/HYDRATE_FILE", id, event.Path, event.FileID, event.Caller.Name()))
-        log.Warn().Err(err).Str("file", event.Path).Msg("download request")
-        self.Finish(id, false)
-        return
-      end
-
-      log.Debug().Int("id", id).Str("file", event.Path).Str("requester", event.Caller.Name()).Msg("download")
     end
 
     def writeJSON(c, obj) # (net.Conn, map[string]any) -> error
@@ -267,9 +209,7 @@ module Main
 
   def NewSocket(path) # (string) -> *Socket
     s = @Socket.new(
-      path: path,
-      requests: make(Chan[vfs.MountEvent], 64),
-      pending: make(Hash[int, Chan[bool]])
+      path: path
     )
 
     # A socket left behind by a previous run has to go before we can bind.

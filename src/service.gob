@@ -106,8 +106,7 @@ module Main
       go sockServer.RunListener(ctx, lambda { |event| # (socket.SocketEvent)
         case event.Type
         when socket.VersionType
-          log.Info().Int64("pid", event.PID).Msg("desktop client")
-          sockServer.SetClientPID(event.PID)
+          log.Info().Int64("pid", event.PID).Msg("socket client")
         when socket.UploadLsType
           data, err = socket.HandleUploadLs(event, uploader)
           event.Reply(data, err)
