@@ -74,27 +74,27 @@ class FeatureSyncingFilesManySubfoldersCanBeSyncedTest < E2E::Case
   end
 
   step "And user \"Alice\" creates a file \"parent/subfolder1/test.txt\" with the following content inside the sync folder" do
-    client_write "ta", "parent/subfolder1/test.txt", ""
+    client_write "ta", "parent/subfolder1/test.txt", "test content"
     settle
   end
 
   step "And user \"Alice\" creates a file \"parent/subfolder2/test.txt\" with the following content inside the sync folder" do
-    client_write "ta", "parent/subfolder2/test.txt", ""
+    client_write "ta", "parent/subfolder2/test.txt", "test content"
     settle
   end
 
   step "And user \"Alice\" creates a file \"parent/subfolder3/test.txt\" with the following content inside the sync folder" do
-    client_write "ta", "parent/subfolder3/test.txt", ""
+    client_write "ta", "parent/subfolder3/test.txt", "test content"
     settle
   end
 
   step "And user \"Alice\" creates a file \"parent/subfolder4/test.txt\" with the following content inside the sync folder" do
-    client_write "ta", "parent/subfolder4/test.txt", ""
+    client_write "ta", "parent/subfolder4/test.txt", "test content"
     settle
   end
 
   step "And user \"Alice\" creates a file \"parent/subfolder5/test.txt\" with the following content inside the sync folder" do
-    client_write "ta", "parent/subfolder5/test.txt", ""
+    client_write "ta", "parent/subfolder5/test.txt", "test content"
     settle
   end
 

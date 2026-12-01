@@ -141,7 +141,7 @@ features:
     - keyword: When
       text: user "Alice" creates a file "<fileName>" with the following content inside
         the sync folder
-      :doc_string: special characters
+      doc_string: special characters
     - keyword: And
       text: the user deletes the file "<fileName>"
     - keyword: And
@@ -196,7 +196,7 @@ features:
     - keyword: When
       text: user "Alice" creates a file "testfile.txt" with the following content
         inside the sync folder
-      :doc_string: test content
+      doc_string: test content
     - keyword: And
       text: the user waits for file "testfile.txt" to be synced
     - keyword: And
@@ -541,7 +541,7 @@ features:
     - keyword: When
       text: user "Alice" creates a file "localFile.txt" with the following content
         inside the sync folder
-      :doc_string: test content
+      doc_string: test content
     - keyword: And
       text: user "Alice" creates a folder "localFolder" inside the sync folder
     - keyword: And
@@ -612,7 +612,7 @@ features:
       text: user "Alice" creates a folder "simple-folder" inside the sync folder
     - keyword: Then
       text: the following error message should appear in the client
-      :doc_string: 'simple-folder: Not allowed because you don''t have permission
+      doc_string: 'simple-folder: Not allowed because you don''t have permission
         to add subfolders to that folder'
     - keyword: When
       text: the user opens the activity tab
@@ -741,7 +741,7 @@ features:
       text: the user has paused the file sync
     - keyword: And
       text: 'the user has changed the content of local file "conflict.txt" to:'
-      :doc_string: client content
+      doc_string: client content
     - keyword: And
       text: user "Alice" has uploaded file with content "changed server content" to
         "/conflict.txt" in the server
@@ -758,11 +758,11 @@ features:
     - keyword: And
       text: the file "conflict.txt" should exist on the file system with the following
         content
-      :doc_string: changed server content
+      doc_string: changed server content
     - keyword: And
       text: a conflict file for "conflict.txt" should exist on the file system with
         the following content
-      :doc_string: client content
+      doc_string: client content
   - type: scenario_outline
     name: Syncing a folder having space at the end (Linux only)
     tags:
@@ -875,7 +875,7 @@ features:
     - keyword: When
       text: user "Alice" creates a file "<filename>" with the following content inside
         the sync folder
-      :doc_string: test content
+      doc_string: test content
     - keyword: And
       text: the user waits for file "<filename>" to be synced
     - keyword: Then
@@ -894,7 +894,7 @@ features:
     - keyword: When
       text: user "Alice" creates a file "file with space.txt" with the following content
         inside the sync folder
-      :doc_string: test contents
+      doc_string: test contents
     - keyword: And
       text: the user waits for file "file with space.txt" to be synced
     - keyword: Then
@@ -1026,7 +1026,7 @@ features:
     - keyword: When
       text: user "Alice" creates a file "<filename>" with the following content inside
         the sync folder
-      :doc_string: test content
+      doc_string: test content
     - keyword: And
       text: the user waits for file "<filename>" to be synced
     - keyword: Then
@@ -1065,7 +1065,7 @@ features:
       text: the folder "simple-folder/sub-folder" should exist on the file system
     - keyword: But
       text: the following error message should appear in the client
-      :doc_string: 'simple-folder/sub-folder: Not allowed because you don''t have
+      doc_string: 'simple-folder/sub-folder: Not allowed because you don''t have
         permission to add subfolders to that folder'
     - keyword: When
       text: the user copies file "simple.pdf" from outside the sync folder to "simple-folder/simple.pdf"
@@ -1074,7 +1074,7 @@ features:
       text: the file "simple-folder/simple.pdf" should exist on the file system
     - keyword: But
       text: the following error message should appear in the client
-      :doc_string: 'simple-folder/simple.pdf: Not allowed because you don''t have
+      doc_string: 'simple-folder/simple.pdf: Not allowed because you don''t have
         permission to add files in that folder'
     - keyword: And
       text: as "Brian" folder "simple-folder/sub-folder" should not exist in the server
@@ -1162,7 +1162,7 @@ features:
     - keyword: And
       text: user "Alice" creates a file "Öü/newfile.txt" with the following content
         inside the sync folder
-      :doc_string: test content
+      doc_string: test content
     - keyword: And
       text: the user waits for "1" seconds
     - keyword: And
@@ -1591,7 +1591,7 @@ features:
     - keyword: When
       text: user "Alice" creates a file "lorem-for-upload.txt" with the following
         content inside the sync folder
-      :doc_string: test content
+      doc_string: test content
     - keyword: And
       text: the user waits for file "lorem-for-upload.txt" to be synced
     - keyword: And
@@ -1623,7 +1623,7 @@ features:
     - keyword: And
       text: the file "uploaded-lorem.txt" should exist on the file system with the
         following content
-      :doc_string: test content
+      doc_string: test content
     - keyword: And
       text: the folder "simple-folder" should exist on the file system
     - keyword: And
@@ -1726,7 +1726,7 @@ features:
     - keyword: And
       text: user "Alice" creates a file "simple-folder/localFile.txt" with the following
         content inside the sync folder
-      :doc_string: test content
+      doc_string: test content
     - keyword: And
       text: the user waits for the files to sync
     - keyword: Then
@@ -1860,23 +1860,23 @@ features:
     - keyword: And
       text: user "Alice" creates a file "parent/subfolder1/test.txt" with the following
         content inside the sync folder
-      :doc_string: test content
+      doc_string: test content
     - keyword: And
       text: user "Alice" creates a file "parent/subfolder2/test.txt" with the following
         content inside the sync folder
-      :doc_string: test content
+      doc_string: test content
     - keyword: And
       text: user "Alice" creates a file "parent/subfolder3/test.txt" with the following
         content inside the sync folder
-      :doc_string: test content
+      doc_string: test content
     - keyword: And
       text: user "Alice" creates a file "parent/subfolder4/test.txt" with the following
         content inside the sync folder
-      :doc_string: test content
+      doc_string: test content
     - keyword: And
       text: user "Alice" creates a file "parent/subfolder5/test.txt" with the following
         content inside the sync folder
-      :doc_string: test content
+      doc_string: test content
     - keyword: And
       text: the user waits for file "parent/subfolder5/test.txt" to be synced
     - keyword: Then
@@ -1911,7 +1911,7 @@ features:
     - keyword: And
       text: user "Alice" creates a file "original/localFile.txt" with the following
         content inside the sync folder
-      :doc_string: test content
+      doc_string: test content
     - keyword: And
       text: the user copies folder "original" into the same directory
     - keyword: And
@@ -1961,7 +1961,7 @@ features:
     - keyword: When
       text: user "Alice" creates a file "Folder1/a\\a.txt" with the following content
         inside the sync folder
-      :doc_string: test content
+      doc_string: test content
     - keyword: And
       text: the user opens the activity tab
     - keyword: And
@@ -2602,7 +2602,7 @@ features:
     - keyword: And
       text: user "Alice" creates a file "nested/subfol1/subfol2/local.txt" with the
         following content inside the sync folder
-      :doc_string: local file
+      doc_string: local file
     - keyword: And
       text: the user waits for folder "nested/subfol1/subfol2/localFol" to be synced
     - keyword: And
@@ -2614,7 +2614,7 @@ features:
     - keyword: And
       text: user "Alice" creates a file "nested/local.txt" with the following content
         inside the sync folder
-      :doc_string: local file
+      doc_string: local file
     - keyword: And
       text: the user waits for folder "nested/localFol" to be synced
     - keyword: And

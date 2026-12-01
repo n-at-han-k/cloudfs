@@ -38,7 +38,7 @@ class FeatureSyncingFilesSyncingAllFilesAndFoldersFromTheServerTest < E2E::Case
   end
 
   step "And the file \"uploaded-lorem.txt\" should exist on the file system with the following content" do
-    content("ta", "uploaded-lorem.txt").should == ""
+    content("ta", "uploaded-lorem.txt").should == "test content"
   end
 
   step "And the folder \"simple-folder\" should exist on the file system" do

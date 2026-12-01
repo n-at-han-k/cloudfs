@@ -38,7 +38,7 @@ module FeatureParser
       if state[:in_doc]
         if raw.strip == state[:doc_delim]
           state[:in_doc] = false
-          state[:doc_target][:doc_string] = state[:doc_lines].join("\n")
+          state[:doc_target]["doc_string"] = state[:doc_lines].join("\n")
           state[:doc_lines] = []
           state[:doc_target] = nil
         else
@@ -59,7 +59,7 @@ module FeatureParser
         # attach to last step
         target = last_step(state)
         state[:doc_target] = target
-        target[:doc_string] = "" if target
+        target["doc_string"] = "" if target
         next
       end
 

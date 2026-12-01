@@ -19,7 +19,7 @@ class FeatureSyncingFilesFileWithSpacesInTheNameCanSyncTest < E2E::Case
   end
 
   step "When user \"Alice\" creates a file \"file with space.txt\" with the following content inside the sync folder" do
-    client_write "ta", "file with space.txt", ""
+    client_write "ta", "file with space.txt", "test contents"
     settle
   end
 

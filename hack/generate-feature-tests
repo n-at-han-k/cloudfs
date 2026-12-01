@@ -47,7 +47,7 @@ module FeatureTestGenerator
   # kind: :normal, :setup, :noop, :server, :client
   def map_step(step, _ctx)
     text = step["text"].to_s.strip
-    doc = step["doc_string"]
+    doc = step["doc_string"] || step[:doc_string]
 
     t = text.gsub(/[“”]/, '"').gsub(/[‘’]/, "'")
 
