@@ -19,16 +19,18 @@ module E2E
             else run.advance!(to: step ? Integer(step) : "all")
             end
 
-      system(RbConfig.ruby, "-I", "test", file) if ran
+      ok = ran ? system(RbConfig.ruby, "-I", "test", file) : true
       puts Run.for(scenario).line
+      exit 1 unless ok
     end
 
     def self.all(files)
       files.each { |file| Run.for(scenario(file)).advance!(to: "all") }
-      system(RbConfig.ruby, "-I", "test", "-e",
-             'Dir["test/*_test.rb"].sort.each { |f| require File.expand_path(f) }')
+      ok = system(RbConfig.ruby, "-I", "test", "-e",
+                  'Dir["test/*_test.rb"].sort.each { |f| require File.expand_path(f) }')
       puts
       files.each { |file| puts Run.for(scenario(file)).line }
+      exit 1 unless ok
     end
 
     def self.scenario(file) = File.basename(file, "_test.rb").tr("_", "-")
