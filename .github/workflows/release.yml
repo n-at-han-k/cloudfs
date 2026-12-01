@@ -4,7 +4,13 @@ on:
   push:
     branches:
       - go
+    paths:
+      - VERSION
   workflow_dispatch:
+
+concurrency:
+  group: release
+  cancel-in-progress: false
 
 permissions:
   contents: write
@@ -83,6 +89,7 @@ jobs:
         run: |
           if git ls-remote --exit-code --tags origin "refs/tags/$VERSION" >/dev/null 2>&1; then
             echo "exists=true" >> "$GITHUB_OUTPUT"
+            echo "::notice::Tag $VERSION already exists; skipping release"
           else
             echo "exists=false" >> "$GITHUB_OUTPUT"
           fi
@@ -95,4 +102,5 @@ jobs:
           target_commitish: ${{ github.sha }}
           name: v${{ steps.version.outputs.version }}
           files: dist/*
+          fail_on_unmatched_files: true
           generate_release_notes: true
