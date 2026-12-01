@@ -253,9 +253,9 @@ module E2E
       facts.refresh!
     end
 
-    def server_bump_etag(fileid)
+    def server_bump_etag(fileid, dav_path = nil)
       # decomposedfs etag can be overridden by user.oc.tmp.etag in node metadata.
-      etag = "\"#{format('%032x', rand(2**128))}\""
+      etag = format('%032x', rand(2**128))
       node = server_node_path(fileid)
       mpk = "#{node}.mpk"
       py = <<~PY
@@ -272,7 +272,12 @@ module E2E
       PY
       server_exec("python3 -c #{py.shellescape} #{mpk.shellescape} user.oc.tmp.etag #{etag.shellescape}")
       server_exec("setfattr -n user.oc.tmp.etag -v #{etag.shellescape} #{node.shellescape} 2>/dev/null || true")
-      facts.refresh!
+      if dav_path
+        # Trigger ocis metadata refresh so the new tmp.etag is served by PROPFIND.
+        server_proppatch(dav_path, '<x:openvfs-etag-bump xmlns:x="http://example.com/ns">1</x:openvfs-etag-bump>')
+      else
+        facts.refresh!
+      end
     end
 
     def server_move_node_no_dav(fileid, new_name, new_parent_fileid = nil)
