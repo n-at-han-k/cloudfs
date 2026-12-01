@@ -1,7 +1,7 @@
 require "helper"
 
-class UploadRestartTest < E2E::Case
-  host "upload-restart", port: 18651
+class UrestartTest < E2E::Case
+  host "urestart", port: 18651
 
   step "the server and mount come up with slow transfer speed" do
     reset

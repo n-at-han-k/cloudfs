@@ -79,6 +79,18 @@ jobs:
             echo "no e2e dir found under tmp/e2e"
           fi
 
+      - name: Sanitize e2e artifacts
+        if: failure()
+        run: |
+          if [ -d tmp/e2e ]; then
+            find tmp/e2e -depth -name '*[:\"<>|*?\r\n]*' | while IFS= read -r p; do
+              safe=$(printf '%s' "$p" | tr ':\"<>|*?\r\n' '__________')
+              if [ "$p" != "$safe" ]; then
+                mv -- "$p" "$safe"
+              fi
+            done
+          fi
+
       - name: Upload e2e artifacts on failure
         if: failure()
         uses: actions/upload-artifact@v4

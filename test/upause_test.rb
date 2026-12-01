@@ -1,7 +1,7 @@
 require "helper"
 
-class UploadPauseTest < E2E::Case
-  host "upload-pause", port: 18650
+class UpauseTest < E2E::Case
+  host "upause", port: 18650
 
   step "the server and mount come up with slow transfer speed" do
     reset
