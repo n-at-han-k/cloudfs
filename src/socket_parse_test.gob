@@ -1,0 +1,44 @@
+require "net"
+require "testing"
+
+module Main
+  def TestSocketParseEventJSON(t) # (*testing.T) -> ()
+    s = Socket.new()
+    c1, c2 = net.Pipe()
+    defer c1.Close()
+    defer c2.Close()
+
+    ev, ok = s.parseEvent("{\"id\":1,\"cmd\":\"uploads.ls\",\"args\":{}}", c1)
+    if !ok
+      t.Fatalf("expected ok")
+    end
+
+    if ev.Type != "uploads.ls"
+      t.Fatalf("unexpected type: %s", ev.Type)
+    end
+
+    if ev.Args == nil
+      t.Fatalf("expected args")
+    end
+  end
+
+  def TestSocketParseEventLegacyVersion(t) # (*testing.T) -> ()
+    s = Socket.new()
+    c1, c2 = net.Pipe()
+    defer c1.Close()
+    defer c2.Close()
+
+    ev, ok = s.parseEvent("VERSION:1:desktop:42", c1)
+    if !ok
+      t.Fatalf("expected ok")
+    end
+
+    if ev.Type != "version"
+      t.Fatalf("unexpected type: %s", ev.Type)
+    end
+
+    if ev.PID != 42
+      t.Fatalf("unexpected pid: %d", ev.PID)
+    end
+  end
+end

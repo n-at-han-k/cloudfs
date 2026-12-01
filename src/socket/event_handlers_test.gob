@@ -1,0 +1,51 @@
+require "testing"
+
+module Socket
+  def TestHandleDownloadPauseInvalidID(t) # (*testing.T) -> ()
+    ev = SocketEvent.new(Args: Hash[string, any].new())
+    _, err = HandleDownloadPause(ev, nil)
+    if err == nil
+      t.Errorf("expected error for missing id")
+    end
+  end
+
+  def TestHandleDownloadResumeInvalidID(t) # (*testing.T) -> ()
+    ev = SocketEvent.new(Args: Hash[string, any].new("id" => float64(0)))
+    _, err = HandleDownloadResume(ev, nil)
+    if err == nil
+      t.Errorf("expected error for zero id")
+    end
+  end
+
+  def TestHandleDownloadCancelInvalidID(t) # (*testing.T) -> ()
+    ev = SocketEvent.new(Args: Hash[string, any].new("id" => "bad"))
+    _, err = HandleDownloadCancel(ev, nil)
+    if err == nil
+      t.Errorf("expected error for invalid id type")
+    end
+  end
+
+  def TestHandleUploadPauseInvalidID(t) # (*testing.T) -> ()
+    ev = SocketEvent.new(Args: Hash[string, any].new())
+    _, err = HandleUploadPause(ev, nil)
+    if err == nil
+      t.Errorf("expected error for missing id")
+    end
+  end
+
+  def TestHandleUploadResumeInvalidID(t) # (*testing.T) -> ()
+    ev = SocketEvent.new(Args: Hash[string, any].new("id" => float64(-1)))
+    _, err = HandleUploadResume(ev, nil, nil)
+    if err == nil
+      t.Errorf("expected error for negative id")
+    end
+  end
+
+  def TestHandleUploadCancelInvalidID(t) # (*testing.T) -> ()
+    ev = SocketEvent.new(Args: Hash[string, any].new("id" => float64(0)))
+    _, err = HandleUploadCancel(ev, nil)
+    if err == nil
+      t.Errorf("expected error for zero id")
+    end
+  end
+end
