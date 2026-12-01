@@ -1,0 +1,213 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+require "yaml"
+require "json"
+require "pathname"
+
+# Parses Gherkin .feature files into a YAML document for test generation.
+#
+# Usage:
+#   hack/parse-feature-tests [FEATURE_DIR] [OUTPUT_YAML]
+#
+# Defaults:
+#   FEATURE_DIR  = hack/feature-tests
+#   OUTPUT_YAML  = hack/feature-tests.yaml
+
+module FeatureParser
+  module_function
+
+  def parse_file(path)
+    lines = File.readlines(path, chomp: true)
+    state = {
+      feature: nil,
+      background: nil,
+      scenarios: [],
+      current: nil,
+      tags: [],
+      in_doc: false,
+      doc_delim: nil,
+      doc_lines: [],
+      doc_target: nil,
+      table_target: nil
+    }
+
+    lines.each_with_index do |raw, idx|
+      line_no = idx + 1
+
+      if state[:in_doc]
+        if raw.strip == state[:doc_delim]
+          state[:in_doc] = false
+          state[:doc_target][:doc_string] = state[:doc_lines].join("\n")
+          state[:doc_lines] = []
+          state[:doc_target] = nil
+        else
+          # strip common indentation relative to delimiter? keep as-is minus leading spaces matching doc
+          state[:doc_lines] << raw.sub(/^\s{0,12}/, "")
+        end
+        next
+      end
+
+      stripped = raw.strip
+      next if stripped.empty?
+      next if stripped.start_with?("#")
+
+      if stripped.start_with?('"""') || stripped.start_with?("```")
+        state[:in_doc] = true
+        state[:doc_delim] = stripped[0, 3]
+        state[:doc_lines] = []
+        # attach to last step
+        target = last_step(state)
+        state[:doc_target] = target
+        target[:doc_string] = "" if target
+        next
+      end
+
+      if stripped.start_with?("@")
+        state[:tags].concat(stripped.scan(/@[\w-]+/))
+        next
+      end
+
+      case stripped
+      when /^Feature:\s*(.*)$/
+        state[:feature] = {
+          "name" => $1.strip,
+          "description" => [],
+          "tags" => drain_tags(state),
+          "background" => nil,
+          "scenarios" => []
+        }
+        state[:current] = :feature_desc
+      when /^Background:\s*(.*)$/
+        state[:background] = { "name" => $1.strip, "steps" => [] }
+        state[:feature]["background"] = state[:background]
+        state[:current] = :background
+        state[:table_target] = nil
+      when /^Scenario Outline:\s*(.*)$/
+        scenario = {
+          "type" => "scenario_outline",
+          "name" => $1.strip,
+          "tags" => drain_tags(state),
+          "steps" => [],
+          "examples" => []
+        }
+        state[:feature]["scenarios"] << scenario
+        state[:current] = :scenario
+        state[:table_target] = nil
+      when /^Scenario:\s*(.*)$/
+        scenario = {
+          "type" => "scenario",
+          "name" => $1.strip,
+          "tags" => drain_tags(state),
+          "steps" => []
+        }
+        state[:feature]["scenarios"] << scenario
+        state[:current] = :scenario
+        state[:table_target] = nil
+      when /^Examples:\s*(.*)$/
+        if current_scenario(state)
+          ex = { "name" => $1.strip, "table" => [] }
+          current_scenario(state)["examples"] << ex
+          state[:current] = :examples
+          state[:table_target] = ex["table"]
+        end
+      when /^\|.*\|$/
+        row = parse_table_row(stripped)
+        if state[:current] == :examples
+          state[:table_target] << row if state[:table_target]
+        else
+          step = last_step(state)
+          if step
+            step["table"] ||= []
+            step["table"] << row
+            state[:table_target] = step["table"]
+          end
+        end
+      when /^(Given|When|Then|And|But)\s+(.*)$/
+        step = { "keyword" => $1, "text" => $2.strip }
+        container = state[:current] == :background ? state[:background] : current_scenario(state)
+        container["steps"] << step if container
+        state[:table_target] = nil
+      else
+        if state[:current] == :feature_desc && state[:feature]
+          state[:feature]["description"] << stripped
+        end
+      end
+    end
+
+    raise "No Feature found in #{path}" unless state[:feature]
+
+    desc = state[:feature]["description"]
+    state[:feature]["description"] = desc.join("\n").strip
+    state[:feature]["source"] = path.to_s
+    state[:feature]
+  end
+
+  def parse_table_row(line)
+    # split on | but keep empty cells; trim outer pipes
+    cells = line.split("|", -1)
+    cells.shift if cells.first == ""
+    cells.pop if cells.last == ""
+    cells.map { |c| c.strip }
+  end
+
+  def drain_tags(state)
+    tags = state[:tags].dup
+    state[:tags].clear
+    tags
+  end
+
+  def current_scenario(state)
+    state[:feature] && state[:feature]["scenarios"].last
+  end
+
+  def last_step(state)
+    if state[:current] == :background && state[:background]
+      state[:background]["steps"].last
+    elsif current_scenario(state)
+      current_scenario(state)["steps"].last
+    end
+  end
+end
+
+if $PROGRAM_NAME == __FILE__
+  feature_dir = Pathname.new(ARGV[0] || "hack/feature-tests")
+  output = Pathname.new(ARGV[1] || "hack/feature-tests.yaml")
+
+  unless feature_dir.directory?
+    warn "Feature directory not found: #{feature_dir}"
+    exit 1
+  end
+
+  files = Dir[feature_dir.join("*.feature").to_s].sort
+  if files.empty?
+    warn "No .feature files found in #{feature_dir}"
+    exit 1
+  end
+
+  origins = {
+    "delete.feature" => "test/gui/features/delete-files-folders/delete.feature",
+    "edit.feature" => "test/gui/features/edit-files/edit.feature",
+    "moveFilesFolders.feature" => "test/gui/features/move-files-folders/moveFilesFolders.feature",
+    "spaces.feature" => "test/gui/features/spaces/spaces.feature",
+    "sync-edge-cases.feature" => "test/gui/features/sync-edge-cases/syncResources.feature",
+    "sync-resources.feature" => "test/gui/features/sync-resources/syncResources.feature",
+    "vfs.feature" => "test/gui/features/vfs/vfs.feature"
+  }
+
+  document = {
+    "generated_from" => feature_dir.to_s,
+    "source_repo" => "https://github.com/opencloud-eu/desktop",
+    "files" => files.map { |f| Pathname.new(f).relative_path_from(Pathname.pwd).to_s rescue f },
+    "features" => files.map do |f|
+      feat = FeatureParser.parse_file(f)
+      base = File.basename(f)
+      feat["origin"] = origins[base] if origins[base]
+      feat
+    end
+  }
+
+  yaml = YAML.dump(document)
+  output.write(yaml)
+  puts "Wrote #{output} (#{files.size} features, #{document["features"].sum { |f| f["scenarios"].size }} scenarios)"
+end

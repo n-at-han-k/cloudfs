@@ -1,0 +1,2669 @@
+---
+generated_from: hack/feature-tests
+source_repo: https://github.com/opencloud-eu/desktop
+files:
+- hack/feature-tests/delete.feature
+- hack/feature-tests/edit.feature
+- hack/feature-tests/moveFilesFolders.feature
+- hack/feature-tests/spaces.feature
+- hack/feature-tests/sync-edge-cases.feature
+- hack/feature-tests/sync-resources.feature
+- hack/feature-tests/vfs.feature
+features:
+- name: deleting files and folders
+  description: |-
+    As a user
+    I want to delete files and folders
+    So that I can keep my filing system clean and tidy
+  tags: []
+  background:
+    name: ''
+    steps:
+    - keyword: Given
+      text: user "Alice" has been created in the server with default attributes
+  scenarios:
+  - type: scenario_outline
+    name: Delete a file
+    tags:
+    - "@issue-9439"
+    - "@smoke"
+    steps:
+    - keyword: Given
+      text: user "Alice" has uploaded file with content "openCloud test text file
+        0" to "<fileName>" in the server
+    - keyword: And
+      text: user "Alice" has set up a client with default settings
+    - keyword: When
+      text: the user deletes the file "<fileName>"
+    - keyword: And
+      text: the user waits for file "<fileName>" to be synced
+    - keyword: Then
+      text: as "Alice" file "<fileName>" should not exist in the server
+    examples:
+    - name: ''
+      table:
+      - - fileName
+      - - textfile0.txt
+      - - textfile0-with-name-more-than-20-characters
+      - - "~`!@#$^&()-_=+{[}];',textfile.txt"
+  - type: scenario_outline
+    name: Delete a folder
+    tags:
+    - "@issue-9439"
+    - "@smoke"
+    steps:
+    - keyword: Given
+      text: user "Alice" has created folder "<folderName>" in the server
+    - keyword: And
+      text: user "Alice" has set up a client with default settings
+    - keyword: When
+      text: the user deletes the folder "<folderName>"
+    - keyword: And
+      text: the user waits for folder "<folderName>" to be synced
+    - keyword: Then
+      text: as "Alice" file "<folderName>" should not exist in the server
+    examples:
+    - name: ''
+      table:
+      - - folderName
+      - - simple-empty-folder
+      - - simple-folder-with-name-more-than-20-characters
+  - type: scenario
+    name: Delete a file and a folder
+    tags:
+    - "@smoke"
+    steps:
+    - keyword: Given
+      text: user "Alice" has uploaded file with content "test file 1" to "textfile1.txt"
+        in the server
+    - keyword: And
+      text: user "Alice" has uploaded file with content "test file 2" to "textfile2.txt"
+        in the server
+    - keyword: And
+      text: user "Alice" has created folder "test-folder1" in the server
+    - keyword: And
+      text: user "Alice" has created folder "test-folder2" in the server
+    - keyword: And
+      text: user "Alice" has set up a client with default settings
+    - keyword: When
+      text: the user deletes the file "textfile1.txt"
+    - keyword: And
+      text: the user deletes the folder "test-folder1"
+    - keyword: And
+      text: the user waits for the files to sync
+    - keyword: Then
+      text: as "Alice" file "textfile1.txt" should not exist in the server
+    - keyword: And
+      text: as "Alice" folder "test-folder1" should not exist in the server
+    - keyword: And
+      text: as "Alice" file "textfile2.txt" should exist in the server
+    - keyword: And
+      text: as "Alice" folder "test-folder2" should exist in the server
+  - type: scenario
+    name: Delete multiple files
+    tags: []
+    steps:
+    - keyword: Given
+      text: user "Alice" has uploaded the following files to the server
+      table:
+      - - file
+        - content
+      - - textfile0.txt
+        - openCloud test text file 0
+      - - textfile1.txt
+        - openCloud test text file 1
+      - - textfile2.txt
+        - openCloud test text file 2
+    - keyword: And
+      text: user "Alice" has set up a client with default settings
+    - keyword: When
+      text: the user deletes the following files
+      table:
+      - - file
+      - - textfile0.txt
+      - - textfile1.txt
+    - keyword: And
+      text: the user waits for the files to sync
+    - keyword: Then
+      text: as "Alice" following files should not exist in the server
+      table:
+      - - file
+      - - textfile0.txt
+      - - textfile1.txt
+    - keyword: And
+      text: as "Alice" file "textfile2.txt" should exist in the server
+  - type: scenario_outline
+    name: Create and delete a file with special characters
+    tags: []
+    steps:
+    - keyword: Given
+      text: user "Alice" has set up a client with default settings
+    - keyword: When
+      text: user "Alice" creates a file "<fileName>" with the following content inside
+        the sync folder
+      :doc_string: special characters
+    - keyword: And
+      text: the user deletes the file "<fileName>"
+    - keyword: And
+      text: the user waits for the files to sync
+    - keyword: Then
+      text: as "Alice" file "<fileName>" should not exist in the server
+    examples:
+    - name: ''
+      table:
+      - - fileName
+      - - "~`!@#$^&()-_=+{[}];',$%ñ&\U0001F4A5\U0001FAE8❤️‍\U0001F525.txt"
+  source: hack/feature-tests/delete.feature
+  origin: test/gui/features/delete-files-folders/delete.feature
+- name: edit files
+  description: |-
+    As a user
+    I want to be able to edit the file content
+    So that I can modify and change file data
+  tags: []
+  background:
+    name: ''
+    steps:
+    - keyword: Given
+      text: user "Alice" has been created in the server with default attributes
+  scenarios:
+  - type: scenario
+    name: Modify original content of a file with special character
+    tags:
+    - "@smoke"
+    steps:
+    - keyword: Given
+      text: user "Alice" has uploaded file with content "openCloud test text file
+        0" to "S@mpleFile!With,$pecial&Characters.txt" in the server
+    - keyword: And
+      text: user "Alice" has set up a client with default settings
+    - keyword: When
+      text: the user overwrites the file "S@mpleFile!With,$pecial&Characters.txt"
+        with content "overwrite openCloud test text file"
+    - keyword: And
+      text: the user waits for file "S@mpleFile!With,$pecial&Characters.txt" to be
+        synced
+    - keyword: Then
+      text: as "Alice" the file "S@mpleFile!With,$pecial&Characters.txt" should have
+        the content "overwrite openCloud test text file" in the server
+  - type: scenario
+    name: Modify original content of a file
+    tags:
+    - "@smoke"
+    steps:
+    - keyword: Given
+      text: user "Alice" has set up a client with default settings
+    - keyword: When
+      text: user "Alice" creates a file "testfile.txt" with the following content
+        inside the sync folder
+      :doc_string: test content
+    - keyword: And
+      text: the user waits for file "testfile.txt" to be synced
+    - keyword: And
+      text: the user overwrites the file "testfile.txt" with content "overwrite openCloud
+        test text file"
+    - keyword: And
+      text: the user waits for file "testfile.txt" to be synced
+    - keyword: Then
+      text: as "Alice" the file "testfile.txt" should have the content "overwrite
+        openCloud test text file" in the server
+  - type: scenario_outline
+    name: Replace and modify the content of a file multiple times
+    tags: []
+    steps:
+    - keyword: Given
+      text: user "Alice" has set up a client with default settings
+    - keyword: And
+      text: the user has copied file "<initialFile>" from outside the sync folder
+        to "/" in the sync folder
+    - keyword: When
+      text: the user copies file "<updateFile1>" from outside the sync folder to "/<initialFile>"
+        in the sync folder
+    - keyword: And
+      text: the user copies file "<updateFile2>" from outside the sync folder to "/<initialFile>"
+        in the sync folder
+    - keyword: And
+      text: the user copies file "<updateFile3>" from outside the sync folder to "/<initialFile>"
+        in the sync folder
+    - keyword: And
+      text: the user waits for the files to sync
+    - keyword: Then
+      text: as "Alice" the content of file "<initialFile>" in the server should match
+        the content of local file "<updateFile3>"
+    examples:
+    - name: ''
+      table:
+      - - initialFile
+        - updateFile1
+        - updateFile2
+        - updateFile3
+      - - simple.pdf
+        - simple1.pdf
+        - simple2.pdf
+        - simple3.pdf
+      - - simple.docx
+        - simple1.docx
+        - simple2.docx
+        - simple3.docx
+      - - simple.xlsx
+        - simple1.xlsx
+        - simple2.xlsx
+        - simple3.xlsx
+  source: hack/feature-tests/edit.feature
+  origin: test/gui/features/edit-files/edit.feature
+- name: move file and folder
+  description: |-
+    As a user
+    I want to be able to move a folder and a file
+    So that I can organize my files and folders
+  tags: []
+  background:
+    name: ''
+    steps:
+    - keyword: Given
+      text: user "Alice" has been created in the server with default attributes
+    - keyword: And
+      text: user "Alice" has created folder "folder1" in the server
+    - keyword: And
+      text: user "Alice" has created folder "folder1/folder2" in the server
+    - keyword: And
+      text: user "Alice" has created folder "folder1/folder2/folder3" in the server
+    - keyword: And
+      text: user "Alice" has created folder "folder1/folder2/folder3/folder4" in the
+        server
+    - keyword: And
+      text: user "Alice" has created folder "folder1/folder2/folder3/folder4/folder5"
+        in the server
+  scenarios:
+  - type: scenario
+    name: Move folder and file from level 5 sub-folder to sync root
+    tags: []
+    steps:
+    - keyword: Given
+      text: user "Alice" has created folder "folder1/folder2/folder3/folder4/folder5/test-folder"
+        in the server
+    - keyword: And
+      text: user "Alice" has uploaded file with content "openCloud" to "folder1/folder2/folder3/folder4/folder5/lorem.txt"
+        in the server
+    - keyword: And
+      text: user "Alice" has set up a client with default settings
+    - keyword: When
+      text: user "Alice" moves file "folder1/folder2/folder3/folder4/folder5/lorem.txt"
+        to "/" in the sync folder
+    - keyword: And
+      text: user "Alice" moves folder "folder1/folder2/folder3/folder4/folder5/test-folder"
+        to "/" in the sync folder
+    - keyword: And
+      text: the user waits for the files to sync
+    - keyword: Then
+      text: as "Alice" the file "lorem.txt" should have the content "openCloud" in
+        the server
+    - keyword: And
+      text: as "Alice" folder "test-folder" should exist in the server
+    - keyword: And
+      text: as "Alice" file "folder1/folder2/folder3/folder4/folder5/lorem.txt" should
+        not exist in the server
+    - keyword: And
+      text: as "Alice" folder "folder1/folder2/folder3/folder4/folder5/test-folder"
+        should not exist in the server
+  - type: scenario
+    name: Move two folders and a file down to the level 5 sub-folder
+    tags: []
+    steps:
+    - keyword: And
+      text: user "Alice" has created folder "test-folder1" in the server
+    - keyword: And
+      text: user "Alice" has created folder "test-folder2" in the server
+    - keyword: And
+      text: user "Alice" has uploaded file with content "openCloud test" to "testFile.txt"
+        in the server
+    - keyword: And
+      text: user "Alice" has set up a client with default settings
+    - keyword: When
+      text: user "Alice" moves folder "test-folder1" to "folder1/folder2/folder3/folder4/folder5"
+        in the sync folder
+    - keyword: And
+      text: user "Alice" moves folder "test-folder2" to "folder1/folder2/folder3/folder4/folder5"
+        in the sync folder
+    - keyword: And
+      text: user "Alice" moves file "testFile.txt" to "folder1/folder2/folder3/folder4/folder5"
+        in the sync folder
+    - keyword: And
+      text: the user waits for the files to sync
+    - keyword: Then
+      text: as "Alice" the file "folder1/folder2/folder3/folder4/folder5/testFile.txt"
+        should have the content "openCloud test" in the server
+    - keyword: And
+      text: as "Alice" folder "folder1/folder2/folder3/folder4/folder5/test-folder1"
+        should exist in the server
+    - keyword: And
+      text: as "Alice" folder "folder1/folder2/folder3/folder4/folder5/test-folder2"
+        should exist in the server
+    - keyword: And
+      text: as "Alice" file "testFile.txt" should not exist in the server
+    - keyword: And
+      text: as "Alice" folder "test-folder1" should not exist in the server
+    - keyword: And
+      text: as "Alice" folder "test-folder2" should not exist in the server
+  - type: scenario
+    name: Rename a file and a folder
+    tags:
+    - "@smoke"
+    steps:
+    - keyword: Given
+      text: user "Alice" has uploaded file with content "test file 1" to "textfile.txt"
+        in the server
+    - keyword: And
+      text: user "Alice" has set up a client with default settings
+    - keyword: When
+      text: the user renames a file "textfile.txt" to "lorem.txt"
+    - keyword: And
+      text: the user renames a folder "folder1" to "FOLDER"
+    - keyword: And
+      text: the user waits for the files to sync
+    - keyword: Then
+      text: as "Alice" the file "lorem.txt" should have the content "test file 1"
+        in the server
+    - keyword: And
+      text: as "Alice" folder "FOLDER" should exist in the server
+    - keyword: But
+      text: as "Alice" file "textfile.txt" should not exist in the server
+    - keyword: And
+      text: as "Alice" folder "folder1" should not exist in the server
+  - type: scenario
+    name: Move files from one folder to another
+    tags:
+    - "@smoke"
+    steps:
+    - keyword: Given
+      text: user "Alice" has uploaded file with content "test file 1" to "folder1/file1.txt"
+        in the server
+    - keyword: And
+      text: user "Alice" has uploaded file with content "test file 2" to "folder1/file2.txt"
+        in the server
+    - keyword: And
+      text: user "Alice" has set up a client with default settings
+    - keyword: When
+      text: user "Alice" moves file "folder1/file1.txt" to "folder1/folder2" in the
+        sync folder
+    - keyword: And
+      text: user "Alice" moves file "folder1/file2.txt" to "folder1/folder2" in the
+        sync folder
+    - keyword: And
+      text: the user waits for the files to sync
+    - keyword: Then
+      text: as "Alice" the file "folder1/folder2/file1.txt" should have the content
+        "test file 1" in the server
+    - keyword: And
+      text: as "Alice" the file "folder1/folder2/file2.txt" should have the content
+        "test file 2" in the server
+    - keyword: And
+      text: as "Alice" file "folder1/file1.txt" should not exist in the server
+    - keyword: And
+      text: as "Alice" file "folder1/file2.txt" should not exist in the server
+  - type: scenario
+    name: Move resources from different sub-levels to sync root
+    tags: []
+    steps:
+    - keyword: Given
+      text: user "Alice" has created folder "folder1/folder2/folder3/folder4/test-folder"
+        in the server
+    - keyword: And
+      text: user "Alice" has uploaded file with content "openCloud" to "folder1/folder2/lorem.txt"
+        in the server
+    - keyword: And
+      text: user "Alice" has set up a client with default settings
+    - keyword: When
+      text: user "Alice" moves file "folder1/folder2/lorem.txt" to "/" in the sync
+        folder
+    - keyword: And
+      text: user "Alice" moves folder "folder1/folder2/folder3/folder4/test-folder"
+        to "/" in the sync folder
+    - keyword: And
+      text: the user waits for the files to sync
+    - keyword: Then
+      text: as "Alice" the file "lorem.txt" should have the content "openCloud" in
+        the server
+    - keyword: And
+      text: as "Alice" folder "test-folder" should exist in the server
+    - keyword: And
+      text: as "Alice" file "folder1/folder2/lorem.txt" should not exist in the server
+    - keyword: And
+      text: as "Alice" folder "folder1/folder2/folder3/folder4/test-folder" should
+        not exist in the server
+  - type: scenario
+    name: Syncing a 50MB file moved into the local sync folder
+    tags: []
+    steps:
+    - keyword: Given
+      text: user "Alice" has set up a client with default settings
+    - keyword: And
+      text: user "Alice" has created a folder "NewFolder" inside the sync folder
+    - keyword: And
+      text: the user has created a file "newfile.txt" with size "50MB" in the sync
+        folder
+    - keyword: When
+      text: user "Alice" moves file "newfile.txt" to "NewFolder" in the sync folder
+    - keyword: And
+      text: the user waits for file "NewFolder/newfile.txt" to be synced
+    - keyword: Then
+      text: as "Alice" file "NewFolder/newfile.txt" should exist in the server
+  source: hack/feature-tests/moveFilesFolders.feature
+  origin: test/gui/features/move-files-folders/moveFilesFolders.feature
+- name: Project spaces
+  description: |-
+    As a user
+    I want to sync project space
+    So that I can do view and manage the space
+  tags: []
+  background:
+    name: ''
+    steps:
+    - keyword: Given
+      text: user "Alice" has been created in the server with default attributes
+    - keyword: And
+      text: the administrator has created a space "Project101"
+  scenarios:
+  - type: scenario
+    name: User with Viewer role can open the file
+    tags:
+    - "@smoke"
+    steps:
+    - keyword: Given
+      text: the administrator has created a folder "planning" in space "Project101"
+    - keyword: And
+      text: the administrator has uploaded a file "testfile.txt" with content "some
+        content" inside space "Project101"
+    - keyword: And
+      text: the administrator has added user "Alice" to space "Project101" with role
+        "viewer"
+    - keyword: And
+      text: user "Alice" has set up a client with space "Project101"
+    - keyword: Then
+      text: user "Alice" should be able to open the file "testfile.txt" on the file
+        system
+    - keyword: And
+      text: as "Alice" the file "testfile.txt" should have content "some content"
+        on the file system
+  - type: scenario
+    name: User with Viewer role cannot edit the file
+    tags: []
+    steps:
+    - keyword: Given
+      text: the administrator has created a folder "planning" in space "Project101"
+    - keyword: And
+      text: the administrator has uploaded a file "testfile.txt" with content "some
+        content" inside space "Project101"
+    - keyword: And
+      text: the administrator has added user "Alice" to space "Project101" with role
+        "viewer"
+    - keyword: And
+      text: user "Alice" has set up a client with space "Project101"
+    - keyword: Then
+      text: user "Alice" should not be able to edit the file "testfile.txt" on the
+        file system
+    - keyword: And
+      text: as "Alice" the file "testfile.txt" in the space "Project101" should have
+        content "some content" in the server
+  - type: scenario
+    name: User with Editor role can edit the file
+    tags:
+    - "@smoke"
+    steps:
+    - keyword: Given
+      text: the administrator has created a folder "planning" in space "Project101"
+    - keyword: And
+      text: the administrator has uploaded a file "testfile.txt" with content "some
+        content" inside space "Project101"
+    - keyword: And
+      text: the administrator has added user "Alice" to space "Project101" with role
+        "editor"
+    - keyword: And
+      text: user "Alice" has set up a client with space "Project101"
+    - keyword: When
+      text: the user overwrites the file "testfile.txt" with content "some content
+        edited"
+    - keyword: And
+      text: the user waits for file "testfile.txt" to be synced
+    - keyword: Then
+      text: as "Alice" the file "testfile.txt" in the space "Project101" should have
+        content "some content edited" in the server
+  - type: scenario
+    name: User with Manager role can add files and folders
+    tags:
+    - "@smoke"
+    steps:
+    - keyword: Given
+      text: the administrator has added user "Alice" to space "Project101" with role
+        "manager"
+    - keyword: And
+      text: user "Alice" has set up a client with space "Project101"
+    - keyword: When
+      text: user "Alice" creates a file "localFile.txt" with the following content
+        inside the sync folder
+      :doc_string: test content
+    - keyword: And
+      text: user "Alice" creates a folder "localFolder" inside the sync folder
+    - keyword: And
+      text: the user waits for file "localFile.txt" to be synced
+    - keyword: And
+      text: the user waits for folder "localFolder" to be synced
+    - keyword: Then
+      text: as "Alice" the file "localFile.txt" in the space "Project101" should have
+        content "test content" in the server
+    - keyword: And
+      text: as "Alice" the space "Project101" should have folder "localFolder" in
+        the server
+  - type: scenario
+    name: User with Editor role can rename a file
+    tags:
+    - "@smoke"
+    steps:
+    - keyword: Given
+      text: the administrator has uploaded a file "testfile.txt" with content "some
+        content" inside space "Project101"
+    - keyword: And
+      text: the administrator has added user "Alice" to space "Project101" with role
+        "editor"
+    - keyword: And
+      text: user "Alice" has set up a client with space "Project101"
+    - keyword: When
+      text: the user renames a file "testfile.txt" to "renamedFile.txt"
+    - keyword: And
+      text: the user waits for file "renamedFile.txt" to be synced
+    - keyword: Then
+      text: as "Alice" the space "Project101" should have file "renamedFile.txt" in
+        the server
+    - keyword: And
+      text: as "Alice" the file "renamedFile.txt" in the space "Project101" should
+        have content "some content" in the server
+  - type: scenario
+    name: Remove folder sync connection (Project Space)
+    tags:
+    - "@smoke"
+    steps:
+    - keyword: Given
+      text: the administrator has uploaded a file "testfile.txt" with content "some
+        content" inside space "Project101"
+    - keyword: And
+      text: the administrator has added user "Alice" to space "Project101" with role
+        "manager"
+    - keyword: And
+      text: user "Alice" has set up a client with space "Project101"
+    - keyword: When
+      text: the user removes "Project101" sync connection
+    - keyword: Then
+      text: 'user "Alice" should not have the following sync connections:'
+      table:
+      - - space
+      - - Project101
+    - keyword: But
+      text: the file "testfile.txt" should exist on the file system
+  - type: scenario
+    name: User with Viewer role cannot create resource
+    tags: []
+    steps:
+    - keyword: Given
+      text: the administrator has added user "Alice" to space "Project101" with role
+        "viewer"
+    - keyword: And
+      text: user "Alice" has set up a client with space "Project101"
+    - keyword: When
+      text: user "Alice" creates a folder "simple-folder" inside the sync folder
+    - keyword: Then
+      text: the following error message should appear in the client
+      :doc_string: 'simple-folder: Not allowed because you don''t have permission
+        to add subfolders to that folder'
+    - keyword: When
+      text: the user opens the activity tab
+    - keyword: And
+      text: the user selects "Not Synced" tab in the activity
+    - keyword: Then
+      text: the folder "simple-folder" should be blacklisted
+    - keyword: And
+      text: the following activities should be displayed in not synced table
+      table:
+      - - resource
+        - status
+        - account
+      - - simple-folder
+        - Blacklisted
+        - Alice Hansen@%local_server_hostname%
+  - type: scenario
+    name: Sharee with Editor role deletes the shared resource
+    tags:
+    - "@smoke"
+    steps:
+    - keyword: Given
+      text: user "Brian" has been created in the server with default attributes
+    - keyword: And
+      text: user "Alice" has created folder "simple-folder" in the server
+    - keyword: And
+      text: user "Alice" has uploaded file with content "test content" to "simple-folder/uploaded-lorem.txt"
+        in the server
+    - keyword: And
+      text: 'user "Alice" has sent the following resource share invitation:'
+      table:
+      - - resource
+        - simple-folder
+      - - sharee
+        - Brian
+      - - permissionsRole
+        - Editor
+    - keyword: And
+      text: user "Brian" has set up a client with space "Shares"
+    - keyword: When
+      text: user "Brian" deletes the folder "Shares/simple-folder" in the server
+    - keyword: And
+      text: the user waits for the files to sync
+    - keyword: Then
+      text: the folder "simple-folder" should not exist on the file system
+  - type: scenario
+    name: Try to sync vault space
+    tags: []
+    steps:
+    - keyword: Given
+      text: the administrator has created a vault space "Project102"
+    - keyword: And
+      text: the administrator has uploaded a file "lorem.txt" with content "lorem"
+        inside space "Project101"
+    - keyword: And
+      text: the administrator has uploaded a file "epsum.txt" with content "epsum"
+        inside space "Project102"
+    - keyword: And
+      text: the administrator has added user "Alice" to space "Project101" with role
+        "editor"
+    - keyword: And
+      text: the administrator has added user "Alice" to space "Project102" with role
+        "editor"
+    - keyword: And
+      text: the user has started the client
+    - keyword: When
+      text: 'the user adds the following account:'
+      table:
+      - - server
+        - "%local_server%"
+      - - user
+        - Alice
+      - - password
+        - '1234'
+    - keyword: Then
+      text: '"Alice" account should be added'
+    - keyword: And
+      text: the add space button should be disabled
+    - keyword: And
+      text: 'user "Alice" should have the following sync connections:'
+      table:
+      - - space
+      - - Personal
+      - - Shares
+      - - Project101
+    - keyword: But
+      text: 'user "Alice" should not have the following sync connections:'
+      table:
+      - - space
+      - - Project102
+    - keyword: When
+      text: the user removes "Personal" sync connection
+    - keyword: And
+      text: user "Alice" opens the add space wizard
+    - keyword: Then
+      text: the following spaces should not exist in the add-space wizard
+      table:
+      - - space
+      - - Project102
+  source: hack/feature-tests/spaces.feature
+  origin: test/gui/features/spaces/spaces.feature
+- name: Syncing files
+  description: |-
+    As a user
+    I want to be able to sync the files and folders to/from the server
+    so that my files are always up to date
+  tags: []
+  background:
+    name: ''
+    steps:
+    - keyword: Given
+      text: user "Alice" has been created in the server with default attributes
+  scenarios:
+  - type: scenario
+    name: Syncing a file from the server and creating a conflict
+    tags:
+    - "@issue-649"
+    - "@skip"
+    steps:
+    - keyword: Given
+      text: user "Alice" has uploaded file with content "server content" to "/conflict.txt"
+        in the server
+    - keyword: And
+      text: user "Alice" has set up a client with default settings
+    - keyword: And
+      text: the user has paused the file sync
+    - keyword: And
+      text: 'the user has changed the content of local file "conflict.txt" to:'
+      :doc_string: client content
+    - keyword: And
+      text: user "Alice" has uploaded file with content "changed server content" to
+        "/conflict.txt" in the server
+    - keyword: And
+      text: the user has waited for "5" seconds
+    - keyword: When
+      text: the user resumes the file sync on the client
+    - keyword: And
+      text: the user opens the activity tab
+    - keyword: And
+      text: the user selects "Not Synced" tab in the activity
+    - keyword: Then
+      text: the table of conflict warnings should include file "conflict.txt"
+    - keyword: And
+      text: the file "conflict.txt" should exist on the file system with the following
+        content
+      :doc_string: changed server content
+    - keyword: And
+      text: a conflict file for "conflict.txt" should exist on the file system with
+        the following content
+      :doc_string: client content
+  - type: scenario_outline
+    name: Syncing a folder having space at the end (Linux only)
+    tags:
+    - "@skipOnWindows"
+    steps:
+    - keyword: Given
+      text: user "Alice" has set up a client with default settings
+    - keyword: When
+      text: user "Alice" creates a folder <foldername> inside the sync folder
+    - keyword: And
+      text: the user waits for folder <foldername> to be synced
+    - keyword: Then
+      text: as "Alice" folder <foldername> should exist in the server
+    examples:
+    - name: ''
+      table:
+      - - foldername
+      - - '"folder with space at end "'
+  - type: scenario
+    name: Try to sync files having space at the end (Windows only)
+    tags:
+    - "@skipOnLinux"
+    steps:
+    - keyword: Given
+      text: user "Alice" has uploaded file with content "lorem epsum" to "trailing-space.txt
+        " in the server
+    - keyword: And
+      text: user "Alice" has set up a client with default settings
+    - keyword: When
+      text: user "Alice" creates a folder "folder with space at end " inside the sync
+        folder
+    - keyword: And
+      text: the user force syncs the files
+    - keyword: And
+      text: the user opens the activity tab
+    - keyword: And
+      text: the user selects "Not Synced" tab in the activity
+    - keyword: Then
+      text: the file "trailing-space.txt " should be ignored
+    - keyword: And
+      text: the file "folder with space at end " should be ignored
+  - type: scenario
+    name: Verify that you can create a subfolder with long name(~220 characters)
+    tags:
+    - "@issue-9281"
+    - "@smoke"
+    steps:
+    - keyword: Given
+      text: user "Alice" has created a folder "Folder1" inside the sync folder
+    - keyword: And
+      text: user "Alice" has set up a client with default settings
+    - keyword: When
+      text: user "Alice" creates a folder "Folder1/thisIsAVeryLongFolderNameToCheckThatItWorks-thisIsAVeryLongFolderNameToCheckThatItWorks-thisIsAVeryLongFolderNameToCheckThatItWorks-thisIsAVeryLongFolderNameToCheckThatItWorks"
+        inside the sync folder
+    - keyword: And
+      text: the user waits for folder "Folder1/thisIsAVeryLongFolderNameToCheckThatItWorks-thisIsAVeryLongFolderNameToCheckThatItWorks-thisIsAVeryLongFolderNameToCheckThatItWorks-thisIsAVeryLongFolderNameToCheckThatItWorks"
+        to be synced
+    - keyword: Then
+      text: the folder "Folder1/thisIsAVeryLongFolderNameToCheckThatItWorks-thisIsAVeryLongFolderNameToCheckThatItWorks-thisIsAVeryLongFolderNameToCheckThatItWorks-thisIsAVeryLongFolderNameToCheckThatItWorks"
+        should exist on the file system
+    - keyword: And
+      text: as "Alice" folder "Folder1/thisIsAVeryLongFolderNameToCheckThatItWorks-thisIsAVeryLongFolderNameToCheckThatItWorks-thisIsAVeryLongFolderNameToCheckThatItWorks-thisIsAVeryLongFolderNameToCheckThatItWorks"
+        should exist in the server
+  - type: scenario_outline
+    name: Sync long nested folder
+    tags: []
+    steps:
+    - keyword: Given
+      text: user "Alice" has created folder "<foldername>" in the server
+    - keyword: And
+      text: user "Alice" has set up a client with default settings
+    - keyword: When
+      text: user "Alice" creates a folder "<foldername>/<foldername>" inside the sync
+        folder
+    - keyword: And
+      text: user "Alice" creates a folder "<foldername>/<foldername>/<foldername>"
+        inside the sync folder
+    - keyword: And
+      text: user "Alice" creates a folder "<foldername>/<foldername>/<foldername>/<foldername>"
+        inside the sync folder
+    - keyword: And
+      text: user "Alice" creates a folder "<foldername>/<foldername>/<foldername>/<foldername>/<foldername>"
+        inside the sync folder
+    - keyword: And
+      text: the user waits for folder "<foldername>/<foldername>/<foldername>/<foldername>/<foldername>"
+        to be synced
+    - keyword: Then
+      text: as "Alice" folder "<foldername>/<foldername>" should exist in the server
+    - keyword: And
+      text: as "Alice" folder "<foldername>/<foldername>/<foldername>" should exist
+        in the server
+    - keyword: And
+      text: as "Alice" folder "<foldername>/<foldername>/<foldername>/<foldername>"
+        should exist in the server
+    - keyword: And
+      text: as "Alice" folder "<foldername>/<foldername>/<foldername>/<foldername>/<foldername>"
+        should exist in the server
+    examples:
+    - name: ''
+      table:
+      - - foldername
+      - - An empty folder which name is obviously more than 59 characters
+  - type: scenario_outline
+    name: File with long name can be synced
+    tags:
+    - "@smoke"
+    steps:
+    - keyword: Given
+      text: user "Alice" has set up a client with default settings
+    - keyword: When
+      text: user "Alice" creates a file "<filename>" with the following content inside
+        the sync folder
+      :doc_string: test content
+    - keyword: And
+      text: the user waits for file "<filename>" to be synced
+    - keyword: Then
+      text: as "Alice" file "<filename>" should exist in the server
+    examples:
+    - name: ''
+      table:
+      - - filename
+      - - thisIsAVeryLongFileNameToCheckThatItWorks-thisIsAVeryLongFileNameToCheckThatItWorks-thisIsAVeryLongFileNameToCheckThatItWorks-thisIsAVeryLongFileNameToCheckThatItWorks-thisIsAVeryLongFileNameToCheckThatItWorks-thisIs.txt
+  - type: scenario
+    name: File with spaces in the name can sync
+    tags: []
+    steps:
+    - keyword: Given
+      text: user "Alice" has set up a client with default settings
+    - keyword: When
+      text: user "Alice" creates a file "file with space.txt" with the following content
+        inside the sync folder
+      :doc_string: test contents
+    - keyword: And
+      text: the user waits for file "file with space.txt" to be synced
+    - keyword: Then
+      text: as "Alice" file "file with space.txt" should exist in the server
+  - type: scenario
+    name: extract a zip file in the sync folder
+    tags: []
+    steps:
+    - keyword: Given
+      text: the user has created a zip file "archive.zip" with the following resources
+        in the temp folder
+      table:
+      - - resource
+        - type
+        - content
+      - - folder1
+        - folder
+        - ''
+      - - folder2
+        - folder
+        - ''
+      - - file1.txt
+        - file
+        - Test file1
+      - - file2.txt
+        - file
+        - Test file2
+    - keyword: And
+      text: user "Alice" has set up a client with default settings
+    - keyword: When
+      text: user "Alice" moves file "archive.zip" from the temp folder into the sync
+        folder
+    - keyword: And
+      text: user "Alice" unzips the zip file "archive.zip" inside the sync root
+    - keyword: And
+      text: the user waits for the files to sync
+    - keyword: Then
+      text: as "Alice" folder "folder1" should exist in the server
+    - keyword: And
+      text: as "Alice" folder "folder2" should exist in the server
+    - keyword: And
+      text: as "Alice" the file "file1.txt" should have the content "Test file1" in
+        the server
+    - keyword: And
+      text: as "Alice" the file "file2.txt" should have the content "Test file2" in
+        the server
+  - type: scenario
+    name: sync remote folder to a local sync folder having special characters
+    tags:
+    - "@skipOnWindows"
+    steps:
+    - keyword: Given
+      text: user "Alice" has created folder "~`!@#$^&()-_=+{[}];',)" in the server
+    - keyword: And
+      text: user "Alice" has created folder "simple-folder" in the server
+    - keyword: And
+      text: user "Alice" has created folder "test-folder" in the server
+    - keyword: And
+      text: user "Alice" has created folder "test-folder/sub-folder1" in the server
+    - keyword: And
+      text: user "Alice" has created folder "test-folder/sub-folder2" in the server
+    - keyword: And
+      text: user "Alice" has created folder "~test%" in the server
+    - keyword: And
+      text: the user has created a folder "~`!@#$^&()-_=+{[}];',)PRN%" in temp folder
+    - keyword: And
+      text: the user has started the client
+    - keyword: And
+      text: 'the user has entered the following account information:'
+      table:
+      - - server
+        - "%local_server%"
+      - - user
+        - Alice
+      - - password
+        - '1234'
+    - keyword: When
+      text: the user selects manual sync folder option in advanced section
+    - keyword: And
+      text: the user sets the temp folder "~`!@#$^&()-_=+{[}];',)PRN%" as local sync
+        path in sync connection wizard
+    - keyword: And
+      text: the user selects "Personal" space in sync connection wizard
+    - keyword: And
+      text: 'the user selects only the following folders to sync:'
+      table:
+      - - folder
+      - - "~`!@#$^&()-_=+{[}];',)"
+      - - simple-folder
+      - - test-folder/sub-folder2
+    - keyword: Then
+      text: the folder "~`!@#$^&()-_=+{[}];',)" should exist on the file system
+    - keyword: And
+      text: the folder "simple-folder" should exist on the file system
+    - keyword: But
+      text: the folder "~test%" should not exist on the file system
+    - keyword: When
+      text: user "Alice" deletes the folder "simple-folder" in the server
+    - keyword: And
+      text: the user waits for the files to sync
+    - keyword: Then
+      text: the folder "simple-folder" should not exist on the file system
+    - keyword: And
+      text: the folder "test-folder/sub-folder2" should exist on the file system
+    - keyword: And
+      text: the folder "test-folder/sub-folder1" should not exist on the file system
+  - type: scenario
+    name: Syncing a local folder having special characters to the server
+    tags: []
+    steps:
+    - keyword: Given
+      text: user "Alice" has set up a client with default settings
+    - keyword: When
+      text: "user \"Alice\" creates a folder \"~`!@#$^&()-_=+{[}];',)\U0001F4A5\U0001FAE8❤️‍\U0001F525\"
+        inside the sync folder"
+    - keyword: And
+      text: "the user waits for folder \"~`!@#$^&()-_=+{[}];',)\U0001F4A5\U0001FAE8❤️‍\U0001F525\"
+        to be synced"
+    - keyword: Then
+      text: "as \"Alice\" folder \"~`!@#$^&()-_=+{[}];',)\U0001F4A5\U0001FAE8❤️‍\U0001F525\"
+        should exist in the server"
+  - type: scenario_outline
+    name: File with long multi-byte characters name can be synced (76 characters,
+      255 bytes including extension)
+    tags: []
+    steps:
+    - keyword: Given
+      text: user "Alice" has set up a client with default settings
+    - keyword: When
+      text: user "Alice" creates a file "<filename>" with the following content inside
+        the sync folder
+      :doc_string: test content
+    - keyword: And
+      text: the user waits for file "<filename>" to be synced
+    - keyword: Then
+      text: as "Alice" file "<filename>" should exist in the server
+    examples:
+    - name: ''
+      table:
+      - - filename
+      - - "\U00012070\U00012071\U00012072\U00012073\U00012074\U00012075\U00012076\U00012077\U00012078\U00012079\U0001207A\U0001207B\U0001207C\U0001207E\U0001207F\U00012070\U00012071\U00012072\U00012073\U00012074\U00012075\U00012076\U00012077\U00012078\U00012079\U0001207A\U0001207B\U0001207C\U0001207E\U0001207F\U00012070\U00012071\U00012072\U00012073\U00012074\U00012075\U00012076\U00012077\U00012078\U00012079\U0001207Aabôǣฎพฒฆ๘ตกกผพฒณญไใๅำ๊๒๔๗๘รศฬอฮ.txt"
+  - type: scenario
+    name: Sync a received shared folder with Viewer permission role
+    tags: []
+    steps:
+    - keyword: Given
+      text: user "Brian" has been created in the server with default attributes
+    - keyword: And
+      text: user "Alice" has created folder "simple-folder" in the server
+    - keyword: And
+      text: user "Alice" has uploaded file with content "test content" to "simple-folder/uploaded-lorem.txt"
+        in the server
+    - keyword: And
+      text: 'user "Alice" has sent the following resource share invitation:'
+      table:
+      - - resource
+        - simple-folder
+      - - sharee
+        - Brian
+      - - permissionsRole
+        - Viewer
+    - keyword: And
+      text: user "Brian" has set up a client with space "Shares"
+    - keyword: When
+      text: user "Brian" creates a folder "simple-folder/sub-folder" inside the sync
+        folder
+    - keyword: Then
+      text: the folder "simple-folder/sub-folder" should exist on the file system
+    - keyword: But
+      text: the following error message should appear in the client
+      :doc_string: 'simple-folder/sub-folder: Not allowed because you don''t have
+        permission to add subfolders to that folder'
+    - keyword: When
+      text: the user copies file "simple.pdf" from outside the sync folder to "simple-folder/simple.pdf"
+        in the sync folder
+    - keyword: Then
+      text: the file "simple-folder/simple.pdf" should exist on the file system
+    - keyword: But
+      text: the following error message should appear in the client
+      :doc_string: 'simple-folder/simple.pdf: Not allowed because you don''t have
+        permission to add files in that folder'
+    - keyword: And
+      text: as "Brian" folder "simple-folder/sub-folder" should not exist in the server
+    - keyword: And
+      text: as "Brian" file "simple-folder/simple.pdf" should not exist in the server
+    - keyword: When
+      text: the user opens the activity tab
+    - keyword: And
+      text: the user selects "Not Synced" tab in the activity
+    - keyword: Then
+      text: the following activities should be displayed in not synced table
+      table:
+      - - resource
+        - status
+        - account
+      - - simple-folder/sub-folder
+        - Blacklisted
+        - Brian Murphy@%local_server_hostname%
+      - - simple-folder/simple.pdf
+        - Blacklisted
+        - Brian Murphy@%local_server_hostname%
+  - type: scenario
+    name: Sync a received shared folder with Editor permission role
+    tags: []
+    steps:
+    - keyword: Given
+      text: user "Brian" has been created in the server with default attributes
+    - keyword: And
+      text: user "Alice" has created folder "simple-folder" in the server
+    - keyword: And
+      text: user "Alice" has uploaded file with content "test content" to "simple-folder/uploaded-lorem.txt"
+        in the server
+    - keyword: And
+      text: 'user "Alice" has sent the following resource share invitation:'
+      table:
+      - - resource
+        - simple-folder
+      - - sharee
+        - Brian
+      - - permissionsRole
+        - Editor
+    - keyword: And
+      text: user "Brian" has set up a client with space "Shares"
+    - keyword: When
+      text: user "Brian" creates a folder "simple-folder/sub-folder" inside the sync
+        folder
+    - keyword: And
+      text: the user copies file "simple.pdf" from outside the sync folder to "simple-folder/simple.pdf"
+        in the sync folder
+    - keyword: And
+      text: the user overwrites the file "simple-folder/uploaded-lorem.txt" with content
+        "overwrite openCloud test text file"
+    - keyword: And
+      text: the user waits for the files to sync
+    - keyword: And
+      text: the user waits for folder "simple-folder/sub-folder" to be synced
+    - keyword: Then
+      text: the folder "simple-folder/sub-folder" should exist on the file system
+    - keyword: And
+      text: the file "simple-folder/simple.pdf" should exist on the file system
+    - keyword: And
+      text: as "Brian" folder "Shares/simple-folder/sub-folder" should exist in the
+        server
+    - keyword: And
+      text: as "Brian" file "Shares/simple-folder/simple.pdf" should exist in the
+        server
+    - keyword: And
+      text: as "Brian" the file "Shares/simple-folder/uploaded-lorem.txt" should have
+        the content "overwrite openCloud test text file" in the server
+  - type: scenario
+    name: Sync same unicode folder from server and client at the same time
+    tags: []
+    steps:
+    - keyword: Given
+      text: user "Alice" has set up a client with default settings
+    - keyword: And
+      text: the user has paused the file sync
+    - keyword: And
+      text: user "Alice" has created folder "Öü" in the server
+    - keyword: And
+      text: user "Alice" has uploaded file with content "openCloud test" to "Öü/testFile.txt"
+        in the server
+    - keyword: When
+      text: user "Alice" creates a folder "Öü" inside the sync folder
+    - keyword: And
+      text: user "Alice" creates a file "Öü/newfile.txt" with the following content
+        inside the sync folder
+      :doc_string: test content
+    - keyword: And
+      text: the user waits for "1" seconds
+    - keyword: And
+      text: the user resumes the file sync on the client
+    - keyword: And
+      text: the user waits for the files to sync
+    - keyword: Then
+      text: the file "Öü/newfile.txt" should exist on the file system
+    - keyword: And
+      text: as user "Alice" folder "/" should contain "1" items in the server
+    - keyword: And
+      text: as "Alice" file "Öü/testFile.txt" should exist in the server
+    - keyword: And
+      text: as "Alice" file "Öü/newfile.txt" should exist in the server
+  - type: scenario
+    name: Try to sync hidden files and folders
+    tags: []
+    steps:
+    - keyword: Given
+      text: user "Alice" has created folder "folder" in the server
+    - keyword: And
+      text: user "Alice" has created folder ".hidefol" in the server
+    - keyword: And
+      text: user "Alice" has created folder "folder/subfolder" in the server
+    - keyword: And
+      text: user "Alice" has created folder "folder/.hidesubfol" in the server
+    - keyword: And
+      text: user "Alice" has uploaded file with content "lorem" to ".roothide.txt"
+        in the server
+    - keyword: And
+      text: user "Alice" has uploaded file with content "lorem" to "folder/.hidefile.txt"
+        in the server
+    - keyword: And
+      text: user "Alice" has uploaded file with content "lorem" to ".hidefol/file.txt"
+        in the server
+    - keyword: And
+      text: user "Alice" has uploaded file with content "lorem" to "folder/subfolder/.hidesubfile.txt"
+        in the server
+    - keyword: And
+      text: user "Alice" has uploaded file with content "lorem" to "folder/.hidesubfol/subfile.txt"
+        in the server
+    - keyword: And
+      text: 'user "Alice" has created the following folders inside the sync folder:'
+      table:
+      - - foldername
+      - - localFol
+      - - ".localhideFol"
+      - - localFol/localsub
+      - - localFol/.localsubhideFol
+    - keyword: And
+      text: 'user "Alice" has created the following files inside the sync folder:'
+      table:
+      - - filename
+        - content
+      - - ".localroothide.txt"
+        - local
+      - - localFol/.localhide.txt
+        - local
+      - - ".localhideFol/localfile.txt"
+        - local
+      - - localFol/localsub/.localsubhide.txt
+        - local
+      - - localFol/.localsubhideFol/localsubfle.txt
+        - local
+    - keyword: And
+      text: user "Alice" has set up a client with default settings
+    - keyword: When
+      text: user "Alice" uploads file with content "lorem-edited" to ".roothide.txt"
+        in the server
+    - keyword: And
+      text: user "Alice" uploads file with content "lorem-edited" to "folder/.hidefile.txt"
+        in the server
+    - keyword: And
+      text: user "Alice" uploads file with content "lorem-edited" to ".hidefol/file.txt"
+        in the server
+    - keyword: And
+      text: user "Alice" uploads file with content "lorem-edited" to "folder/subfolder/.hidesubfile.txt"
+        in the server
+    - keyword: And
+      text: user "Alice" uploads file with content "lorem-edited" to "folder/.hidesubfol/subfile.txt"
+        in the server
+    - keyword: And
+      text: 'user "Alice" updates the content of the following files inside the sync
+        folder:'
+      table:
+      - - filename
+        - content
+      - - ".localroothide.txt"
+        - local-edited
+      - - localFol/.localhide.txt
+        - local-edited
+      - - ".localhideFol/localfile.txt"
+        - local-edited
+      - - localFol/localsub/.localsubhide.txt
+        - local-edited
+      - - localFol/.localsubhideFol/localsubfle.txt
+        - local-edited
+    - keyword: And
+      text: the user force syncs the files
+    - keyword: And
+      text: the user waits for the files to sync
+    - keyword: Then
+      text: the file ".roothide.txt" should not exist on the file system
+    - keyword: And
+      text: the file "folder/.hidefile.txt" should not exist on the file system
+    - keyword: And
+      text: the file ".hidefol/file.txt" should not exist on the file system
+    - keyword: And
+      text: the file "folder/subfolder/.hidesubfile.txt" should not exist on the file
+        system
+    - keyword: And
+      text: the file "folder/.hidesubfol/subfile.txt" should not exist on the file
+        system
+    - keyword: And
+      text: as "Alice" file ".localroothide.txt" should not exist in the server
+    - keyword: And
+      text: as "Alice" file "localFol/.localhide.txt" should not exist in the server
+    - keyword: And
+      text: as "Alice" file ".localhideFol/localfile.txt" should not exist in the
+        server
+    - keyword: And
+      text: as "Alice" file "localFol/localsub/.localsubhide.txt" should not exist
+        in the server
+    - keyword: And
+      text: as "Alice" file "localFol/.localsubhideFol/localsubfle.txt" should not
+        exist in the server
+  - type: scenario
+    name: Sync hidden files
+    tags:
+    - "@issue-1127"
+    - "@issue-714"
+    steps:
+    - keyword: Given
+      text: user "Alice" has created folder "folder" in the server
+    - keyword: And
+      text: user "Alice" has created folder "folder/subfolder" in the server
+    - keyword: And
+      text: user "Alice" has uploaded file with content "lorem" to ".roothide.txt"
+        in the server
+    - keyword: And
+      text: user "Alice" has uploaded file with content "lorem" to "folder/.hidefile.txt"
+        in the server
+    - keyword: And
+      text: user "Alice" has uploaded file with content "lorem" to "folder/subfolder/.hidesubfile.txt"
+        in the server
+    - keyword: And
+      text: 'user "Alice" has created the following folders inside the sync folder:'
+      table:
+      - - foldername
+      - - localFol
+      - - localFol/localsub
+    - keyword: And
+      text: 'user "Alice" has created the following files inside the sync folder:'
+      table:
+      - - filename
+        - content
+      - - ".localroothide.txt"
+        - local
+      - - localFol/.localhide.txt
+        - local
+      - - localFol/localsub/.localsubhide.txt
+        - local
+    - keyword: And
+      text: user "Alice" has set up a client with default settings
+    - keyword: When
+      text: the user enables sync of hidden files in the settings
+    - keyword: And
+      text: the user opens the account "Alice"
+    - keyword: And
+      text: the user waits for the files to sync
+    - keyword: Then
+      text: 'the following files should exist on the file system with the content:'
+      table:
+      - - filename
+        - content
+      - - ".roothide.txt"
+        - lorem
+      - - folder/.hidefile.txt
+        - lorem
+      - - folder/subfolder/.hidesubfile.txt
+        - lorem
+    - keyword: And
+      text: as "Alice" file ".localroothide.txt" should exist in the server
+    - keyword: And
+      text: as "Alice" file "localFol/.localhide.txt" should exist in the server
+    - keyword: And
+      text: as "Alice" file "localFol/localsub/.localsubhide.txt" should exist in
+        the server
+    - keyword: When
+      text: user "Alice" uploads file with content "lorem" to ".newhide.txt" in the
+        server
+    - keyword: And
+      text: user "Alice" uploads file with content "lorem-edited" to ".roothide.txt"
+        in the server
+    - keyword: And
+      text: user "Alice" uploads file with content "lorem-edited" to "folder/.hidefile.txt"
+        in the server
+    - keyword: And
+      text: user "Alice" uploads file with content "lorem-edited" to "folder/subfolder/.hidesubfile.txt"
+        in the server
+    - keyword: And
+      text: 'user "Alice" updates the content of the following files inside the sync
+        folder:'
+      table:
+      - - filename
+        - content
+      - - ".newlocalhide.txt"
+        - local
+      - - ".localroothide.txt"
+        - local-edited
+      - - localFol/.localhide.txt
+        - local-edited
+      - - localFol/localsub/.localsubhide.txt
+        - local-edited
+    - keyword: And
+      text: the user waits for the files to sync without force sync
+    - keyword: Then
+      text: 'the following files should exist on the file system with the content:'
+      table:
+      - - filename
+        - content
+      - - ".newhide.txt"
+        - lorem
+      - - ".roothide.txt"
+        - lorem-edited
+      - - folder/.hidefile.txt
+        - lorem-edited
+      - - folder/subfolder/.hidesubfile.txt
+        - lorem-edited
+    - keyword: And
+      text: as "Alice" the file ".newlocalhide.txt" should have the content "local"
+        in the server
+    - keyword: And
+      text: as "Alice" the file ".localroothide.txt" should have the content "local-edited"
+        in the server
+    - keyword: And
+      text: as "Alice" the file "localFol/.localhide.txt" should have the content
+        "local-edited" in the server
+    - keyword: And
+      text: as "Alice" the file "localFol/localsub/.localsubhide.txt" should have
+        the content "local-edited" in the server
+  - type: scenario
+    name: Sync hidden folders
+    tags:
+    - "@issue-714"
+    steps:
+    - keyword: Given
+      text: user "Alice" has created folder "parent" in the server
+    - keyword: And
+      text: user "Alice" has created folder ".folder" in the server
+    - keyword: And
+      text: user "Alice" has created folder "parent/.subfolder" in the server
+    - keyword: And
+      text: user "Alice" has uploaded file with content "lorem" to ".folder/file.txt"
+        in the server
+    - keyword: And
+      text: user "Alice" has uploaded file with content "lorem" to "parent/.subfolder/subfile.txt"
+        in the server
+    - keyword: And
+      text: 'user "Alice" has created the following folders inside the sync folder:'
+      table:
+      - - foldername
+      - - localFol
+      - - ".localhideFol"
+      - - localFol/.localhidesub
+    - keyword: And
+      text: 'user "Alice" has created the following files inside the sync folder:'
+      table:
+      - - filename
+        - content
+      - - ".localhideFol/localfile.txt"
+        - local
+      - - localFol/.localhidesub/localsubfile.txt
+        - local
+    - keyword: And
+      text: user "Alice" has set up a client with default settings
+    - keyword: When
+      text: the user enables sync of hidden files in the settings
+    - keyword: And
+      text: the user opens the account "Alice"
+    - keyword: And
+      text: the user waits for the files to sync without force sync
+    - keyword: Then
+      text: 'the following files should exist on the file system with the content:'
+      table:
+      - - filename
+        - content
+      - - ".folder/file.txt"
+        - lorem
+      - - parent/.subfolder/subfile.txt
+        - lorem
+    - keyword: And
+      text: as "Alice" file ".localhideFol/localfile.txt" should exist in the server
+    - keyword: And
+      text: as "Alice" file "localFol/.localhidesub/localsubfile.txt" should exist
+        in the server
+    - keyword: When
+      text: user "Alice" creates folder ".newfolder" in the server
+    - keyword: And
+      text: user "Alice" uploads file with content "lorem" to ".newfolder/newfile.txt"
+        in the server
+    - keyword: And
+      text: user "Alice" uploads file with content "lorem-edited" to ".folder/file.txt"
+        in the server
+    - keyword: And
+      text: user "Alice" uploads file with content "lorem-edited" to "parent/.subfolder/subfile.txt"
+        in the server
+    - keyword: And
+      text: user "Alice" creates a folder ".newlocal" inside the sync folder
+    - keyword: And
+      text: 'user "Alice" creates the following files inside the sync folder:'
+      table:
+      - - filename
+        - content
+      - - ".newlocal/newlocalfile.txt"
+        - local
+    - keyword: And
+      text: 'user "Alice" updates the content of the following files inside the sync
+        folder:'
+      table:
+      - - filename
+        - content
+      - - ".localhideFol/localfile.txt"
+        - local-edited
+      - - localFol/.localhidesub/localsubfile.txt
+        - local-edited
+    - keyword: And
+      text: the user waits for the files to sync without force sync
+    - keyword: Then
+      text: 'the following files should exist on the file system with the content:'
+      table:
+      - - filename
+        - content
+      - - ".newfolder/newfile.txt"
+        - lorem
+      - - ".folder/file.txt"
+        - lorem-edited
+      - - parent/.subfolder/subfile.txt
+        - lorem-edited
+    - keyword: And
+      text: as "Alice" the file ".newlocal/newlocalfile.txt" should have the content
+        "local" in the server
+    - keyword: And
+      text: as "Alice" the file ".localhideFol/localfile.txt" should have the content
+        "local-edited" in the server
+    - keyword: And
+      text: as "Alice" the file "localFol/.localhidesub/localsubfile.txt" should have
+        the content "local-edited" in the server
+  - type: scenario
+    name: Try to sync vault folders
+    tags:
+    - "@issue-1205"
+    steps:
+    - keyword: Given
+      text: user "Alice" has created folder "parentvault" in the server
+    - keyword: And
+      text: user "Alice" has created folder "secrets.vault" in the server
+    - keyword: And
+      text: user "Alice" has created folder "notvault.vault" in the server
+    - keyword: And
+      text: user "Alice" has uploaded file with content "root lorem" to "rootfile.txt"
+        in the server
+    - keyword: And
+      text: user "Alice" has uploaded file with content "lorem" to "secrets.vault/lorem.txt"
+        in the server
+    - keyword: And
+      text: user "Alice" has uploaded file with content "epsum" to "parentvault/epsum.txt"
+        in the server
+    - keyword: And
+      text: user "Alice" has uploaded file with content "normal" to "notvault.vault/normal.txt"
+        in the server
+    - keyword: And
+      text: user "Alice" has set up folder "secrets.vault" as a vault in the server
+    - keyword: And
+      text: user "Alice" has set up folder "parentvault" as a vault in the server
+    - keyword: And
+      text: user "Alice" has set up a client with default settings
+    - keyword: Then
+      text: 'the following files should exist on the file system with the content:'
+      table:
+      - - filename
+        - content
+      - - rootfile.txt
+        - root lorem
+      - - notvault.vault/normal.txt
+        - normal
+    - keyword: But
+      text: the folder "secrets.vault" should not exist on the file system
+    - keyword: And
+      text: the folder "parentvault" should not exist on the file system
+    - keyword: When
+      text: user "Alice" opens the selective sync wizard
+    - keyword: Then
+      text: 'the following folders should be displayed in the selective sync wizard:'
+      table:
+      - - folder
+      - - notvault.vault
+    - keyword: But
+      text: 'the following folders should not be displayed in the selective sync wizard:'
+      table:
+      - - folder
+      - - parentvault
+      - - secrets.vault
+  source: hack/feature-tests/sync-edge-cases.feature
+  origin: test/gui/features/sync-edge-cases/syncResources.feature
+- name: Syncing files
+  description: |-
+    As a user
+    I want to be able to sync the files and folders to/from the server
+    so that my files are always up to date
+  tags: []
+  background:
+    name: ''
+    steps:
+    - keyword: Given
+      text: user "Alice" has been created in the server with default attributes
+  scenarios:
+  - type: scenario
+    name: Syncing a file to the server
+    tags:
+    - "@issue-9281"
+    - "@smoke"
+    steps:
+    - keyword: Given
+      text: user "Alice" has set up a client with default settings
+    - keyword: When
+      text: user "Alice" creates a file "lorem-for-upload.txt" with the following
+        content inside the sync folder
+      :doc_string: test content
+    - keyword: And
+      text: the user waits for file "lorem-for-upload.txt" to be synced
+    - keyword: And
+      text: the user opens the activity tab
+    - keyword: And
+      text: the user selects "Local Activity" tab in the activity
+    - keyword: Then
+      text: the file "lorem-for-upload.txt" should have status "Uploaded" in the activity
+        tab
+    - keyword: And
+      text: as "Alice" the file "lorem-for-upload.txt" should have the content "test
+        content" in the server
+  - type: scenario
+    name: Syncing all files and folders from the server
+    tags:
+    - "@smoke"
+    steps:
+    - keyword: Given
+      text: user "Alice" has created folder "simple-folder" in the server
+    - keyword: And
+      text: user "Alice" has created folder "large-folder" in the server
+    - keyword: And
+      text: user "Alice" has uploaded file with content "test content" to "uploaded-lorem.txt"
+        in the server
+    - keyword: And
+      text: user "Alice" has set up a client with default settings
+    - keyword: Then
+      text: the file "uploaded-lorem.txt" should exist on the file system
+    - keyword: And
+      text: the file "uploaded-lorem.txt" should exist on the file system with the
+        following content
+      :doc_string: test content
+    - keyword: And
+      text: the folder "simple-folder" should exist on the file system
+    - keyword: And
+      text: the folder "large-folder" should exist on the file system
+  - type: scenario
+    name: Sync all is selected by default
+    tags:
+    - "@skipOnWindows"
+    steps:
+    - keyword: Given
+      text: user "Alice" has created folder "simple-folder" in the server
+    - keyword: And
+      text: user "Alice" has created folder "large-folder" in the server
+    - keyword: And
+      text: user "Alice" has uploaded file with content "test content" to "testFile.txt"
+        in the server
+    - keyword: And
+      text: user "Alice" has uploaded file with content "lorem content" to "lorem.txt"
+        in the server
+    - keyword: And
+      text: the user has started the client
+    - keyword: And
+      text: 'the user has entered the following account information:'
+      table:
+      - - server
+        - "%local_server%"
+      - - user
+        - Alice
+      - - password
+        - '1234'
+    - keyword: When
+      text: the user selects manual sync folder option in advanced section
+    - keyword: And
+      text: the user sets the sync path in sync connection wizard
+    - keyword: And
+      text: the user navigates back in the sync connection wizard
+    - keyword: And
+      text: the user sets the temp folder "localSyncFolder" as local sync path in
+        sync connection wizard
+    - keyword: And
+      text: the user selects "Personal" space in sync connection wizard
+    - keyword: Then
+      text: the sync all checkbox should be checked
+    - keyword: When
+      text: user unselects all the remote folders
+    - keyword: And
+      text: the user adds the folder sync connection
+    - keyword: And
+      text: the user waits for the files to sync
+    - keyword: Then
+      text: the file "testFile.txt" should exist on the file system
+    - keyword: And
+      text: the file "lorem.txt" should exist on the file system
+    - keyword: But
+      text: the folder "simple-folder" should not exist on the file system
+    - keyword: And
+      text: the folder "large-folder" should not exist on the file system
+  - type: scenario
+    name: Sync only one folder from the server
+    tags:
+    - "@skipOnWindows"
+    - "@smoke"
+    steps:
+    - keyword: Given
+      text: user "Alice" has created folder "simple-folder" in the server
+    - keyword: And
+      text: user "Alice" has created folder "large-folder" in the server
+    - keyword: And
+      text: the user has started the client
+    - keyword: And
+      text: 'the user has entered the following account information:'
+      table:
+      - - server
+        - "%local_server%"
+      - - user
+        - Alice
+      - - password
+        - '1234'
+    - keyword: When
+      text: the user selects manual sync folder option in advanced section
+    - keyword: And
+      text: the user sets the sync path in sync connection wizard
+    - keyword: And
+      text: the user selects "Personal" space in sync connection wizard
+    - keyword: And
+      text: 'the user selects only the following folders to sync:'
+      table:
+      - - folder
+      - - simple-folder
+    - keyword: Then
+      text: the folder "simple-folder" should exist on the file system
+    - keyword: But
+      text: the folder "large-folder" should not exist on the file system
+    - keyword: When
+      text: user "Alice" uploads file with content "some content" to "simple-folder/lorem.txt"
+        in the server
+    - keyword: And
+      text: user "Alice" uploads file with content "openCloud" to "large-folder/lorem.txt"
+        in the server
+    - keyword: And
+      text: user "Alice" creates a file "simple-folder/localFile.txt" with the following
+        content inside the sync folder
+      :doc_string: test content
+    - keyword: And
+      text: the user waits for the files to sync
+    - keyword: Then
+      text: the file "simple-folder/lorem.txt" should exist on the file system
+    - keyword: And
+      text: the file "large-folder/lorem.txt" should not exist on the file system
+    - keyword: And
+      text: as "Alice" file "simple-folder/localFile.txt" should exist in the server
+  - type: scenario
+    name: sort folders list by name and size
+    tags:
+    - "@issue-9733"
+    - "@skipOnWindows"
+    steps:
+    - keyword: Given
+      text: user "Alice" has created folder "123Folder" in the server
+    - keyword: And
+      text: user "Alice" has uploaded file with content "small" to "123Folder/lorem.txt"
+        in the server
+    - keyword: And
+      text: user "Alice" has created folder "aFolder" in the server
+    - keyword: And
+      text: user "Alice" has uploaded file with content "more contents" to "aFolder/lorem.txt"
+        in the server
+    - keyword: And
+      text: user "Alice" has created folder "bFolder" in the server
+    - keyword: And
+      text: the user has started the client
+    - keyword: And
+      text: 'the user has entered the following account information:'
+      table:
+      - - server
+        - "%local_server%"
+      - - user
+        - Alice
+      - - password
+        - '1234'
+    - keyword: When
+      text: the user selects manual sync folder option in advanced section
+    - keyword: And
+      text: the user sets the sync path in sync connection wizard
+    - keyword: And
+      text: the user selects "Personal" space in sync connection wizard
+    - keyword: Then
+      text: 'the folders should be in the following order:'
+      table:
+      - - folder
+      - - 123Folder
+      - - aFolder
+      - - bFolder
+    - keyword: When
+      text: the user sorts the folder list by "Name"
+    - keyword: Then
+      text: 'the folders should be in the following order:'
+      table:
+      - - folder
+      - - bFolder
+      - - aFolder
+      - - 123Folder
+    - keyword: When
+      text: the user sorts the folder list by "Size"
+    - keyword: Then
+      text: 'the folders should be in the following order:'
+      table:
+      - - folder
+      - - bFolder
+      - - 123Folder
+      - - aFolder
+    - keyword: When
+      text: the user sorts the folder list by "Size"
+    - keyword: Then
+      text: 'the folders should be in the following order:'
+      table:
+      - - folder
+      - - aFolder
+      - - 123Folder
+      - - bFolder
+  - type: scenario_outline
+    name: Syncing a folder to the server
+    tags:
+    - "@smoke"
+    steps:
+    - keyword: Given
+      text: user "Alice" has set up a client with default settings
+    - keyword: When
+      text: user "Alice" creates a folder <foldername> inside the sync folder
+    - keyword: And
+      text: the user waits for folder <foldername> to be synced
+    - keyword: Then
+      text: as "Alice" folder <foldername> should exist in the server
+    examples:
+    - name: ''
+      table:
+      - - foldername
+      - - '"myFolder"'
+      - - '"really long folder name with some spaces and special char such as $%ñ&"'
+  - type: scenario
+    name: Many subfolders can be synced
+    tags:
+    - "@smoke"
+    steps:
+    - keyword: Given
+      text: user "Alice" has created folder "parent" in the server
+    - keyword: And
+      text: user "Alice" has set up a client with default settings
+    - keyword: When
+      text: user "Alice" creates a folder "parent/subfolderEmpty1" inside the sync
+        folder
+    - keyword: And
+      text: user "Alice" creates a folder "parent/subfolderEmpty2" inside the sync
+        folder
+    - keyword: And
+      text: user "Alice" creates a folder "parent/subfolderEmpty3" inside the sync
+        folder
+    - keyword: And
+      text: user "Alice" creates a folder "parent/subfolderEmpty4" inside the sync
+        folder
+    - keyword: And
+      text: user "Alice" creates a folder "parent/subfolderEmpty5" inside the sync
+        folder
+    - keyword: And
+      text: user "Alice" creates a folder "parent/subfolder1" inside the sync folder
+    - keyword: And
+      text: user "Alice" creates a folder "parent/subfolder2" inside the sync folder
+    - keyword: And
+      text: user "Alice" creates a folder "parent/subfolder3" inside the sync folder
+    - keyword: And
+      text: user "Alice" creates a folder "parent/subfolder4" inside the sync folder
+    - keyword: And
+      text: user "Alice" creates a folder "parent/subfolder5" inside the sync folder
+    - keyword: And
+      text: user "Alice" creates a file "parent/subfolder1/test.txt" with the following
+        content inside the sync folder
+      :doc_string: test content
+    - keyword: And
+      text: user "Alice" creates a file "parent/subfolder2/test.txt" with the following
+        content inside the sync folder
+      :doc_string: test content
+    - keyword: And
+      text: user "Alice" creates a file "parent/subfolder3/test.txt" with the following
+        content inside the sync folder
+      :doc_string: test content
+    - keyword: And
+      text: user "Alice" creates a file "parent/subfolder4/test.txt" with the following
+        content inside the sync folder
+      :doc_string: test content
+    - keyword: And
+      text: user "Alice" creates a file "parent/subfolder5/test.txt" with the following
+        content inside the sync folder
+      :doc_string: test content
+    - keyword: And
+      text: the user waits for file "parent/subfolder5/test.txt" to be synced
+    - keyword: Then
+      text: as "Alice" folder "parent/subfolderEmpty1" should exist in the server
+    - keyword: And
+      text: as "Alice" folder "parent/subfolderEmpty2" should exist in the server
+    - keyword: And
+      text: as "Alice" folder "parent/subfolderEmpty3" should exist in the server
+    - keyword: And
+      text: as "Alice" folder "parent/subfolderEmpty4" should exist in the server
+    - keyword: And
+      text: as "Alice" folder "parent/subfolderEmpty5" should exist in the server
+    - keyword: And
+      text: as "Alice" folder "parent/subfolder1" should exist in the server
+    - keyword: And
+      text: as "Alice" folder "parent/subfolder2" should exist in the server
+    - keyword: And
+      text: as "Alice" folder "parent/subfolder3" should exist in the server
+    - keyword: And
+      text: as "Alice" folder "parent/subfolder4" should exist in the server
+    - keyword: And
+      text: as "Alice" folder "parent/subfolder5" should exist in the server
+  - type: scenario
+    name: Both original and copied folders can be synced
+    tags:
+    - "@smoke"
+    steps:
+    - keyword: Given
+      text: user "Alice" has set up a client with default settings
+    - keyword: When
+      text: user "Alice" creates a folder "original" inside the sync folder
+    - keyword: And
+      text: user "Alice" creates a file "original/localFile.txt" with the following
+        content inside the sync folder
+      :doc_string: test content
+    - keyword: And
+      text: the user copies folder "original" into the same directory
+    - keyword: And
+      text: the user waits for folder "original (Copy)" to be synced
+    - keyword: Then
+      text: as "Alice" folder "original" should exist in the server
+    - keyword: And
+      text: as "Alice" the file "original/localFile.txt" should have the content "test
+        content" in the server
+    - keyword: And
+      text: as "Alice" folder "original (Copy)" should exist in the server
+    - keyword: And
+      text: as "Alice" the file "original (Copy)/localFile.txt" should have the content
+        "test content" in the server
+  - type: scenario
+    name: Verify pre existing folders in local (Desktop client) are copied over to
+      the server
+    tags:
+    - "@smoke"
+    steps:
+    - keyword: Given
+      text: user "Alice" has created a folder "Folder1" inside the sync folder
+    - keyword: And
+      text: user "Alice" has created a folder "Folder1/subFolder1" inside the sync
+        folder
+    - keyword: And
+      text: user "Alice" has created a folder "Folder1/subFolder1/subFolder2" inside
+        the sync folder
+    - keyword: And
+      text: user "Alice" has set up a client with default settings
+    - keyword: Then
+      text: as "Alice" folder "Folder1" should exist in the server
+    - keyword: And
+      text: as "Alice" folder "Folder1/subFolder1" should exist in the server
+    - keyword: And
+      text: as "Alice" folder "Folder1/subFolder1/subFolder2" should exist in the
+        server
+  - type: scenario
+    name: Filenames that are rejected by the server are reported (Linux only)
+    tags:
+    - "@skipOnWindows"
+    steps:
+    - keyword: Given
+      text: user "Alice" has created folder "Folder1" in the server
+    - keyword: And
+      text: user "Alice" has set up a client with default settings
+    - keyword: When
+      text: user "Alice" creates a file "Folder1/a\\a.txt" with the following content
+        inside the sync folder
+      :doc_string: test content
+    - keyword: And
+      text: the user opens the activity tab
+    - keyword: And
+      text: the user selects "Not Synced" tab in the activity
+    - keyword: Then
+      text: the file "Folder1/a\\a.txt" should exist on the file system
+    - keyword: And
+      text: the file "Folder1/a\\a.txt" should be blacklisted
+  - type: scenario
+    name: Invalid system names are synced (Linux only)
+    tags:
+    - "@skipOnWindows"
+    - "@smoke"
+    steps:
+    - keyword: Given
+      text: user "Alice" has created folder "CON" in the server
+    - keyword: And
+      text: user "Alice" has created folder "test%" in the server
+    - keyword: And
+      text: user "Alice" has uploaded file with content "server content" to "/PRN"
+        in the server
+    - keyword: And
+      text: user "Alice" has uploaded file with content "server content" to "/foo%"
+        in the server
+    - keyword: And
+      text: user "Alice" has set up a client with default settings
+    - keyword: Then
+      text: the folder "CON" should exist on the file system
+    - keyword: And
+      text: the folder "test%" should exist on the file system
+    - keyword: And
+      text: the file "PRN" should exist on the file system
+    - keyword: And
+      text: the file "foo%" should exist on the file system
+    - keyword: And
+      text: as "Alice" folder "CON" should exist in the server
+    - keyword: And
+      text: as "Alice" folder "test%" should exist in the server
+    - keyword: And
+      text: as "Alice" file "/PRN" should exist in the server
+    - keyword: And
+      text: as "Alice" file "/foo%" should exist in the server
+  - type: scenario
+    name: Sync invalid system names (Windows only)
+    tags:
+    - "@skipOnLinux"
+    steps:
+    - keyword: Given
+      text: user "Alice" has created folder "CON" in the server
+    - keyword: And
+      text: user "Alice" has created folder "test%" in the server
+    - keyword: And
+      text: user "Alice" has uploaded file with content "server content" to "/PRN"
+        in the server
+    - keyword: And
+      text: user "Alice" has uploaded file with content "server content" to "/foo%"
+        in the server
+    - keyword: And
+      text: user "Alice" has set up a client with default settings
+    - keyword: Then
+      text: the folder "test%" should exist on the file system
+    - keyword: And
+      text: the file "foo%" should exist on the file system
+    - keyword: But
+      text: the folder "CON" should not exist on the file system
+    - keyword: And
+      text: the file "PRN" should not exist on the file system
+  - type: scenario
+    name: various types of files can be synced from server to client
+    tags:
+    - "@smoke"
+    steps:
+    - keyword: Given
+      text: user "Alice" has created folder "simple-folder" in the server
+    - keyword: And
+      text: user "Alice" has uploaded file "testavatar.png" to "simple-folder/testavatar.png"
+        in the server
+    - keyword: And
+      text: user "Alice" has uploaded file "testavatar.jpg" to "simple-folder/testavatar.jpg"
+        in the server
+    - keyword: And
+      text: user "Alice" has uploaded file "testavatar.jpeg" to "simple-folder/testavatar.jpeg"
+        in the server
+    - keyword: And
+      text: user "Alice" has uploaded file "testimage.mp3" to "simple-folder/testimage.mp3"
+        in the server
+    - keyword: And
+      text: user "Alice" has uploaded file "test_video.mp4" to "simple-folder/test_video.mp4"
+        in the server
+    - keyword: And
+      text: user "Alice" has uploaded file "simple.pdf" to "simple-folder/simple.pdf"
+        in the server
+    - keyword: And
+      text: user "Alice" has uploaded file "simple.docx" to "simple-folder/simple.docx"
+        in the server
+    - keyword: And
+      text: user "Alice" has uploaded file "simple.pptx" to "simple-folder/simple.pptx"
+        in the server
+    - keyword: And
+      text: user "Alice" has uploaded file "simple.xlsx" to "simple-folder/simple.xlsx"
+        in the server
+    - keyword: And
+      text: user "Alice" has set up a client with default settings
+    - keyword: Then
+      text: the folder "simple-folder" should exist on the file system
+    - keyword: And
+      text: the file "simple-folder/testavatar.png" should exist on the file system
+    - keyword: And
+      text: the file "simple-folder/testavatar.jpg" should exist on the file system
+    - keyword: And
+      text: the file "simple-folder/testavatar.jpeg" should exist on the file system
+    - keyword: And
+      text: the file "simple-folder/testimage.mp3" should exist on the file system
+    - keyword: And
+      text: the file "simple-folder/test_video.mp4" should exist on the file system
+    - keyword: And
+      text: the file "simple-folder/simple.pdf" should exist on the file system
+    - keyword: And
+      text: the file "simple-folder/simple.docx" should exist on the file system
+    - keyword: And
+      text: the file "simple-folder/simple.pptx" should exist on the file system
+    - keyword: And
+      text: the file "simple-folder/simple.xlsx" should exist on the file system
+  - type: scenario
+    name: various types of files can be synced from client to server
+    tags: []
+    steps:
+    - keyword: Given
+      text: user "Alice" has set up a client with default settings
+    - keyword: When
+      text: 'user "Alice" creates the following files inside the sync folder:'
+      table:
+      - - filename
+        - content
+      - - "/testavatar.png"
+        - test
+      - - "/testavatar.jpg"
+        - test
+      - - "/testavatar.jpeg"
+        - test
+      - - "/testaudio.mp3"
+        - test
+      - - "/test_video.mp4"
+        - test
+      - - "/simple.txt"
+        - test
+      - - "/simple.docx"
+        - test
+      - - "/simple.pptx"
+        - test
+      - - "/simple.xlsx"
+        - test
+    - keyword: And
+      text: the user waits for the files to sync
+    - keyword: Then
+      text: as "Alice" file "testavatar.png" should exist in the server
+    - keyword: And
+      text: as "Alice" file "testavatar.jpg" should exist in the server
+    - keyword: And
+      text: as "Alice" file "testavatar.jpeg" should exist in the server
+    - keyword: And
+      text: as "Alice" file "testaudio.mp3" should exist in the server
+    - keyword: And
+      text: as "Alice" file "test_video.mp4" should exist in the server
+    - keyword: And
+      text: as "Alice" file "simple.txt" should exist in the server
+    - keyword: And
+      text: as "Alice" file "simple.docx" should exist in the server
+    - keyword: And
+      text: as "Alice" file "simple.pptx" should exist in the server
+    - keyword: And
+      text: as "Alice" file "simple.xlsx" should exist in the server
+  - type: scenario
+    name: Syncing file of 1 GB size
+    tags:
+    - "@smoke"
+    steps:
+    - keyword: Given
+      text: user "Alice" has set up a client with default settings
+    - keyword: When
+      text: user "Alice" creates a file "newfile.txt" with size "1GB" inside the sync
+        folder
+    - keyword: And
+      text: the user waits for file "newfile.txt" to be synced
+    - keyword: Then
+      text: as "Alice" file "newfile.txt" should exist in the server
+  - type: scenario
+    name: Syncing folders each having large number of files
+    tags: []
+    steps:
+    - keyword: Given
+      text: the user has created a folder "folder1" in temp folder
+    - keyword: And
+      text: the user has created "500" files each of size "1048576" bytes inside folder
+        "folder1" in temp folder
+    - keyword: And
+      text: the user has created a folder "folder2" in temp folder
+    - keyword: And
+      text: the user has created "500" files each of size "1048576" bytes inside folder
+        "folder2" in temp folder
+    - keyword: And
+      text: the user has created a folder "folder3" in temp folder
+    - keyword: And
+      text: the user has created "1000" files each of size "1048576" bytes inside
+        folder "folder3" in temp folder
+    - keyword: And
+      text: user "Alice" has set up a client with default settings
+    - keyword: When
+      text: user "Alice" moves folder "folder1" from the temp folder into the sync
+        folder
+    - keyword: And
+      text: user "Alice" moves folder "folder2" from the temp folder into the sync
+        folder
+    - keyword: And
+      text: user "Alice" moves folder "folder3" from the temp folder into the sync
+        folder
+    - keyword: And
+      text: the user waits for folder "folder1" to be synced
+    - keyword: And
+      text: the user waits for folder "folder2" to be synced
+    - keyword: And
+      text: the user waits for folder "folder3" to be synced
+    - keyword: Then
+      text: as "Alice" folder "folder1" should exist in the server
+    - keyword: And
+      text: as user "Alice" folder "folder1" should contain "500" items in the server
+    - keyword: And
+      text: as "Alice" folder "folder2" should exist in the server
+    - keyword: And
+      text: as user "Alice" folder "folder2" should contain "500" items in the server
+    - keyword: And
+      text: as "Alice" folder "folder3" should exist in the server
+    - keyword: And
+      text: as user "Alice" folder "folder3" should contain "1000" items in the server
+  - type: scenario
+    name: Skip sync folder configuration
+    tags:
+    - "@smoke"
+    steps:
+    - keyword: Given
+      text: the user has started the client
+    - keyword: And
+      text: 'the user has entered the following account information:'
+      table:
+      - - server
+        - "%local_server%"
+      - - user
+        - Alice
+      - - password
+        - '1234'
+    - keyword: When
+      text: the user selects manual sync folder option in advanced section
+    - keyword: And
+      text: the user cancels the sync connection wizard
+    - keyword: Then
+      text: '"Alice" account should be added'
+    - keyword: And
+      text: 'user "Alice" should not have the following sync connections:'
+      table:
+      - - space
+      - - Personal
+      - - Shares
+  - type: scenario
+    name: Remove folder sync connection (Personal Space)
+    tags:
+    - "@issue-11814"
+    steps:
+    - keyword: Given
+      text: user "Alice" has created folder "simple-folder" in the server
+    - keyword: And
+      text: user "Alice" has set up a client with default settings
+    - keyword: When
+      text: the user removes "Personal" sync connection
+    - keyword: Then
+      text: 'user "Alice" should not have the following sync connections:'
+      table:
+      - - space
+      - - Personal
+    - keyword: And
+      text: the folder "simple-folder" should exist on the file system
+    - keyword: And
+      text: as "Alice" folder "simple-folder" should exist in the server
+  - type: scenario
+    name: Unselected subfolders are excluded from local sync
+    tags:
+    - "@skipOnWindows"
+    - "@smoke"
+    steps:
+    - keyword: Given
+      text: user "Alice" has created folder "test-folder" in the server
+    - keyword: And
+      text: user "Alice" has created folder "test-folder/sub-folder1" in the server
+    - keyword: And
+      text: user "Alice" has created folder "test-folder/sub-folder2" in the server
+    - keyword: And
+      text: user "Alice" has set up a client with default settings
+    - keyword: When
+      text: 'the user unselects the following folders to sync in "Choose what to sync"
+        window:'
+      table:
+      - - folder
+      - - test-folder/sub-folder2
+    - keyword: And
+      text: the user waits for folder "test-folder/sub-folder2" to be synced
+    - keyword: Then
+      text: the folder "test-folder/sub-folder1" should exist on the file system
+    - keyword: And
+      text: the folder "test-folder/sub-folder2" should not exist on the file system
+    - keyword: When
+      text: user "Alice" uploads file with content "some content" to "test-folder/sub-folder2/lorem.txt"
+        in the server
+    - keyword: And
+      text: the user force syncs the files
+    - keyword: And
+      text: the user waits for the files to sync
+    - keyword: Then
+      text: the file "test-folder/sub-folder2/lorem.txt" should not exist on the file
+        system
+  - type: scenario
+    name: Only root level files sync when all folders are unselected
+    tags:
+    - "@skipOnWindows"
+    steps:
+    - keyword: Given
+      text: user "Alice" has created folder "test-folder" in the server
+    - keyword: And
+      text: user "Alice" has created folder "test-folder/sub-folder1" in the server
+    - keyword: And
+      text: user "Alice" has created folder "test-folder/sub-folder2" in the server
+    - keyword: And
+      text: user "Alice" has uploaded file with content "root file content" to "root-file.txt"
+        in the server
+    - keyword: And
+      text: user "Alice" has uploaded file with content "some subfolder content" to
+        "test-folder/sub-folder1/lorem.txt" in the server
+    - keyword: And
+      text: the user has started the client
+    - keyword: And
+      text: 'the user has entered the following account information:'
+      table:
+      - - server
+        - "%local_server%"
+      - - user
+        - Alice
+      - - password
+        - '1234'
+    - keyword: When
+      text: the user selects manual sync folder option in advanced section
+    - keyword: And
+      text: the user sets the sync path in sync connection wizard
+    - keyword: And
+      text: the user selects "Personal" space in sync connection wizard
+    - keyword: And
+      text: user unselects all the remote folders
+    - keyword: And
+      text: the user adds the folder sync connection
+    - keyword: And
+      text: the user waits for the files to sync
+    - keyword: Then
+      text: the folder "test-folder/sub-folder1" should not exist on the file system
+    - keyword: And
+      text: the folder "test-folder/sub-folder2" should not exist on the file system
+    - keyword: And
+      text: the file "test-folder/sub-folder1/lorem.txt" should not exist on the file
+        system
+    - keyword: But
+      text: the file "root-file.txt" should exist on the file system
+  source: hack/feature-tests/sync-resources.feature
+  origin: test/gui/features/sync-resources/syncResources.feature
+- name: VFS support
+  description: |-
+    As a user
+    I want to sync files with vfs
+    So that I can decide which files to download
+  tags:
+  - "@skipOnLinux"
+  background:
+  scenarios:
+  - type: scenario
+    name: Default VFS sync
+    tags: []
+    steps:
+    - keyword: Given
+      text: user "Alice" has been created in the server with default attributes
+    - keyword: And
+      text: user "Alice" has uploaded file with content "openCloud" to "testFile.txt"
+        in the server
+    - keyword: And
+      text: user "Alice" has created folder "parent" in the server
+    - keyword: And
+      text: user "Alice" has uploaded file with content "some contents" to "parent/lorem.txt"
+        in the server
+    - keyword: And
+      text: user "Alice" has set up a client with default settings
+    - keyword: Then
+      text: the placeholder file "testFile.txt" should exist on the file system
+    - keyword: And
+      text: the placeholder file "parent/lorem.txt" should exist on the file system
+    - keyword: When
+      text: user "Alice" reads the content of file "parent/lorem.txt"
+    - keyword: Then
+      text: the file "parent/lorem.txt" should be downloaded
+    - keyword: And
+      text: the placeholder file "testFile.txt" should exist on the file system
+  - type: scenario
+    name: Copy placeholder file
+    tags: []
+    steps:
+    - keyword: Given
+      text: user "Alice" has been created in the server with default attributes
+    - keyword: And
+      text: user "Alice" has uploaded file with content "sample file" to "sampleFile.txt"
+        in the server
+    - keyword: And
+      text: user "Alice" has uploaded file with content "lorem file" to "lorem.txt"
+        in the server
+    - keyword: And
+      text: user "Alice" has uploaded file with content "test file" to "testFile.txt"
+        in the server
+    - keyword: And
+      text: user "Alice" has created folder "Folder" in the server
+    - keyword: And
+      text: user "Alice" has set up a client with default settings
+    - keyword: Then
+      text: the placeholder file "lorem.txt" should exist on the file system
+    - keyword: And
+      text: the placeholder file "sampleFile.txt" should exist on the file system
+    - keyword: And
+      text: the placeholder file "testFile.txt" should exist on the file system
+    - keyword: When
+      text: user "Alice" copies file "sampleFile.txt" to temp folder
+    - keyword: And
+      text: the user copies file "lorem.txt" into folder "Folder"
+    - keyword: And
+      text: the user copies file "testFile.txt" into the same directory
+    - keyword: And
+      text: the user waits for file "Folder/lorem.txt" to be synced
+    - keyword: Then
+      text: the file "sampleFile.txt" should be downloaded
+    - keyword: And
+      text: the file "Folder/lorem.txt" should be downloaded
+    - keyword: And
+      text: the file "lorem.txt" should be downloaded
+    - keyword: And
+      text: the file "testFile.txt" should be downloaded
+    - keyword: And
+      text: the file "testFile (Copy).txt" should be downloaded
+    - keyword: And
+      text: as "Alice" file "Folder/lorem.txt" should exist in the server
+    - keyword: And
+      text: as "Alice" file "lorem.txt" should exist in the server
+    - keyword: And
+      text: as "Alice" file "sampleFile.txt" should exist in the server
+    - keyword: And
+      text: as "Alice" file "testFile.txt" should exist in the server
+    - keyword: And
+      text: as "Alice" file "testFile (Copy).txt" should exist in the server
+  - type: scenario
+    name: Move placeholder file
+    tags: []
+    steps:
+    - keyword: Given
+      text: user "Alice" has been created in the server with default attributes
+    - keyword: And
+      text: user "Alice" has uploaded file with content "lorem file" to "lorem.txt"
+        in the server
+    - keyword: And
+      text: user "Alice" has uploaded file with content "some contents" to "sampleFile.txt"
+        in the server
+    - keyword: And
+      text: user "Alice" has created folder "Folder" in the server
+    - keyword: And
+      text: user "Alice" has set up a client with default settings
+    - keyword: When
+      text: user "Alice" moves file "lorem.txt" to "Folder" in the sync folder
+    - keyword: And
+      text: user "Alice" moves file "sampleFile.txt" to the temp folder
+    - keyword: And
+      text: the user waits for file "Folder/lorem.txt" to be synced
+    - keyword: Then
+      text: the placeholder file "Folder/lorem.txt" should exist on the file system
+    - keyword: And
+      text: as "Alice" file "Folder/lorem.txt" should exist in the server
+    - keyword: And
+      text: as "Alice" file "lorem.txt" should not exist in the server
+    - keyword: And
+      text: as "Alice" file "sampleFile.txt" should not exist in the server
+  - type: scenario
+    name: Hydration and dehydration of files via file explorer
+    tags: []
+    steps:
+    - keyword: Given
+      text: user "Alice" has been created in the server with default attributes
+    - keyword: And
+      text: user "Alice" has uploaded file with content "test content" to "testFile.txt"
+        in the server
+    - keyword: And
+      text: user "Alice" has uploaded file with content "test content" to "simple.txt"
+        in the server
+    - keyword: And
+      text: user "Alice" has uploaded file with content "test content" to "large.txt"
+        in the server
+    - keyword: And
+      text: user "Alice" has created folder "parent" in the server
+    - keyword: And
+      text: user "Alice" has uploaded file with content "test content" to "parent/lorem.txt"
+        in the server
+    - keyword: And
+      text: user "Alice" has uploaded file with content "test content" to "parent/epsum.txt"
+        in the server
+    - keyword: And
+      text: user "Alice" has set up a client with default settings
+    - keyword: Then
+      text: the placeholder file "testFile.txt" should exist on the file system
+    - keyword: And
+      text: the placeholder file "simple.txt" should exist on the file system
+    - keyword: And
+      text: the placeholder file "large.txt" should exist on the file system
+    - keyword: And
+      text: the placeholder file "parent/lorem.txt" should exist on the file system
+    - keyword: And
+      text: the placeholder file "parent/epsum.txt" should exist on the file system
+    - keyword: When
+      text: user "Alice" reads the content of file "testFile.txt"
+    - keyword: And
+      text: user "Alice" reads the content of file "parent/lorem.txt"
+    - keyword: Then
+      text: the file "testFile.txt" should be downloaded
+    - keyword: And
+      text: the file "parent/lorem.txt" should be downloaded
+    - keyword: And
+      text: the placeholder file "parent/epsum.txt" should exist on the file system
+    - keyword: When
+      text: user "Alice" marks file "testFile.txt" as "Always keep on this device"
+        from the file explorer
+    - keyword: And
+      text: the user waits for file "testFile.txt" to be synced
+    - keyword: Then
+      text: the file "testFile.txt" should be downloaded
+    - keyword: When
+      text: user "Alice" marks file "simple.txt" as "Always keep on this device" from
+        the file explorer
+    - keyword: And
+      text: the user waits for file "simple.txt" to be synced
+    - keyword: Then
+      text: the file "simple.txt" should be downloaded
+    - keyword: And
+      text: the placeholder file "large.txt" should exist on the file system
+    - keyword: When
+      text: user "Alice" marks file "testFile.txt" as "Free up space" from the file
+        explorer
+    - keyword: And
+      text: the user waits for file "testFile.txt" to be synced
+    - keyword: Then
+      text: the placeholder file "testFile.txt" should exist on the file system
+    - keyword: When
+      text: user "Alice" marks file "parent/lorem.txt" as "Free up space" from the
+        file explorer
+    - keyword: And
+      text: the user waits for file "parent/lorem.txt" to be synced
+    - keyword: Then
+      text: the placeholder file "parent/lorem.txt" should exist on the file system
+    - keyword: When
+      text: user "Alice" marks file "simple.txt" as "Free up space" from the file
+        explorer
+    - keyword: And
+      text: the user waits for file "simple.txt" to be synced
+    - keyword: Then
+      text: the placeholder file "simple.txt" should exist on the file system
+  - type: scenario
+    name: Hydration and dehydration of folders via file explorer
+    tags: []
+    steps:
+    - keyword: Given
+      text: user "Alice" has been created in the server with default attributes
+    - keyword: And
+      text: user "Alice" has created folder "testFol" in the server
+    - keyword: And
+      text: user "Alice" has created folder "nested" in the server
+    - keyword: And
+      text: user "Alice" has created folder "nested/subfol1" in the server
+    - keyword: And
+      text: user "Alice" has created folder "nested/subfol1/subfol2" in the server
+    - keyword: And
+      text: user "Alice" has created folder "nested/subfol1/subfol2/subfol3" in the
+        server
+    - keyword: And
+      text: user "Alice" has created folder "nested/subfol1/subfol2/subfol3/subfol4"
+        in the server
+    - keyword: And
+      text: user "Alice" has uploaded file with content "test content" to "simple.txt"
+        in the server
+    - keyword: And
+      text: user "Alice" has uploaded file with content "some contents" to "nested/lorem.txt"
+        in the server
+    - keyword: And
+      text: user "Alice" has uploaded file with content "some contents" to "nested/subfol1/subfile1.txt"
+        in the server
+    - keyword: And
+      text: user "Alice" has uploaded file with content "some contents" to "nested/subfol1/subfol2/subfile2.txt"
+        in the server
+    - keyword: And
+      text: user "Alice" has uploaded file with content "some contents" to "nested/subfol1/subfol2/subfol3/subfile3.txt"
+        in the server
+    - keyword: And
+      text: user "Alice" has uploaded file with content "some contents" to "nested/subfol1/subfol2/subfol3/subfol4/subfile4.txt"
+        in the server
+    - keyword: And
+      text: user "Alice" has set up a client with default settings
+    - keyword: Then
+      text: the placeholder file "simple.txt" should exist on the file system
+    - keyword: And
+      text: the placeholder file "nested/lorem.txt" should exist on the file system
+    - keyword: And
+      text: the placeholder file "nested/subfol1/subfol2/subfol3/subfol4/subfile4.txt"
+        should exist on the file system
+    - keyword: When
+      text: user "Alice" reads the content of file "nested/subfol1/subfol2/subfile2.txt"
+    - keyword: And
+      text: user "Alice" marks folder "nested/subfol1" as "Always keep on this device"
+        from the file explorer
+    - keyword: And
+      text: the user waits for folder "nested/subfol1" to be synced
+    - keyword: Then
+      text: the file "nested/subfol1/subfile1.txt" should be downloaded
+    - keyword: And
+      text: the file "nested/subfol1/subfol2/subfile2.txt" should be downloaded
+    - keyword: And
+      text: the file "nested/subfol1/subfol2/subfol3/subfile3.txt" should be downloaded
+    - keyword: And
+      text: the file "nested/subfol1/subfol2/subfol3/subfol4/subfile4.txt" should
+        be downloaded
+    - keyword: And
+      text: the placeholder file "nested/lorem.txt" should exist on the file system
+    - keyword: When
+      text: user "Alice" creates a folder "nested/subfol1/subfol2/localFol" inside
+        the sync folder
+    - keyword: And
+      text: user "Alice" creates a file "nested/subfol1/subfol2/local.txt" with the
+        following content inside the sync folder
+      :doc_string: local file
+    - keyword: And
+      text: the user waits for folder "nested/subfol1/subfol2/localFol" to be synced
+    - keyword: And
+      text: the user waits for file "nested/subfol1/subfol2/local.txt" to be synced
+    - keyword: Then
+      text: the file "nested/subfol1/subfol2/local.txt" should be downloaded
+    - keyword: When
+      text: user "Alice" creates a folder "nested/localFol" inside the sync folder
+    - keyword: And
+      text: user "Alice" creates a file "nested/local.txt" with the following content
+        inside the sync folder
+      :doc_string: local file
+    - keyword: And
+      text: the user waits for folder "nested/localFol" to be synced
+    - keyword: And
+      text: the user waits for file "nested/local.txt" to be synced
+    - keyword: Then
+      text: the file "nested/local.txt" should be downloaded
+    - keyword: When
+      text: user "Alice" uploads file with content "server content" to "nested/subfol1/subfol2/localFol/fromServer.txt"
+        in the server
+    - keyword: And
+      text: the user waits for file "nested/subfol1/subfol2/localFol/fromServer.txt"
+        to be synced
+    - keyword: Then
+      text: the file "nested/subfol1/subfol2/localFol/fromServer.txt" should be downloaded
+    - keyword: When
+      text: user "Alice" uploads file with content "server content" to "nested/fromServer.txt"
+        in the server
+    - keyword: And
+      text: user "Alice" uploads file with content "server content" to "nested/localFol/fromServer.txt"
+        in the server
+    - keyword: And
+      text: the user waits for file "nested/localFol/fromServer.txt" to be synced
+    - keyword: Then
+      text: the placeholder file "nested/fromServer.txt" should exist on the file
+        system
+    - keyword: And
+      text: the placeholder file "nested/localFol/fromServer.txt" should exist on
+        the file system
+    - keyword: When
+      text: user "Alice" marks folder "nested/subfol1/subfol2" as "Free up space"
+        from the file explorer
+    - keyword: And
+      text: the user waits for folder "nested/subfol1/subfol2" to be synced
+    - keyword: Then
+      text: the placeholder file "nested/subfol1/subfol2/subfile2.txt" should exist
+        on the file system
+    - keyword: And
+      text: the placeholder file "nested/subfol1/subfol2/local.txt" should exist on
+        the file system
+    - keyword: And
+      text: the placeholder file "nested/subfol1/subfol2/localFol/fromServer.txt"
+        should exist on the file system
+    - keyword: And
+      text: the placeholder file "nested/subfol1/subfol2/subfol3/subfile3.txt" should
+        exist on the file system
+    - keyword: And
+      text: the placeholder file "nested/subfol1/subfol2/subfol3/subfol4/subfile4.txt"
+        should exist on the file system
+    - keyword: And
+      text: the file "nested/subfol1/subfile1.txt" should be downloaded
+  source: hack/feature-tests/vfs.feature
+  origin: test/gui/features/vfs/vfs.feature
