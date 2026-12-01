@@ -14,11 +14,13 @@ module E2E
     BOOKKEEPING = %r{/storage/users/users/[^/]+/\.oc-}
 
     attr_reader :client_target, :server_target
+    attr_accessor :hydrate_content
 
     def initialize(config)
       @config = config
       @client = @client_target = Target.client(config)
       @server = @server_target = Target.server(config)
+      @hydrate_content = true
       refresh!
     end
 
@@ -114,7 +116,14 @@ module E2E
 
       db = json(@client.sh(db_script(name)), {})
       tree = tree_of(cfg["mountpoint"])
-      content, unreadable = read_all(cfg["mountpoint"], tree)
+      placeholders = if @hydrate_content
+        nil
+      else
+        (db["files"] || []).each_with_object({}) do |f, h|
+          h[f["path"]] = true if f["state"] == 1 && f["is_dir"] == 0
+        end
+      end
+      content, unreadable = read_all(cfg["mountpoint"], tree, placeholders)
       log = @client.sh(log_script(name)).lines.map(&:chomp)
 
       {
@@ -175,11 +184,12 @@ module E2E
       end.to_h
     end
 
-    def read_all(dir, tree)
+    def read_all(dir, tree, skip = nil)
       content = {}
       unreadable = {}
       tree.each do |rel, entry|
         next unless entry[:type] == "f"
+        next if skip&.include?(rel)
 
         res = @client.run("timeout #{MOUNT_TIMEOUT} cat -- #{File.join(dir, rel).shellescape}")
         if res.success?

@@ -68,6 +68,16 @@ module E2E
 
     def content(name, path) = mount(name)[:content][path]
 
+    def no_hydrate!
+      facts.hydrate_content = false
+    end
+
+    def mount_read(name, path)
+      res = facts.client_target.run("timeout 15 cat -- #{File.join(config.mnt(name), path).shellescape}")
+      flunk "cat #{path} failed: #{res.stderr}" unless res.success?
+      res.stdout
+    end
+
     def journal_row(name, path)
       mount(name)[:journal].find { |row| row["path"] == path } || {}
     end
@@ -163,12 +173,153 @@ module E2E
       facts.refresh!
     end
 
-    def settle(cycles = 3)
-      sleep(Config::POLL_SECONDS * cycles)
+    def server_exec(cmd)
+      res = facts.server_target.run(cmd)
+      return res.stdout if res.success?
+
+      flunk "#{cmd}\nexit #{res.exit_status}\n#{res.stdout}#{res.stderr}"
+    end
+
+    def server_node_path(fileid)
+      space, node = fileid.to_s.split("!", 2)
+      flunk "bad fileid #{fileid.inspect}" if space.to_s.empty? || node.to_s.empty?
+
+      root = "/var/lib/opencloud/storage/users"
+      File.join(root, "spaces", pathify(space, 1, 2), "nodes", pathify(node, 4, 2))
+    end
+
+    def server_mpk_path(fileid)
+      "#{server_node_path(fileid)}.mpk"
+    end
+
+    def server_mpk_get(fileid, key)
+      mpk = server_mpk_path(fileid)
+      py = <<~PY
+        import msgpack, sys
+        key = sys.argv[2].encode()
+        with open(sys.argv[1], 'rb') as f:
+          data = msgpack.unpack(f, raw=True)
+        v = data.get(key, b'')
+        sys.stdout.buffer.write(v if isinstance(v, (bytes, bytearray)) else str(v).encode())
+      PY
+      server_exec("python3 -c #{py.shellescape} #{mpk.shellescape} #{key.shellescape}")
+    end
+
+    def server_mpk_set(fileid, key, value)
+      mpk = server_mpk_path(fileid)
+      py = <<~PY
+        import msgpack, sys
+        path, key, value = sys.argv[1], sys.argv[2].encode(), sys.argv[3].encode()
+        try:
+          with open(path, 'rb') as f:
+            data = msgpack.unpack(f, raw=True)
+        except FileNotFoundError:
+          data = {}
+        data[key] = value
+        with open(path, 'wb') as f:
+          msgpack.pack(data, f, use_bin_type=True)
+      PY
+      server_exec("python3 -c #{py.shellescape} #{mpk.shellescape} #{key.shellescape} #{value.to_s.shellescape}")
+      facts.refresh!
+    end
+
+    def server_bump_etag(fileid)
+      # decomposedfs etag can be overridden by user.oc.tmp.etag in node metadata.
+      etag = "\"#{format('%032x', rand(2**128))}\""
+      node = server_node_path(fileid)
+      mpk = "#{node}.mpk"
+      py = <<~PY
+        import msgpack, sys
+        path, key, value = sys.argv[1], sys.argv[2].encode(), sys.argv[3].encode()
+        try:
+          with open(path, 'rb') as f:
+            data = msgpack.unpack(f, raw=True)
+        except FileNotFoundError:
+          data = {}
+        data[key] = value
+        with open(path, 'wb') as f:
+          msgpack.pack(data, f, use_bin_type=True)
+      PY
+      server_exec("python3 -c #{py.shellescape} #{mpk.shellescape} user.oc.tmp.etag #{etag.shellescape}")
+      server_exec("setfattr -n user.oc.tmp.etag -v #{etag.shellescape} #{node.shellescape} 2>/dev/null || true")
+      facts.refresh!
+    end
+
+    def server_move_node_no_dav(fileid, new_name, new_parent_fileid = nil)
+      space, node = fileid.to_s.split("!", 2)
+      new_parent_fileid ||= begin
+        parentid = server_mpk_get(fileid, "user.oc.parentid")
+        "#{space}!#{parentid}"
+      end
+      _, new_parent = new_parent_fileid.to_s.split("!", 2)
+
+      src = server_node_path(fileid)
+      old_parent = "#{space}!#{server_mpk_get(fileid, 'user.oc.parentid')}"
+      old_parent_path = server_node_path(old_parent)
+      new_parent_path = server_node_path(new_parent_fileid)
+      old_name = server_mpk_get(fileid, "user.oc.name")
+
+      py = <<~PY
+        import msgpack, os, sys
+        src, old_parent, new_parent, old_name, new_name, parentid, nodeid = sys.argv[1:8]
+        def pathify(id, depth, width):
+          b = ''
+          i = 0
+          while i < depth:
+            if len(id) <= i*width+width:
+              break
+            b += id[i*width:i*width+width] + '/'
+            i += 1
+          b += id[i*width:]
+          return b
+        old_link = os.path.join(old_parent, old_name)
+        new_link = os.path.join(new_parent, new_name)
+        rel = os.path.join('../../../../../', pathify(nodeid, 4, 2))
+        if os.path.lexists(old_link):
+          os.remove(old_link)
+        os.symlink(rel, new_link)
+        for p in (src, src + '.mpk'):
+          if os.path.exists(p):
+            try:
+              os.setxattr(p, 'user.oc.name', new_name.encode())
+              os.setxattr(p, 'user.oc.parentid', parentid.encode())
+            except Exception:
+              pass
+        mpk = src + '.mpk'
+        if os.path.exists(mpk):
+          with open(mpk, 'rb') as f:
+            data = msgpack.unpack(f, raw=True)
+          data[b'user.oc.name'] = new_name.encode()
+          data[b'user.oc.parentid'] = parentid.encode()
+          with open(mpk, 'wb') as f:
+            msgpack.pack(data, f, use_bin_type=True)
+      PY
+      server_exec("python3 -c #{py.shellescape} #{src.shellescape} #{old_parent_path.shellescape} #{new_parent_path.shellescape} #{old_name.shellescape} #{new_name.shellescape} #{new_parent.shellescape} #{node.shellescape}")
+      server_bump_etag(old_parent)
+      server_bump_etag(new_parent_fileid) if new_parent_fileid != old_parent
       facts.refresh!
     end
 
     private
+
+    def pathify(id, depth, width)
+      b = +""
+      i = 0
+      while i < depth
+        break if id.length <= i * width + width
+
+        b << id[i * width, width]
+        b << "/"
+        i += 1
+      end
+      b << id[i * width..] if i * width < id.length
+      b
+    end
+
+    def settle(cycles = 3)
+      sleep(Config::POLL_SECONDS * cycles)
+      facts.refresh!
+    end
 
     def local = facts.client_target
 
