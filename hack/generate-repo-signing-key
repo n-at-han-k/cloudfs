@@ -1,0 +1,67 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Generates a GPG key for signing the cloudfs apt/rpm repos.
+# Public key is written to hack/repo-signing/public.gpg (commit this).
+# Private key is written to hack/repo-signing/private.asc (gitignored; copy it
+# into GitHub Actions secrets as GPG_PRIVATE_KEY).
+
+cd "$(dirname "$0")/.."
+
+out="hack/repo-signing"
+mkdir -p "$out"
+
+if [ -f "$out/private.asc" ] || [ -f "$out/public.gpg" ]; then
+  echo "Keys already exist in $out/. Remove them first if you want to regenerate." >&2
+  exit 1
+fi
+
+tmpdir=$(mktemp -d)
+trap 'rm -rf "$tmpdir"' EXIT
+export GNUPGHOME="$tmpdir"
+chmod 700 "$GNUPGHOME"
+
+name="${KEY_NAME:-cloudfs package signing}"
+email="${KEY_EMAIL:-nathankidd@hey.com}"
+comment="${KEY_COMMENT:-cloudfs apt/rpm repo signing}"
+
+read -rsp "Passphrase: " passphrase
+echo
+read -rsp "Confirm passphrase: " passphrase_confirm
+echo
+if [ "$passphrase" != "$passphrase_confirm" ]; then
+  echo "Passphrases do not match" >&2
+  exit 1
+fi
+if [ -z "$passphrase" ]; then
+  echo "Passphrase must not be empty" >&2
+  exit 1
+fi
+
+cat > "$tmpdir/keyparams" <<EOF
+Key-Type: eddsa
+Key-Curve: ed25519
+Subkey-Type: ecdh
+Subkey-Curve: cv25519
+Name-Real: $name
+Name-Comment: $comment
+Name-Email: $email
+Expire-Date: 0
+Passphrase: $passphrase
+%commit
+EOF
+
+gpg --batch --pinentry-mode loopback --generate-key "$tmpdir/keyparams"
+
+key_id=$(gpg --list-secret-keys --with-colons | awk -F: '/^sec:/ {print $5; exit}')
+gpg --armor --export "$key_id" > "$out/public.gpg"
+gpg --batch --yes --pinentry-mode loopback --passphrase-fd 3 \
+  --armor --export-secret-keys "$key_id" 3<<<"$passphrase" > "$out/private.asc"
+chmod 600 "$out/private.asc"
+
+echo "Wrote:"
+echo "  $out/public.gpg   (commit this)"
+echo "  $out/private.asc  (gitignored; add as GitHub Actions secret GPG_PRIVATE_KEY)"
+echo "  Add the passphrase as GitHub Actions secret GPG_PASSPHRASE"
+echo
+echo "Key ID: $key_id"

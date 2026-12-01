@@ -168,6 +168,7 @@
             sqlite
             tbls
             tmux
+            gnupg
 
             ansible
 

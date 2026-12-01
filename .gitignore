@@ -11,3 +11,6 @@ hack/math2img/math2img
 # python bytecode from e2e/library and e2e/filter_plugins
 __pycache__/
 *.pyc
+
+# repo signing private key (public key in hack/repo-signing/public.gpg is committed)
+hack/repo-signing/private.asc

@@ -1,0 +1,32 @@
+# Repo signing
+
+The apt/rpm repos published to GitHub Pages are signed with a GPG key.
+
+## Generate a key
+
+```sh
+./hack/generate-repo-signing-key
+```
+
+This creates:
+
+- `hack/repo-signing/public.gpg` - commit this
+- `hack/repo-signing/private.asc` - gitignored; do not commit
+
+## Add GitHub Actions secrets
+
+You can set them via GitHub CLI:
+
+```sh
+./hack/set-repo-signing-secrets
+```
+
+Or manually in GitHub: **Settings → Secrets and variables → Actions → New repository secret**
+
+- `GPG_PRIVATE_KEY` - contents of `hack/repo-signing/private.asc`
+- `GPG_PASSPHRASE` - the passphrase you entered when generating the key
+
+## GitHub Pages
+
+Enable **Settings → Pages → Source: Deploy from a branch → `gh-pages` / `/ (root)`**.
+The release workflow creates/updates `gh-pages` when it publishes a release.

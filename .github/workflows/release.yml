@@ -70,6 +70,9 @@ jobs:
     name: release
     needs: build
     runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      released: ${{ steps.tag.outputs.exists == 'false' }}
     steps:
       - uses: actions/checkout@v6
 
@@ -110,3 +113,153 @@ jobs:
           files: dist/*
           fail_on_unmatched_files: true
           generate_release_notes: true
+
+  publish-pages:
+    name: publish apt/rpm repos
+    needs: release
+    if: needs.release.outputs.released == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Install repo tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y dpkg-dev apt-utils createrepo-c gnupg
+
+      - name: Import GPG key
+        env:
+          GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
+          GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
+        run: |
+          if [ -z "$GPG_PRIVATE_KEY" ]; then
+            echo "::error::GPG_PRIVATE_KEY secret is required to publish signed repos"
+            exit 1
+          fi
+          mkdir -p ~/.gnupg
+          chmod 700 ~/.gnupg
+          printf '%s\n' "pinentry-mode loopback" > ~/.gnupg/gpg.conf
+          printf '%s\n' "allow-loopback-pinentry" > ~/.gnupg/gpg-agent.conf
+          gpgconf --kill gpg-agent || true
+          printf '%s' "$GPG_PRIVATE_KEY" | gpg --batch --import
+          KEY_ID=$(gpg --list-secret-keys --with-colons | awk -F: '/^sec:/ {print $5; exit}')
+          echo "KEY_ID=$KEY_ID" >> "$GITHUB_ENV"
+          if [ -n "$GPG_PASSPHRASE" ]; then
+            echo "GPG_PASSPHRASE=$GPG_PASSPHRASE" >> "$GITHUB_ENV"
+          fi
+
+      - name: Prepare gh-pages
+        env:
+          VERSION: ${{ needs.release.outputs.version }}
+        run: |
+          set -euo pipefail
+          git fetch origin gh-pages || true
+          if git rev-parse --verify origin/gh-pages >/dev/null 2>&1; then
+            git worktree add /tmp/gh-pages origin/gh-pages
+          else
+            git worktree add --orphan -b gh-pages /tmp/gh-pages
+            (cd /tmp/gh-pages && git rm -rf . >/dev/null 2>&1 || true)
+          fi
+
+      - name: Update APT repo
+        env:
+          VERSION: ${{ needs.release.outputs.version }}
+        run: |
+          set -euo pipefail
+          repo=/tmp/gh-pages
+          for arch in amd64 arm64; do
+            mkdir -p "$repo/apt/pool/main/c/cloudfs" "$repo/apt/dists/stable/main/binary-$arch"
+            cp "dist/cloudfs_${VERSION}_${arch}.deb" "$repo/apt/pool/main/c/cloudfs/"
+          done
+
+          cd "$repo/apt"
+          for arch in amd64 arm64; do
+            dpkg-scanpackages --arch "$arch" pool/main > "dists/stable/main/binary-$arch/Packages"
+            gzip -kf "dists/stable/main/binary-$arch/Packages"
+          done
+
+          apt-ftparchive \
+            -o APT::FTPArchive::Release::Origin="cloudfs" \
+            -o APT::FTPArchive::Release::Label="cloudfs" \
+            -o APT::FTPArchive::Release::Suite="stable" \
+            -o APT::FTPArchive::Release::Codename="stable" \
+            -o APT::FTPArchive::Release::Architectures="amd64 arm64" \
+            -o APT::FTPArchive::Release::Components="main" \
+            -o APT::FTPArchive::Release::Description="CloudFS apt repository" \
+            release dists/stable > dists/stable/Release
+
+          gpg_args=(--batch --yes --pinentry-mode loopback --default-key "$KEY_ID")
+          if [ -n "${GPG_PASSPHRASE:-}" ]; then
+            gpg_args+=(--passphrase "$GPG_PASSPHRASE")
+          fi
+          gpg "${gpg_args[@]}" --clearsign -o dists/stable/InRelease dists/stable/Release
+          gpg "${gpg_args[@]}" -abs -o dists/stable/Release.gpg dists/stable/Release
+
+      - name: Update RPM repo
+        env:
+          VERSION: ${{ needs.release.outputs.version }}
+        run: |
+          set -euo pipefail
+          repo=/tmp/gh-pages
+
+          mkdir -p "$repo/rpm/x86_64" "$repo/rpm/aarch64"
+          cp "dist/cloudfs-${VERSION}-1.x86_64.rpm" "$repo/rpm/x86_64/"
+          cp "dist/cloudfs-${VERSION}-1.aarch64.rpm" "$repo/rpm/aarch64/"
+
+          for arch in x86_64 aarch64; do
+            createrepo_c --update "$repo/rpm/$arch" || createrepo_c "$repo/rpm/$arch"
+            gpg_args=(--batch --yes --pinentry-mode loopback --default-key "$KEY_ID" --armor --detach-sign)
+            if [ -n "${GPG_PASSPHRASE:-}" ]; then
+              gpg_args+=(--passphrase "$GPG_PASSPHRASE")
+            fi
+            gpg "${gpg_args[@]}" -o "$repo/rpm/$arch/repodata/repomd.xml.asc" "$repo/rpm/$arch/repodata/repomd.xml"
+          done
+
+          cat > "$repo/rpm/cloudfs.repo" <<'EOF'
+          [cloudfs]
+          name=cloudfs
+          baseurl=https://n-at-han-k.github.io/cloudfs/rpm/$basearch
+          enabled=1
+          gpgcheck=0
+          repo_gpgcheck=1
+          gpgkey=https://n-at-han-k.github.io/cloudfs/public.gpg
+          EOF
+
+      - name: Publish public key and pages files
+        run: |
+          set -euo pipefail
+          repo=/tmp/gh-pages
+          gpg --armor --export "$KEY_ID" > "$repo/public.gpg"
+          touch "$repo/.nojekyll"
+          if [ ! -f "$repo/index.html" ]; then
+            cat > "$repo/index.html" <<'EOF'
+          <!doctype html>
+          <meta charset="utf-8">
+          <title>cloudfs packages</title>
+          <h1>cloudfs packages</h1>
+          <p>APT: <code>deb [signed-by=/etc/apt/keyrings/cloudfs.gpg arch=amd64,arm64] https://n-at-han-k.github.io/cloudfs/apt stable main</code></p>
+          <p>RPM: <code>https://n-at-han-k.github.io/cloudfs/rpm/cloudfs.repo</code></p>
+          <p>GPG key: <a href="public.gpg">public.gpg</a></p>
+          EOF
+          fi
+
+      - name: Push gh-pages
+        env:
+          VERSION: ${{ needs.release.outputs.version }}
+        run: |
+          set -euo pipefail
+          cd /tmp/gh-pages
+          git add -A
+          if git diff --cached --quiet; then
+            echo "No repo changes to publish"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git commit -m "Publish packages for v${VERSION}"
+          git push origin HEAD:gh-pages
