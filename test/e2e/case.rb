@@ -13,6 +13,12 @@ module E2E
   # The first failing step stops the scenario, because every step after it
   # would be asserting against a state no one meant to create.
   class Case < Minitest::Test
+    # Scenarios go on minitest's thread pool. Its Parallel::Test::ClassMethods
+    # replaces Runnable.run with one that pushes onto a queue shared by every
+    # parallel suite, so three classes holding one test each still run at the
+    # same time. Inherited by every scenario, and a no-op when MT_CPU is 1.
+    parallelize_me!
+
     class << self
       attr_reader :config
 
@@ -36,35 +42,55 @@ module E2E
 
     def facts = @facts ||= Facts.new(config)
 
+    # The scenario's progress on disk. It decides which steps this process
+    # runs and whether anything is torn down when it exits. Not `run`, which
+    # is Minitest::Test's own method for executing the test.
+    def progress = @progress ||= Run.for(config.name)
+
     # Steps are ordered and stateful, so the suite holds one test per scenario
     # rather than one per step: minitest may run tests in any order, and a step
     # on its own has nothing to assert.
     def run_steps
-      self.class.steps.each_with_index do |(name, block), index|
+      steps = self.class.steps
+      progress.started(config, steps.map(&:first))
+      limit = progress.target(steps.size)
+
+      steps.each_with_index do |(name, block), index|
         number = index + 1
+        next if number <= progress.completed   # already run, and still standing
+        break if number > limit           # stop here, leave both sides up
+
         E2E.reporter&.step_started(number, name)
         started = Time.now
         begin
           facts.refresh!
           instance_exec(&block)
-          E2E.reporter&.step_passed(Time.now - started, facts.snapshot!(label(number, name)))
+          elapsed = Time.now - started
+          snapshot = facts.snapshot!(label(number, name))
+          progress.passed(number, elapsed, snapshot)
+          E2E.reporter&.step_passed(elapsed, snapshot)
         rescue Exception => e # rubocop:disable Lint/RescueException
-          E2E.reporter&.step_failed(Time.now - started, e,
-                                    facts.snapshot!(label(number, name)),
-                                    facts.complaints)
+          elapsed = Time.now - started
+          snapshot = facts.snapshot!(label(number, name))
+          progress.failed(number, elapsed, snapshot, e.message)
+          E2E.reporter&.step_failed(elapsed, e, snapshot, facts.complaints)
           raise
         end
       end
+
+      progress.done!(steps.size) if progress.completed >= steps.size
     end
 
-    # Both sides come down and the scratch tree goes, unless E2E_KEEP is set —
-    # which leaves the daemons running, the server up and every snapshot in
-    # place, so the step that failed can be inspected where it failed.
+    # Both sides come down only when the scenario finished every step, or when
+    # `[stop]` asked for it. A scenario that is part way through or that failed
+    # is left standing — daemons running, server up, snapshots in place — so
+    # the step it stopped at can be inspected where it stopped.
     def teardown
-      return if ENV["E2E_KEEP"]
+      return unless progress.teardown?
 
       stop_everything
       FileUtils.rm_rf(config.scratch)
+      progress.clear!
     end
 
     # Facts ----------------------------------------------------------------
@@ -95,8 +121,12 @@ module E2E
       facts.refresh!
     end
 
+    # The health wait is outside the lock, which is where the time goes: only
+    # the build and the container start are serialised.
     def server_up
-      sh!("cd #{config.repo.shellescape} && #{config.compose} up -d --build")
+      with_build_lock do
+        sh!("cd #{config.repo.shellescape} && #{config.compose} up -d --build")
+      end
       wait_until("opencloud answers /health", timeout: 120) { healthy? }
       facts.refresh!
     end
@@ -223,6 +253,21 @@ module E2E
       SH
       local.run("cd #{config.repo.shellescape} && #{config.compose} down -v")
       facts.refresh!
+    end
+
+    # Scenarios run in parallel but every one of them builds the same image
+    # tag, so only one may be inside `--build` at a time. A file lock rather
+    # than a Mutex: each scenario is its own process.
+    def with_build_lock
+      FileUtils.mkdir_p(Config::TMP)
+      File.open(File.join(Config::TMP, "build.lock"), File::CREAT | File::RDWR) do |lock|
+        lock.flock(File::LOCK_EX)
+        begin
+          yield
+        ensure
+          lock.flock(File::LOCK_UN)
+        end
+      end
     end
 
     def wait_until(what, timeout:, interval: 1)

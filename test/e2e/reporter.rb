@@ -15,6 +15,10 @@ module E2E
   # one does not hold — the snapshot it left behind and what either side was
   # complaining about at the time.
   #
+  # One scenario at a time: a step's line is opened when it starts and closed
+  # when it ends, which two scenarios would interleave into nonsense. A run of
+  # several at once uses ParallelReporter instead.
+  #
   # The failure's own detail and the run's totals are left to minitest's
   # SummaryReporter, which still runs alongside this one.
   class Reporter < Minitest::AbstractReporter
@@ -26,33 +30,19 @@ module E2E
       @color = io.respond_to?(:tty?) && io.tty?
     end
 
-    # A scenario is about to start. `name` is the generated test method, so the
-    # scenario's own name comes off the class.
-    # Called once per test method, so the header is printed only when the
-    # class changes: a scenario holds one test, the suite's own tests hold many.
-    def prerecord(klass, _name)
-      @stepped = false
-      scenario = klass.respond_to?(:config) && klass.config
-      title = scenario ? scenario.name : klass.name
-      return if title == @title
-
-      @title = title
+    def start
       @io.puts
-      @io.puts bold(title)
     end
 
-    # A test with no steps — the suite's own unit tests — still needs a line,
-    # or the reporter prints its name and appears to hang.
-    def record(result)
-      return if @stepped
-
-      @io.printf("  %<res>s %<secs>6.1fs  %<name>s\n",
-                 res: result.passed? ? green("ok") : red("FAIL"),
-                 secs: result.time, name: result.name)
+    # A scenario is about to start. `name` is the generated test method, so the
+    # scenario's own name comes off the class.
+    def prerecord(klass, _name)
+      @io.puts
+      scenario = klass.respond_to?(:config) && klass.config
+      @io.puts bold(scenario ? scenario.name : klass.name)
     end
 
     def step_started(number, name)
-      @stepped = true
       @io.printf("  %<n>2d  %<name>-#{WIDTH}s ", n: number, name: truncate(name))
       @io.flush
     end
@@ -72,6 +62,10 @@ module E2E
       complaints.last(10).each { |line| @io.puts "        #{truncate(line, 100)}" }
     end
 
+    def report
+      @io.puts
+    end
+
     private
 
     def truncate(str, width = WIDTH)
@@ -83,14 +77,34 @@ module E2E
     def red(str) = @color ? "\e[31m#{str}\e[0m" : str
   end
 
-  # Swaps the dot-per-test progress reporter for the one above, leaving
-  # minitest's summary in place.
+  # Swaps minitest's dot-per-test progress reporter for one of ours, and puts
+  # it ahead of SummaryReporter so a live region is torn down before the
+  # failure details and totals are printed — CompositeReporter#report walks its
+  # reporters in order.
   module Plugin
+    def self.minitest_plugin_options(opts, options)
+      opts.on "--parallel", "Live dashboard for scenarios running at once" do
+        options[:e2e_parallel] = true
+      end
+    end
+
     def self.minitest_plugin_init(options)
+      io = options[:io] || $stdout
       composite = Minitest.reporter
       composite.reporters.reject! { |r| r.is_a?(Minitest::ProgressReporter) }
-      E2E.reporter = Reporter.new(options[:io] || $stdout)
-      composite << E2E.reporter
+
+      E2E.reporter =
+        if options[:e2e_parallel]
+          begin
+            ParallelReporter.new(io)
+          rescue ParallelReporter::NoTerminal => e
+            abort "e2e: #{e.message}"
+          end
+        else
+          Reporter.new(io)
+        end
+
+      composite.reporters.unshift(E2E.reporter)
     end
   end
 end

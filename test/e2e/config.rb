@@ -11,6 +11,13 @@ module E2E
     # This file lives at <repo>/test/e2e.
     REPO = File.expand_path("../..", __dir__)
 
+    # Everything a run produces lives here: one state file and one directory
+    # per scenario.
+    TMP = File.join(REPO, "tmp", "e2e")
+
+    # A scenario's progress, which outlives the process that wrote it.
+    def self.state(scenario) = File.join(TMP, "#{scenario}.json")
+
     # How often a mount rescans the remote. The daemon's own default is 30s,
     # which paces a whole run at one step per half minute; tests pass this to
     # `mount add` instead and settle in multiples of it.
@@ -27,12 +34,15 @@ module E2E
     def openvfs = File.join(REPO, "build", "openvfs")
     def compose = "docker compose -f docker-compose.yml -f test/compose.test.yml"
 
-    def scratch = "/tmp/ovfs/#{name}"
-    # Outside the scratch tree on purpose: teardown deletes the scratch tree,
-    # and a failing step's snapshot is the evidence for the failure.
-    def snapshots = "/tmp/ovfs/snapshots/#{name}"
+    def home = "#{TMP}/#{name}"
+    def scratch = "#{home}/scratch"
     def project = "ovfs-#{name}"
     def container = "#{project}-opencloud-1"
+    def state = Config.state(name)
+
+    # Sibling of the scratch tree, not inside it: teardown deletes the scratch
+    # tree, and a failing step's snapshot is the evidence for the failure.
+    def snapshots = "#{home}/snapshots"
 
     # Where the client keeps its state, given the XDG redirect in #env.
     def xdg_config = "#{scratch}/client/config"

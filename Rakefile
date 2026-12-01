@@ -80,24 +80,34 @@ namespace :test do
     end
   end
 
-  desc "Run every end-to-end test"
-  task e2e: [:build] do
-    sh RbConfig.ruby, "-I", "test", "-e",
-       'Dir["test/*_test.rb"].sort.each { |f| require File.expand_path(f) }'
-  end
-
   namespace :e2e do
-    # One task per scenario, so a single one can be run on its own. Set
-    # E2E_KEEP=1 to leave both sides up and every snapshot in place.
+    desc "Run every scenario"
+    task all: [:build] do
+      require_relative "test/e2e/control"
+      E2E::Control.all(Dir["test/*_test.rb"].sort)
+    end
+
+    desc "Every scenario still standing, and the step it is at"
+    task :status do
+      require_relative "test/e2e/control"
+      E2E::Control.status_all
+    end
+
+    # One task per scenario. With no argument it runs to the end; [status],
+    # [next] and [stop] act on whatever is standing, and step=N runs up to
+    # step N. Progress lives in tmp/e2e/<scenario>.json.
     Dir["test/*_test.rb"].sort.each do |file|
       name = File.basename(file, "_test.rb").tr("_", "-")
 
-      desc "Run the #{name} end-to-end test"
-      task name => [:build] do
-        sh RbConfig.ruby, "-I", "test", file
+      desc "Run #{name}; or [status], [next], [stop], step=N"
+      task name, [:command] do |_t, args|
+        require_relative "test/e2e/control"
+        Rake::Task["build"].invoke unless args[:command] == "status"
+        E2E::Control.call(name, file, args[:command], ENV["step"])
       end
     end
   end
+
 end
 
 desc "Build the file-sync algebra PDF and open it"
