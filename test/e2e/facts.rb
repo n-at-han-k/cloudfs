@@ -11,7 +11,7 @@ module E2E
     SPACE = %r{^.*/storage/users/users/[^/]+/}
     SPACE_FILE = %r{^f .*/storage/users/users/[^/]+/}
     SPACE_DIR = %r{^d .*/storage/users/users/[^/]+/}
-    BOOKKEEPING = %r{/storage/users/users/[^/]+/\.oc-}
+    BOOKKEEPING = %r{/storage/users/users/[^/]+/(?:\.oc-|\.Trash(?:/|$))}
 
     attr_reader :client_target, :server_target
     attr_accessor :hydrate_content

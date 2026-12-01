@@ -95,6 +95,7 @@ module E2E
         sh!("cd #{config.repo.shellescape} && #{config.compose} up -d --build")
       end
       wait_until("opencloud answers /health", timeout: 120) { healthy? }
+      wait_until("opencloud dav answers", timeout: 120) { dav_ready? }
       facts.refresh!
     end
 
@@ -399,6 +400,21 @@ module E2E
                       open_timeout: 5, read_timeout: 5) do |http|
         http.get(uri.request_uri).code == "200"
       end
+    rescue StandardError
+      false
+    end
+
+    def dav_ready?
+      uri = URI.join(config.dav_url, "")
+      req = Net::HTTPGenericRequest.new("PROPFIND", true, true, uri.request_uri)
+      req.basic_auth(config.dav_user, config.dav_pass)
+      req["Depth"] = "0"
+      req["Content-Type"] = "application/xml; charset=utf-8"
+      req.body = '<?xml version="1.0"?><d:propfind xmlns:d="DAV:"><d:prop><d:resourcetype/></d:prop></d:propfind>'
+      res = Net::HTTP.start(uri.host, uri.port, use_ssl: true,
+                            verify_mode: OpenSSL::SSL::VERIFY_NONE,
+                            open_timeout: 5, read_timeout: 10) { |http| http.request(req) }
+      res.code.to_i == 207
     rescue StandardError
       false
     end

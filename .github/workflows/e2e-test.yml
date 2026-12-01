@@ -57,13 +57,27 @@ jobs:
 
       - name: Dump e2e logs on failure
         if: failure()
+        env:
+          OC_ETC: /tmp/oc-etc
+          OC_VAR: /tmp/oc-var
+          OC_UID: "1000"
+          OC_GID: "1000"
+          OPENCLOUD_PORT: "9200"
         run: |
-          echo "== docker compose logs =="
-          docker compose -f docker-compose.yml -f test/compose.test.yml -p "ovfs-${{ matrix.test }}" logs --no-color --tail=400 || true
+          E2E_DIR=$(find tmp/e2e -mindepth 1 -maxdepth 1 -type d 2>/dev/null | head -1)
+          PROJECT=$(docker compose ls -q 2>/dev/null | head -1)
+          echo "== docker compose logs (${PROJECT:-none}) =="
+          if [ -n "$PROJECT" ]; then
+            docker compose -f docker-compose.yml -f test/compose.test.yml -p "$PROJECT" logs --no-color --tail=400 || true
+          fi
           echo "== openvfs logs =="
-          find "tmp/e2e/${{ matrix.test }}" -name '*.log' -print -exec tail -n 200 {} \; || true
-          echo "== snapshots =="
-          find "tmp/e2e/${{ matrix.test }}/snapshots" -name '*.json' -print || true
+          if [ -n "$E2E_DIR" ]; then
+            find "$E2E_DIR" -name '*.log' -print -exec tail -n 200 {} \; || true
+            echo "== snapshots =="
+            find "$E2E_DIR/snapshots" -name '*.json' -print || true
+          else
+            echo "no e2e dir found under tmp/e2e"
+          fi
 
       - name: Upload e2e artifacts on failure
         if: failure()
@@ -71,6 +85,6 @@ jobs:
         with:
           name: e2e-${{ matrix.test }}
           path: |
-            tmp/e2e/${{ matrix.test }}/
+            tmp/e2e/
           if-no-files-found: warn
           retention-days: 7
