@@ -63,6 +63,20 @@ To upgrade:
 sudo dnf upgrade cloudfs
 ```
 
+### Nix
+
+To install:
+
+```sh
+nix profile install github:n-at-han-k/cloudfs#bin
+```
+
+To upgrade:
+
+```sh
+nix profile upgrade cloudfs
+```
+
 ### openSUSE/SUSE
 
 To install:
@@ -86,10 +100,21 @@ sudo zypper update cloudfs
 brew install n-at-han-k/tap/cloudfs
 ```
 
-### Arch Linux (AUR)
+### Arch Linux
+
+To install, add the repo key and repo to `/etc/pacman.conf`:
 
 ```sh
-yay -S cloudfs-bin
+curl -fsSL https://n-at-han-k.github.io/cloudfs/public.gpg | sudo pacman-key --add -
+sudo pacman-key --lsign-key 3961C3FFF06B3F67
+printf '\n[cloudfs]\nSigLevel = Required DatabaseOptional\nServer = https://n-at-han-k.github.io/cloudfs/arch/$arch\n' | sudo tee -a /etc/pacman.conf
+sudo pacman -Sy cloudfs
+```
+
+To upgrade:
+
+```sh
+sudo pacman -Sy cloudfs
 ```
 
 ## Download

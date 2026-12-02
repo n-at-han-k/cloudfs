@@ -171,7 +171,7 @@ jobs:
       - name: Install repo tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y dpkg-dev apt-utils createrepo-c gnupg rpm
+          sudo apt-get install -y dpkg-dev apt-utils createrepo-c gnupg rpm pacman-package-manager libarchive-tools zstd
 
       - name: Import GPG key
         env:
@@ -280,23 +280,74 @@ jobs:
           gpgkey=https://n-at-han-k.github.io/cloudfs/public.gpg
           EOF
 
+      - name: Update Arch repo
+        env:
+          VERSION: ${{ needs.release.outputs.version }}
+        run: |
+          set -euo pipefail
+          repo=/tmp/gh-pages
+          builddate=$(date +%s)
+
+          build_arch_pkg() {
+            local arch="$1" bin="$2" pkgarch="$3"
+            local pkgdir pkgname size
+            pkgdir=$(mktemp -d)
+            pkgname="cloudfs-${VERSION}-1-${pkgarch}.pkg.tar.zst"
+            install -Dm755 "$bin" "$pkgdir/usr/bin/cloudfs"
+            size=$(du -sb "$pkgdir" | cut -f1)
+            cat > "$pkgdir/.PKGINFO" <<PKGINFO
+          pkgname = cloudfs
+          pkgbase = cloudfs
+          pkgver = ${VERSION}-1
+          pkgdesc = Virtual filesystem for cloud storage
+          url = https://github.com/n-at-han-k/cloudfs
+          builddate = ${builddate}
+          packager = Nathan K
+          size = ${size}
+          arch = ${pkgarch}
+          license = GPL-3.0-or-later
+          provides = cloudfs
+          conflicts = cloudfs
+          PKGINFO
+            (cd "$pkgdir" && bsdtar --format=mtree --options='!all,use-set,type,uid,gid,mode,time,size,md5,sha256,link' -czf .MTREE .PKGINFO usr)
+            (cd "$pkgdir" && bsdtar --format=gnutar --zstd -cf "$repo/arch/${pkgarch}/${pkgname}" .MTREE .PKGINFO usr)
+            rm -rf "$pkgdir"
+          }
+
+          for pair in "x86_64:dist/cloudfs_linux_amd64:x86_64" "aarch64:dist/cloudfs_linux_arm64:aarch64"; do
+            IFS=: read -r label bin pkgarch <<< "$pair"
+            mkdir -p "$repo/arch/$pkgarch"
+            build_arch_pkg "$label" "$bin" "$pkgarch"
+          done
+
+          gpg_args=()
+          if [ -n "${GPG_PASSPHRASE:-}" ]; then
+            printf '%%_gpg_name %s\n' "$KEY_ID" > ~/.rpmmacros
+            keygrip=$(gpg --with-keygrip --list-secret-keys "$KEY_ID" | awk '/Keygrip/ { print $3; exit }')
+            preset=$(find /usr/lib -name gpg-preset-passphrase -type f 2>/dev/null | head -1)
+            printf '%s' "$GPG_PASSPHRASE" | "$preset" --preset "$keygrip"
+          fi
+
+          for pkgarch in x86_64 aarch64; do
+            (cd "$repo/arch/$pkgarch" && repo-add --sign --key "$KEY_ID" cloudfs.db.tar.gz cloudfs-*.pkg.tar.zst)
+          done
+
       - name: Publish public key and pages files
         run: |
           set -euo pipefail
           repo=/tmp/gh-pages
           gpg --armor --export "$KEY_ID" > "$repo/public.gpg"
           touch "$repo/.nojekyll"
-          if [ ! -f "$repo/index.html" ]; then
-            cat > "$repo/index.html" <<'EOF'
+          cat > "$repo/index.html" <<'EOF'
           <!doctype html>
           <meta charset="utf-8">
           <title>cloudfs packages</title>
           <h1>cloudfs packages</h1>
           <p>APT: <code>curl -fsSL https://n-at-han-k.github.io/cloudfs/public.gpg | sudo gpg --dearmor -o /etc/apt/keyrings/cloudfs.gpg && echo "deb [signed-by=/etc/apt/keyrings/cloudfs.gpg arch=amd64,arm64] https://n-at-han-k.github.io/cloudfs/apt stable main" | sudo tee /etc/apt/sources.list.d/cloudfs.list</code></p>
           <p>RPM: <code>https://n-at-han-k.github.io/cloudfs/rpm/cloudfs.repo</code></p>
+          <p>Arch: <code>[cloudfs]<br>SigLevel = Required DatabaseOptional<br>Server = https://n-at-han-k.github.io/cloudfs/arch/$arch</code></p>
           <p>GPG key: <a href="public.gpg">public.gpg</a></p>
           EOF
-          fi
 
       - name: Push gh-pages
         env:
