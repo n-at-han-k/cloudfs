@@ -147,8 +147,8 @@
           inherit cloudfs;
           bin = cloudfsBin;
           source = cloudfsSrc;
-          deb = import ./debian.nix { inherit pkgs cloudfs cloudfsSrc version; };
-          rpm = import ./fedora.nix { inherit pkgs cloudfs cloudfsSrc version; };
+          deb = import ./dist/debian.nix { inherit pkgs cloudfs cloudfsSrc version; };
+          rpm = import ./dist/fedora.nix { inherit pkgs cloudfs cloudfsSrc version; };
         };
 
         devShells.default = pkgs.mkShell {

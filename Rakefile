@@ -217,7 +217,7 @@ end
 namespace :nix do
   desc "Update cloudfs-binaries.nix from GitHub release assets"
   task :update, [:version] do |_t, args|
-    version = (args[:version] || File.read("VERSION")).strip.sub(/^v/, /)
+    version = (args[:version] || File.read("VERSION")).strip.sub(/^v/, "")
     abort("VERSION is empty") if version.empty?
 
     base = "https://github.com/n-at-han-k/cloudfs/releases/download/v#{version}"
