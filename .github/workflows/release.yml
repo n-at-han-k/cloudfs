@@ -318,19 +318,21 @@ jobs:
             rm -rf "$pkgdir"
           }
 
+          gpg_args=(--batch --yes --pinentry-mode loopback --default-key "$KEY_ID")
+          if [ -n "${GPG_PASSPHRASE:-}" ]; then
+            keygrip=$(gpg --with-keygrip --list-secret-keys "$KEY_ID" | awk '/Keygrip/ { print $3; exit }')
+            preset=$(find /usr/lib -name gpg-preset-passphrase -type f 2>/dev/null | head -1)
+            printf '%s' "$GPG_PASSPHRASE" | "$preset" --preset "$keygrip"
+            gpg_args+=(--passphrase "$GPG_PASSPHRASE")
+          fi
+
           for pair in "x86_64:release-artifacts/cloudfs_linux_amd64:x86_64" "aarch64:release-artifacts/cloudfs_linux_arm64:aarch64"; do
             IFS=: read -r label bin pkgarch <<< "$pair"
             mkdir -p "$repo/arch/$pkgarch"
             build_arch_pkg "$label" "$bin" "$pkgarch"
+            pkg="$repo/arch/$pkgarch/cloudfs-${VERSION}-1-${pkgarch}.pkg.tar.zst"
+            gpg "${gpg_args[@]}" --detach-sign --no-armor -o "$pkg.sig" "$pkg"
           done
-
-          gpg_args=()
-          if [ -n "${GPG_PASSPHRASE:-}" ]; then
-            printf '%%_gpg_name %s\n' "$KEY_ID" > ~/.rpmmacros
-            keygrip=$(gpg --with-keygrip --list-secret-keys "$KEY_ID" | awk '/Keygrip/ { print $3; exit }')
-            preset=$(find /usr/lib -name gpg-preset-passphrase -type f 2>/dev/null | head -1)
-            printf '%s' "$GPG_PASSPHRASE" | "$preset" --preset "$keygrip"
-          fi
 
           for pkgarch in x86_64 aarch64; do
             (cd "$repo/arch/$pkgarch" && repo-add --sign --key "$KEY_ID" cloudfs.db.tar.gz cloudfs-*.pkg.tar.zst)
