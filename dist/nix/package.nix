@@ -4,7 +4,7 @@
 , makeWrapper
 , installShellFiles
 , fuse3
-, version ? lib.strings.trim (builtins.readFile ./VERSION)
+, version ? lib.strings.trim (builtins.readFile ../../VERSION)
 , binaries ? import ./cloudfs-binaries.nix
 }:
 
