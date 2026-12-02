@@ -120,7 +120,10 @@ jobs:
             preset=$(find /usr/lib -name gpg-preset-passphrase -type f 2>/dev/null | head -1)
             printf '%s' "$GPG_PASSPHRASE" | "$preset" --preset "$keygrip"
           fi
-          rpmsign --addsign dist/*.rpm
+          for rpm in dist/*.rpm; do
+            case "$rpm" in *.src.rpm) continue ;; esac
+            rpmsign --addsign "$rpm"
+          done
 
       - name: Checksums
         run: |
