@@ -82,11 +82,14 @@ jobs:
           path: release-artifacts
           merge-multiple: true
 
+      - name: Install Nix
+        uses: DeterminateSystems/nix-installer-action@v23
+
       - name: Install signing tools
         if: steps.tag.outputs.exists != 'true'
         run: |
           sudo apt-get update
-          sudo apt-get install -y gnupg rpm
+          sudo apt-get install -y gnupg
 
       - name: Import GPG key
         if: steps.tag.outputs.exists != 'true'
@@ -121,7 +124,7 @@ jobs:
             preset=$(find /usr/lib -name gpg-preset-passphrase -type f 2>/dev/null | head -1)
             printf '%s' "$GPG_PASSPHRASE" | "$preset" --preset "$keygrip"
           fi
-          rpmsign --addsign release-artifacts/*.rpm
+          nix shell nixpkgs#rpm nixpkgs#gnupg -c rpmsign --addsign release-artifacts/*.rpm
 
       - name: Checksums
         run: |
