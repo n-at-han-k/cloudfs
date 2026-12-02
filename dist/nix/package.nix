@@ -4,28 +4,25 @@
 , makeWrapper
 , installShellFiles
 , fuse3
-, version ? lib.strings.trim (builtins.readFile ../../VERSION)
+, version ? "1.1.3"
 , binaries ? import ./cloudfs-binaries.nix
 }:
 
 let
   system = stdenvNoCC.hostPlatform.system;
-  resolvedVersion =
-    if binaries ? ${version} then version
-    else lib.last (lib.sort lib.versionOlder (builtins.attrNames binaries));
   asset = {
     x86_64-linux = "cloudfs_linux_amd64";
     aarch64-linux = "cloudfs_linux_arm64";
   }.${system} or (throw "cloudfs: unsupported system ${system}");
-  sha256 = binaries.${resolvedVersion}.${system}
-    or (throw "cloudfs: no binary hash for version ${resolvedVersion} on ${system}");
+  sha256 = binaries.${version}.${system}
+    or (throw "cloudfs: no binary hash for version ${version} on ${system}");
 in
 stdenvNoCC.mkDerivation {
   pname = "cloudfs";
-  version = resolvedVersion;
+  inherit version;
 
   src = fetchurl {
-    url = "https://github.com/n-at-han-k/cloudfs/releases/download/v${resolvedVersion}/${asset}";
+    url = "https://github.com/n-at-han-k/cloudfs/releases/download/v${version}/${asset}";
     inherit sha256;
   };
 
