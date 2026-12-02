@@ -138,11 +138,14 @@
             platforms = platforms.linux;
           };
         };
+
+        cloudfsBin = pkgs.callPackage ./package.nix { };
       in
       {
         packages = {
           default = cloudfs;
           inherit cloudfs;
+          bin = cloudfsBin;
           source = cloudfsSrc;
           deb = import ./debian.nix { inherit pkgs cloudfs cloudfsSrc version; };
           rpm = import ./fedora.nix { inherit pkgs cloudfs cloudfsSrc version; };
@@ -216,5 +219,10 @@
             export PATH="$PWD/build:$PWD/bin:$PWD/hack:$PATH"
           '';
         };
-      });
+      }) // {
+        homeManagerModules = {
+          default = ./home-manager.nix;
+          cloudfs = ./home-manager.nix;
+        };
+      };
 }

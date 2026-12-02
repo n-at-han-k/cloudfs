@@ -313,3 +313,13 @@ jobs:
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git commit -m "Publish packages for v${VERSION}"
           git push origin HEAD:gh-pages
+
+  update-binary-hashes:
+    name: update nix binary hashes
+    needs: release
+    if: needs.release.outputs.released == 'true'
+    permissions:
+      contents: write
+    uses: ./.github/workflows/update-binary-hashes.yml
+    with:
+      version: ${{ needs.release.outputs.version }}
