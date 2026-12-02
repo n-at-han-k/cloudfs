@@ -63,6 +63,35 @@ To upgrade:
 sudo dnf upgrade cloudfs
 ```
 
+### openSUSE/SUSE
+
+To install:
+
+```sh
+sudo zypper addrepo https://n-at-han-k.github.io/cloudfs/rpm/cloudfs.repo \
+	&& sudo zypper --gpg-auto-import-keys refresh \
+	&& sudo zypper install -y cloudfs
+```
+
+To upgrade:
+
+```sh
+sudo zypper refresh
+sudo zypper update cloudfs
+```
+
+### Homebrew (Linux)
+
+```sh
+brew install n-at-han-k/tap/cloudfs
+```
+
+### Arch Linux (AUR)
+
+```sh
+yay -S cloudfs-bin
+```
+
 ## Download
 
 Prebuilt binaries from the [latest release](https://github.com/n-at-han-k/cloudfs/releases/latest):
