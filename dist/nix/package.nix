@@ -35,7 +35,7 @@ stdenvNoCC.mkDerivation {
 
     install -Dm755 $src $out/bin/cloudfs
     wrapProgram $out/bin/cloudfs \
-      --prefix PATH : ${lib.makeBinPath [ fuse3 ]}
+      --suffix PATH : ${lib.makeBinPath [ fuse3 ]}
 
     if [ -x $out/bin/cloudfs ]; then
       installShellCompletion --cmd cloudfs \
