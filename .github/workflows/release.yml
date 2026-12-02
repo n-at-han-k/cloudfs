@@ -43,29 +43,29 @@ jobs:
       - name: Build binary
         run: |
           out=$(nix build .#cloudfs --no-link --print-out-paths)
-          rm -rf dist
-          mkdir -p dist
-          install -Dm755 "$out/bin/cloudfs" "dist/cloudfs_${{ matrix.goos }}_${{ matrix.goarch }}"
+          rm -rf release-artifacts
+          mkdir -p release-artifacts
+          install -Dm755 "$out/bin/cloudfs" "release-artifacts/cloudfs_${{ matrix.goos }}_${{ matrix.goarch }}"
 
       - name: Build deb
         run: |
           out=$(nix build .#deb --no-link --print-out-paths)
-          mkdir -p dist
-          cp "$out"/*.deb dist/
-          cp "$out"/*.deb "dist/cloudfs_${{ matrix.deb_arch }}.deb"
+          mkdir -p release-artifacts
+          cp "$out"/*.deb release-artifacts/
+          cp "$out"/*.deb "release-artifacts/cloudfs_${{ matrix.deb_arch }}.deb"
 
       - name: Build rpm
         run: |
           out=$(nix build .#rpm --no-link --print-out-paths)
-          mkdir -p dist
-          cp "$out"/*.rpm dist/
-          cp "$out"/*.${{ matrix.rpm_arch }}.rpm "dist/cloudfs_${{ matrix.rpm_arch }}.rpm"
+          mkdir -p release-artifacts
+          cp "$out"/*.rpm release-artifacts/
+          cp "$out"/*.${{ matrix.rpm_arch }}.rpm "release-artifacts/cloudfs_${{ matrix.rpm_arch }}.rpm"
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
           name: cloudfs_${{ matrix.goos }}_${{ matrix.goarch }}
-          path: dist/*
+          path: release-artifacts/*
 
   release:
     name: release
@@ -79,17 +79,14 @@ jobs:
 
       - uses: actions/download-artifact@v4
         with:
-          path: dist
+          path: release-artifacts
           merge-multiple: true
-
-      - name: Install Nix
-        uses: DeterminateSystems/nix-installer-action@v23
 
       - name: Install signing tools
         if: steps.tag.outputs.exists != 'true'
         run: |
           sudo apt-get update
-          sudo apt-get install -y gnupg
+          sudo apt-get install -y gnupg rpm
 
       - name: Import GPG key
         if: steps.tag.outputs.exists != 'true'
@@ -124,12 +121,12 @@ jobs:
             preset=$(find /usr/lib -name gpg-preset-passphrase -type f 2>/dev/null | head -1)
             printf '%s' "$GPG_PASSPHRASE" | "$preset" --preset "$keygrip"
           fi
-          nix shell nixpkgs#rpm -c rpmsign --addsign dist/*.rpm
+          rpmsign --addsign release-artifacts/*.rpm
 
       - name: Checksums
         run: |
-          cd dist
-          find . -maxdepth 1 -type f ! -name checksums.txt -print0 | sort -z | xargs -0 sha256sum > checksums.txt
+          cd release-artifacts
+          sha256sum * > checksums.txt
           cat checksums.txt
 
       - name: Read version
@@ -155,7 +152,7 @@ jobs:
           tag_name: v${{ steps.version.outputs.version }}
           target_commitish: ${{ github.sha }}
           name: v${{ steps.version.outputs.version }}
-          files: dist/*
+          files: release-artifacts/*
           fail_on_unmatched_files: true
           generate_release_notes: true
 
@@ -169,7 +166,7 @@ jobs:
 
       - uses: actions/download-artifact@v4
         with:
-          path: dist
+          path: release-artifacts
           merge-multiple: true
 
       - name: Install repo tools
@@ -220,7 +217,7 @@ jobs:
           repo=/tmp/gh-pages
           for arch in amd64 arm64; do
             mkdir -p "$repo/apt/pool/main/c/cloudfs" "$repo/apt/dists/stable/main/binary-$arch"
-            cp "dist/cloudfs_${VERSION}_${arch}.deb" "$repo/apt/pool/main/c/cloudfs/"
+            cp "release-artifacts/cloudfs_${VERSION}_${arch}.deb" "$repo/apt/pool/main/c/cloudfs/"
           done
 
           cd "$repo/apt"
@@ -254,8 +251,8 @@ jobs:
           repo=/tmp/gh-pages
 
           mkdir -p "$repo/rpm/x86_64" "$repo/rpm/aarch64"
-          cp "dist/cloudfs-${VERSION}-1.x86_64.rpm" "$repo/rpm/x86_64/"
-          cp "dist/cloudfs-${VERSION}-1.aarch64.rpm" "$repo/rpm/aarch64/"
+          cp "release-artifacts/cloudfs-${VERSION}-1.x86_64.rpm" "$repo/rpm/x86_64/"
+          cp "release-artifacts/cloudfs-${VERSION}-1.aarch64.rpm" "$repo/rpm/aarch64/"
 
           printf '%%_gpg_name %s\n' "$KEY_ID" > ~/.rpmmacros
           if [ -n "${GPG_PASSPHRASE:-}" ]; then
@@ -318,7 +315,7 @@ jobs:
             rm -rf "$pkgdir"
           }
 
-          for pair in "x86_64:dist/cloudfs_linux_amd64:x86_64" "aarch64:dist/cloudfs_linux_arm64:aarch64"; do
+          for pair in "x86_64:release-artifacts/cloudfs_linux_amd64:x86_64" "aarch64:release-artifacts/cloudfs_linux_arm64:aarch64"; do
             IFS=: read -r label bin pkgarch <<< "$pair"
             mkdir -p "$repo/arch/$pkgarch"
             build_arch_pkg "$label" "$bin" "$pkgarch"
