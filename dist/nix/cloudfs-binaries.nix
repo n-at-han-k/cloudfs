@@ -4,4 +4,8 @@
     x86_64-linux = "1f4816hghmfmlw95g65pvbw6nx09gmhfnkil1sprja0jj2f7vg6d";
     aarch64-linux = "11nxhxqn6pfmgcyvf6wxy6n7dmani58d11wijxk3dq8qcqrjvbhn";
   };
+  "1.1.5" = {
+    x86_64-linux = "0xhb3bllzykw18x25ma6l791g31n3br7d5hjyd84h9vp11nywblf";
+    aarch64-linux = "1zdmpypgw1bccszrkaly42w5dw5zaj9imy9dmbpmy82a295xf20p";
+  };
 }
