@@ -43,6 +43,7 @@ jobs:
       - name: Build binary
         run: |
           out=$(nix build .#cloudfs --no-link --print-out-paths)
+          rm -rf dist
           mkdir -p dist
           install -Dm755 "$out/bin/cloudfs" "dist/cloudfs_${{ matrix.goos }}_${{ matrix.goarch }}"
 
@@ -81,11 +82,14 @@ jobs:
           path: dist
           merge-multiple: true
 
+      - name: Install Nix
+        uses: DeterminateSystems/nix-installer-action@v23
+
       - name: Install signing tools
         if: steps.tag.outputs.exists != 'true'
         run: |
           sudo apt-get update
-          sudo apt-get install -y gnupg rpm
+          sudo apt-get install -y gnupg
 
       - name: Import GPG key
         if: steps.tag.outputs.exists != 'true'
@@ -120,10 +124,7 @@ jobs:
             preset=$(find /usr/lib -name gpg-preset-passphrase -type f 2>/dev/null | head -1)
             printf '%s' "$GPG_PASSPHRASE" | "$preset" --preset "$keygrip"
           fi
-          for rpm in dist/*.rpm; do
-            case "$rpm" in *.src.rpm) continue ;; esac
-            rpmsign --addsign "$rpm"
-          done
+          nix shell nixpkgs#rpm -c rpmsign --addsign dist/*.rpm
 
       - name: Checksums
         run: |
