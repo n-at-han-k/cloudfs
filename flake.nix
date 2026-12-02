@@ -143,7 +143,7 @@
       in
       {
         packages = {
-          default = cloudfs;
+          default = cloudfsBin;
           inherit cloudfs;
           bin = cloudfsBin;
           source = cloudfsSrc;

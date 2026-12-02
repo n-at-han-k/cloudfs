@@ -65,16 +65,38 @@ sudo dnf upgrade cloudfs
 
 ### Nix
 
-To install:
+To install the CLI:
 
 ```sh
-nix profile install github:n-at-han-k/cloudfs#bin
+nix profile install github:n-at-han-k/cloudfs
 ```
 
-To upgrade:
+With Home Manager, add the flake input and module:
 
-```sh
-nix profile upgrade cloudfs
+```nix
+{
+  inputs.cloudfs.url = "github:n-at-han-k/cloudfs";
+
+  outputs = { home-manager, cloudfs, ... }: {
+    homeConfigurations.my-user = home-manager.lib.homeManagerConfiguration {
+      modules = [
+        cloudfs.homeManagerModules.default
+        {
+          services.cloudfs = {
+            enable = true;
+            mounts.work = {
+              root = "/home/me/OpenCloud";
+              mountpoint = "/home/me/mnt/work";
+              remote = "https://cloud.example.com/remote.php/dav/files/me/";
+              remoteUser = "me";
+              # passwordFile = "/run/secrets/cloudfs-work"; # optional: sets keyring at activation
+            };
+          };
+        }
+      ];
+    };
+  };
+}
 ```
 
 ### openSUSE/SUSE
