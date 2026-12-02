@@ -2,6 +2,7 @@
 <meta charset="utf-8">
 <title>cloudfs packages</title>
 <h1>cloudfs packages</h1>
-<p>APT: <code>deb [signed-by=/etc/apt/keyrings/cloudfs.gpg arch=amd64,arm64] https://n-at-han-k.github.io/cloudfs/apt stable main</code></p>
+<p>APT: <code>curl -fsSL https://n-at-han-k.github.io/cloudfs/public.gpg | sudo gpg --dearmor -o /etc/apt/keyrings/cloudfs.gpg && echo "deb [signed-by=/etc/apt/keyrings/cloudfs.gpg arch=amd64,arm64] https://n-at-han-k.github.io/cloudfs/apt stable main" | sudo tee /etc/apt/sources.list.d/cloudfs.list</code></p>
 <p>RPM: <code>https://n-at-han-k.github.io/cloudfs/rpm/cloudfs.repo</code></p>
+<p>Arch: <code>[cloudfs]<br>SigLevel = Required DatabaseOptional<br>Server = https://n-at-han-k.github.io/cloudfs/arch/$arch</code></p>
 <p>GPG key: <a href="public.gpg">public.gpg</a></p>
