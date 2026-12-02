@@ -139,7 +139,7 @@
           };
         };
 
-        cloudfsBin = pkgs.callPackage ./package.nix { };
+        cloudfsBin = pkgs.callPackage ./dist/nix/package.nix { };
       in
       {
         packages = {
@@ -221,8 +221,8 @@
         };
       }) // {
         homeManagerModules = {
-          default = ./home-manager.nix;
-          cloudfs = ./home-manager.nix;
+          default = ./dist/nix/home-manager.nix;
+          cloudfs = ./dist/nix/home-manager.nix;
         };
       };
 }

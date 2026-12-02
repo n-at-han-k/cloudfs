@@ -215,7 +215,7 @@ namespace :gob do
 end
 
 namespace :nix do
-  desc "Update cloudfs-binaries.nix from GitHub release assets"
+  desc "Update dist/nix/cloudfs-binaries.nix from GitHub release assets"
   task :update, [:version] do |_t, args|
     version = (args[:version] || File.read("VERSION")).strip.sub(/^v/, "")
     abort("VERSION is empty") if version.empty?
@@ -235,7 +235,7 @@ namespace :nix do
       hashes[nix_system] = hash
     end
 
-    path = "cloudfs-binaries.nix"
+    path = "dist/nix/cloudfs-binaries.nix"
     entries = {}
     if File.exist?(path)
       File.read(path).scan(/"([^"]+)"\s*=\s*\{\s*x86_64-linux\s*=\s*"([^"]+)";\s*aarch64-linux\s*=\s*"([^"]+)";\s*\};/m) do |v, amd64, arm64|
