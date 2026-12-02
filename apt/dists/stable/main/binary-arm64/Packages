@@ -1,13 +1,13 @@
 Package: cloudfs
-Version: 1.1.5
+Version: 1.1.6
 Architecture: arm64
 Maintainer: Nathan K <nathankidd@hey.com>
 Installed-Size: 18961
-Filename: pool/main/c/cloudfs/cloudfs_1.1.5_arm64.deb
-Size: 9367472
-MD5sum: 17934f99e19659a6339cceacdaa5a80b
-SHA1: e7bd2484fee847eed28c4c9eea317993fe58a906
-SHA256: 4295bf654271141109569de820903c44735bc3ecda61c6250fa920d2c198815f
+Filename: pool/main/c/cloudfs/cloudfs_1.1.6_arm64.deb
+Size: 9368744
+MD5sum: 511c3257310687ccc13e5327329127e2
+SHA1: dbd9f84e3c84b5eb27bd1830f66d83bf03a1c110
+SHA256: 25f4441871bfe32c881b3f2904ac1943e938fb1f3a6965194950f0f6a04de553
 Section: utils
 Priority: optional
 Homepage: https://github.com/n-at-han-k/cloudfs
