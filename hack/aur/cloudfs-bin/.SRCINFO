@@ -1,0 +1,16 @@
+pkgbase = cloudfs-bin
+	pkgdesc = Virtual filesystem for cloud storage
+	pkgver = 1.1.3
+	pkgrel = 1
+	url = https://github.com/n-at-han-k/cloudfs
+	arch = x86_64
+	arch = aarch64
+	license = GPL-3.0-or-later
+	provides = cloudfs
+	conflicts = cloudfs
+	source_x86_64 = cloudfs-1.1.3-amd64::https://github.com/n-at-han-k/cloudfs/releases/download/v1.1.3/cloudfs_linux_amd64
+	sha256sums_x86_64 = cdbc7d9c90122899af0e344eeb607d09746bf8dab7985712a7d555f8a00988b8
+	source_aarch64 = cloudfs-1.1.3-arm64::https://github.com/n-at-han-k/cloudfs/releases/download/v1.1.3/cloudfs_linux_arm64
+	sha256sums_aarch64 = 16ae2d336618e13666979187d0508956d576acf19d1bb73d7bd55d637187dd86
+
+pkgname = cloudfs-bin

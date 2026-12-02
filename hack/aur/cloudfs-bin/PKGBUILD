@@ -1,0 +1,22 @@
+# Maintainer: Nathan K <nathan@example.com>
+pkgname=cloudfs-bin
+pkgver=1.1.3
+pkgrel=1
+pkgdesc="Virtual filesystem for cloud storage"
+arch=('x86_64' 'aarch64')
+url="https://github.com/n-at-han-k/cloudfs"
+license=('GPL-3.0-or-later')
+provides=('cloudfs')
+conflicts=('cloudfs')
+source_x86_64=("cloudfs-${pkgver}-amd64::https://github.com/n-at-han-k/cloudfs/releases/download/v${pkgver}/cloudfs_linux_amd64")
+source_aarch64=("cloudfs-${pkgver}-arm64::https://github.com/n-at-han-k/cloudfs/releases/download/v${pkgver}/cloudfs_linux_arm64")
+sha256sums_x86_64=('cdbc7d9c90122899af0e344eeb607d09746bf8dab7985712a7d555f8a00988b8')
+sha256sums_aarch64=('16ae2d336618e13666979187d0508956d576acf19d1bb73d7bd55d637187dd86')
+
+package() {
+  if [ "$CARCH" = "x86_64" ]; then
+    install -Dm755 "$srcdir/cloudfs-${pkgver}-amd64" "$pkgdir/usr/bin/cloudfs"
+  else
+    install -Dm755 "$srcdir/cloudfs-${pkgver}-arm64" "$pkgdir/usr/bin/cloudfs"
+  fi
+}

@@ -3,6 +3,7 @@ class Cloudfs < Formula
   homepage "https://github.com/n-at-han-k/cloudfs"
   version "1.1.3"
   license "GPL-3.0-or-later"
+  depends_on :linux
 
   on_linux do
     if Hardware::CPU.arm?
